@@ -3,7 +3,7 @@
 // ============================================================
 import type { Game, Ctx } from 'boardgame.io';
 import { INVALID_MOVE, Stage } from 'boardgame.io/core';
-import type { GameState, PlayerState, Workplace, Card, BuildingVPDetail, ScoreBreakdown, GameVersion, GameStats, PaydayPlayerState } from './types';
+import type { GameState, PlayerState, Workplace, Card, BuildingSlot, BuildingVPDetail, ScoreBreakdown, GameVersion, GameStats, PaydayPlayerState } from './types';
 import { getCardDef, getDeckDefs, CONSUMABLE_DEF_ID } from './cards';
 
 // ============================================================
@@ -70,30 +70,16 @@ function shuffleCardsInPlace(cards: Card[]) {
     }
 }
 
-function recycleDiscardIntoDeck(G: GameState, protectedDiscardUids?: Set<string>): boolean {
-    const recyclable = protectedDiscardUids && protectedDiscardUids.size > 0
-        ? G.discard.filter(card => !protectedDiscardUids.has(card.uid))
-        : [...G.discard];
-    if (recyclable.length === 0) return false;
-
-    G.deck = recyclable;
-    if (protectedDiscardUids && protectedDiscardUids.size > 0) {
-        G.discard = G.discard.filter(card => protectedDiscardUids.has(card.uid));
-    } else {
-        G.discard = [];
-    }
-    shuffleCardsInPlace(G.deck);
-    return true;
-}
-
-/** カードを山札から引く（枯渇時リシャッフル） */
-function drawCards(G: GameState, count: number, options?: { protectedDiscardUids?: Set<string> }): Card[] {
+/** 山札が尽きたら捨て札を混ぜ、それでも不足する分は消費財を引く */
+function drawCards(G: GameState, count: number): Card[] {
     const drawn: Card[] = [];
     for (let i = 0; i < count; i++) {
-        if (G.deck.length === 0) {
-            if (!recycleDiscardIntoDeck(G, options?.protectedDiscardUids)) break;
+        if (G.deck.length === 0 && G.discard.length > 0) {
+            G.deck = G.discard;
+            G.discard = [];
+            shuffleCardsInPlace(G.deck);
         }
-        if (G.deck.length > 0) drawn.push(G.deck.pop()!);
+        drawn.push(G.deck.pop() ?? drawConsumable(G));
     }
     return drawn;
 }
@@ -101,10 +87,12 @@ function drawCards(G: GameState, count: number, options?: { protectedDiscardUids
 /** 消費財を引く */
 function drawConsumables(G: GameState, pid: string, count: number) {
     const p = G.players[pid];
-    for (let i = 0; i < count; i++) {
-        p.hand.push({ uid: uid(), defId: CONSUMABLE_DEF_ID });
-        G.consumableCounter++;
-    }
+    for (let i = 0; i < count; i++) p.hand.push(drawConsumable(G));
+}
+
+function drawConsumable(G: GameState): Card {
+    G.consumableCounter++;
+    return makeConsumable();
 }
 
 /** カードを捨て札に */
@@ -123,6 +111,18 @@ export function getWagePerWorker(round: number): number {
     if (round <= 5) return 3;
     if (round <= 7) return 4;
     return 5;
+}
+
+export function humanWorkerCount(p: PlayerState): number {
+    return Math.max(0, p.workers - p.robotWorkers);
+}
+
+export function getGameCafeIncome(remainingWorkers: number): number {
+    return remainingWorkers === 0 ? 10 : 5;
+}
+
+function getMuseumIncome(p: PlayerState): number {
+    return p.hand.length === 5 ? 14 : 7;
 }
 
 /** 全プレイヤーの残りワーカー合計 */
@@ -288,12 +288,12 @@ export function canPlaceOnBuilding(G: GameState, p: PlayerState, defId: string):
         // unsellableだが配置効果がある建物
         case 'slash_burn': return true;
         case 'gl_relic': return true;
-        case 'gl_automaton': return p.workers < p.maxWorkers;
-
         // Glory
         case 'gl_steam_factory': return p.hand.length >= 2;
         case 'gl_locomotive_factory': return p.hand.length >= 3;
-        case 'gl_theater': return p.hand.length >= 2;
+        case 'gl_theater': return p.hand.length >= 2 && G.household >= 20;
+        case 'gl_game_cafe': return G.household >= getGameCafeIncome(p.availableWorkers - 1);
+        case 'gl_museum': return G.household >= getMuseumIncome(p);
         case 'gl_colonist': return canBuildAnything(p, 0);
         case 'gl_skyscraper': return canBuildAnything(p, 0);
         case 'gl_modernism_construction': return canBuildModernism(p);
@@ -302,6 +302,39 @@ export function canPlaceOnBuilding(G: GameState, p: PlayerState, defId: string):
         // unsellableでswitchに列挙なし → 配置不可（パッシブ効果のみ）
         default: return !getCardDef(defId).unsellable;
     }
+}
+
+export function canPlacePublicWorkplace(G: GameState, p: PlayerState, wp: Workplace): boolean {
+    const defId = wp.fromBuildingDefId;
+    if (p.availableWorkers < (defId ? getCardDef(defId).workerReq ?? 1 : 1)) return false;
+    if (!wp.multipleAllowed && wp.workers.length > 0) return false;
+
+    const humans = humanWorkerCount(p);
+    switch (wp.specialEffect) {
+        case 'hire_worker':
+        case 'hire_immediate': return humans < p.maxWorkers;
+        case 'expand4': return humans < 4;
+        case 'expand5': return humans < 5;
+        case 'build': return canBuildAnything(p, 0);
+    }
+    const sale = parseSellEffect(wp.specialEffect);
+    if (sale) return p.hand.length >= sale.count && G.household >= sale.amount;
+    return !defId || canPlaceOnBuilding(G, p, defId);
+}
+
+export function canPlaceOwnedWorkplace(G: GameState, p: PlayerState, slot: BuildingSlot): boolean {
+    const defId = slot.card.defId;
+    if (slot.workerPlaced || p.availableWorkers < (getCardDef(defId).workerReq ?? 1)) return false;
+    if (defId !== 'gl_automaton') return canPlaceOnBuilding(G, p, defId);
+
+    if (slot.dollTaken) return false;
+    const dolls = p.buildings.filter(b => b.card.defId === 'gl_automaton');
+    // 旧版の再取得をログで除き、記録のないカードは建設順に割り当てる。
+    const seat = Object.keys(G.players).find(pid => G.players[pid] === p);
+    const legacyPlacementLog = `P${Number(seat) + 1}は機械人形を獲得し、即座に使用可能になった！`;
+    const repeatedDolls = G.log.filter(entry => entry.text === legacyPlacementLog).length;
+    const legacyDollsTaken = Math.max(0, p.robotWorkers - repeatedDolls - dolls.filter(b => b.dollTaken).length);
+    return dolls.filter(b => !b.dollTaken).findIndex(b => b.card.uid === slot.card.uid) >= legacyDollsTaken;
 }
 
 // ============================================================
@@ -499,7 +532,8 @@ export function calculateScores(G: GameState): { playerIndex: number; score: num
         const total = buildingVP + moneyVP + debtVP + bonusVP;
         results.push({ playerIndex: parseInt(pid), score: total, breakdown: { buildingVP, moneyVP, debtVP, bonusVP, total, buildingDetails, rawDebts, exemptedDebts, hasLawOffice } });
     }
-    return results.sort((a, b) => b.score - a.score);
+    const distanceFromStart = (seat: number) => (seat - G.startPlayer + G.numPlayers) % G.numPlayers;
+    return results.sort((a, b) => b.score - a.score || distanceFromStart(a.playerIndex) - distanceFromStart(b.playerIndex));
 }
 
 // ============================================================
@@ -527,7 +561,7 @@ function startPayday(G: GameState, _ctx: Ctx, _events: any) {
     for (let i = 0; i < Object.keys(G.players).length; i++) {
         const pid = String(i);
         const p = G.players[pid];
-        const payingWorkers = Math.max(0, p.workers - p.robotWorkers);
+        const payingWorkers = humanWorkerCount(p);
         const total = wage * payingWorkers;
         const playerState: PaydayPlayerState = {
             step: 'payday',
@@ -836,25 +870,9 @@ function applySimpleBuildingEffect(G: GameState, pid: string, defId: string) {
     if (defId === 'gl_relic') { p.vpTokens += 2; return; }
     if (defId === 'gl_studio') { p.hand.push(...drawCards(G, 1)); p.vpTokens += 1; return; }
     if (defId === 'gl_game_cafe') {
-        const isLastAction = Object.values(G.players).every(pl => pl.availableWorkers === 0);
-        // Note: this function is called immediately after placement, so p.availableWorkers is already decremented.
-        // But "last action of the round" means NO ONE has workers left? Or THIS player? 
-        // "ラウンド最後の行動" usually means the very last worker placed in the round.
-        // Check if all players have 0 available workers.
-        if (totalAvailableWorkers(G) === 0) {
-            p.money += 10; G.household -= 10;
-        } else {
-            p.money += 5; G.household -= 5;
-        }
-        return;
-    }
-    if (defId === 'gl_automaton') {
-        if (p.workers < p.maxWorkers) {
-            p.workers++;
-            p.robotWorkers++;
-            p.availableWorkers++; // "即座に使用可能"
-            pushLog(G, `P${parseInt(pid) + 1}は機械人形を獲得し、即座に使用可能になった！`);
-        }
+        const income = getGameCafeIncome(p.availableWorkers);
+        p.money += income;
+        G.household -= income;
         return;
     }
 
@@ -884,7 +902,7 @@ function applySimpleBuildingEffect(G: GameState, pid: string, defId: string) {
         }
         case 'gl_cotton_farm': drawConsumables(G, pid, 5); break;
         case 'gl_museum': {
-            const amount = (p.hand.length === 5) ? 14 : 7;
+            const amount = getMuseumIncome(p);
             p.money += amount; G.household -= amount;
             break;
         }
@@ -915,13 +933,14 @@ export const NationalEconomy: Game<GameState> = {
             ? setupData.playerNames as Record<string, unknown>
             : {};
         const deck = buildDeck(version);
+        const initialStartPlayer = Math.floor(Math.random() * ctx.numPlayers);
         const players: { [k: string]: PlayerState } = {};
         const playerNames: Record<string, string> = {};
         for (let i = 0; i < ctx.numPlayers; i++) {
             const pid = String(i);
             players[String(i)] = {
                 hand: deck.splice(0, 3),
-                money: 5 + i,
+                money: 5 + ((i - initialStartPlayer + ctx.numPlayers) % ctx.numPlayers),
                 workers: 2,
                 availableWorkers: 2,
                 buildings: [],
@@ -939,8 +958,6 @@ export const NationalEconomy: Game<GameState> = {
         for (let i = 0; i < ctx.numPlayers; i++) {
             stats.players[String(i)] = [];
         }
-
-        const initialStartPlayer = Math.floor(Math.random() * ctx.numPlayers);
 
         return {
             version,
@@ -968,37 +985,9 @@ export const NationalEconomy: Game<GameState> = {
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
-            if (p.availableWorkers <= 0) return INVALID_MOVE;
-
             const wp = G.publicWorkplaces.find(w => w.id === workplaceId);
-            if (!wp) return INVALID_MOVE;
-            if (!wp.multipleAllowed && wp.workers.length > 0) return INVALID_MOVE;
-
-            if (wp.specialEffect === 'hire_worker' && p.workers >= p.maxWorkers) return INVALID_MOVE;
-            if (wp.specialEffect === 'expand4' && p.workers >= 4) return INVALID_MOVE;
-            if (wp.specialEffect === 'expand5' && p.workers >= 5) return INVALID_MOVE;
-            if (wp.specialEffect === 'hire_immediate' && p.workers >= p.maxWorkers) return INVALID_MOVE;
-
-            if (wp.specialEffect === 'build') {
-                if (!canBuildAnything(p, 0)) return INVALID_MOVE;
-            }
-            const sellInfo = parseSellEffect(wp.specialEffect);
-            if (sellInfo) {
-                if (p.hand.length < sellInfo.count) return INVALID_MOVE;
-                if (G.household < sellInfo.amount) return INVALID_MOVE;
-            }
-            if (wp.fromBuildingDefId && !canPlaceOnBuilding(G, p, wp.fromBuildingDefId)) return INVALID_MOVE;
-
-            // Multi-Worker Check
-            const requiredWorkers = wp.specialEffect === 'ruins' ? 0 : 1; // Ruins takes 1? Usually 1.
-            // Check if workplace has specific requirement (only specific cards have >1 in Glory, public WPs are usually 1)
-            // But Glory cards can become workplaces.
-            let workerCost = 1;
-            if (wp.fromBuildingDefId) {
-                const def = getCardDef(wp.fromBuildingDefId);
-                if (def.workerReq) workerCost = def.workerReq;
-            }
-            if (p.availableWorkers < workerCost) return INVALID_MOVE;
+            if (!wp || !canPlacePublicWorkplace(G, p, wp)) return INVALID_MOVE;
+            const workerCost = wp.fromBuildingDefId ? getCardDef(wp.fromBuildingDefId).workerReq ?? 1 : 1;
 
             wp.workers.push(parseInt(pid));
             p.availableWorkers -= workerCost;
@@ -1025,23 +1014,23 @@ export const NationalEconomy: Game<GameState> = {
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
-            if (p.availableWorkers <= 0) return INVALID_MOVE;
-
             const slot = p.buildings.find(b => b.card.uid === cardUid);
-            if (!slot || slot.workerPlaced) return INVALID_MOVE;
+            if (!slot || !canPlaceOwnedWorkplace(G, p, slot)) return INVALID_MOVE;
 
             const defId = slot.card.defId;
             const def = getCardDef(defId);
-            const workerCost = def.workerReq || 1;
-            if (p.availableWorkers < workerCost) return INVALID_MOVE;
-
-            if (!canPlaceOnBuilding(G, p, defId)) return INVALID_MOVE;
+            const workerCost = def.workerReq ?? 1;
 
             slot.workerPlaced = true;
             p.availableWorkers -= workerCost;
             recordPlacementEvent(G, pid, 'placeWorkerOnBuilding', cardUid);
 
             pushLog(G, `P${parseInt(pid) + 1}が自分の[${def.name}]に配置 (残りワーカー: ${p.availableWorkers}, 所持金: $${p.money})`);
+            if (defId === 'gl_automaton') {
+                takeMechanicalDoll(G, pid, slot);
+                advanceTurnOrPhase(G, ctx, events);
+                return;
+            }
             return applyBuildingEffect(G, ctx, events, pid, defId);
         },
 
@@ -1161,16 +1150,10 @@ export const NationalEconomy: Game<GameState> = {
 
             const sorted = [...ds.selectedIndices].sort((a, b) => b - a);
             // Actual Discard
-            const discardedCards = [];
             for (const i of sorted) {
-                const c = p.hand[i];
-                discardedCards.push(c);
-                discardCard(G, c);
-                p.hand.splice(i, 1);
+                const [card] = p.hand.splice(i, 1);
+                discardCard(G, card);
             }
-            const protectedDiscardUids = new Set(
-                discardedCards.filter(card => !isConsumable(card)).map(card => card.uid)
-            );
 
             const action = ds.callbackAction;
             const data = ds.callbackData;
@@ -1188,7 +1171,7 @@ export const NationalEconomy: Game<GameState> = {
                 }
                 case 'draw': {
                     const count = data.count as number;
-                    p.hand.push(...drawCards(G, count, { protectedDiscardUids }));
+                    p.hand.push(...drawCards(G, count));
                     pushLog(G, `P${parseInt(pid) + 1}が${ds.count}枚を捨てて${count}枚ドロー (手札: ${p.hand.length}枚)`);
                     G.phase = 'work';
                     advanceTurnOrPhase(G, ctx, events);
@@ -1221,8 +1204,7 @@ export const NationalEconomy: Game<GameState> = {
                     if (cardIdx < 0) { G.phase = 'work'; advanceTurnOrPhase(G, ctx, events); break; }
 
                     const card = p.hand.splice(cardIdx, 1)[0];
-                    p.buildings.push({ card, workerPlaced: false });
-                    applyBuildPassiveEffect(G, pid, card.defId);
+                    buildCard(G, pid, card);
 
                     const def = getCardDef(card.defId);
                     let logMsg = `P${parseInt(pid) + 1}が[${def.name}]を建設`;
@@ -1231,7 +1213,7 @@ export const NationalEconomy: Game<GameState> = {
                     const buildAction = G.buildState?.action;
 
                     if (bd.drawAfterBuild > 0) {
-                        const drawn = drawCards(G, bd.drawAfterBuild, { protectedDiscardUids });
+                        const drawn = drawCards(G, bd.drawAfterBuild);
                         p.hand.push(...drawn);
                         logMsg += ` & ${drawn.length}枚ドロー`;
                     }
@@ -1262,8 +1244,7 @@ export const NationalEconomy: Game<GameState> = {
                         const idx = p.hand.findIndex(c => c.uid === uid);
                         if (idx >= 0) {
                             const c = p.hand.splice(idx, 1)[0];
-                            p.buildings.push({ card: c, workerPlaced: false });
-                            applyBuildPassiveEffect(G, pid, c.defId);
+                            buildCard(G, pid, c);
                             names.push(getCardDef(c.defId).name);
                         }
                     }
@@ -1312,8 +1293,7 @@ export const NationalEconomy: Game<GameState> = {
 
             if (actualCost === 0) {
                 p.hand.splice(cardIndex, 1);
-                p.buildings.push({ card, workerPlaced: false });
-                applyBuildPassiveEffect(G, pid, card.defId);
+                buildCard(G, pid, card);
 
                 let logMsg = `P${parseInt(pid) + 1}が[${def.name}]を建設（コスト0）`;
 
@@ -1376,8 +1356,7 @@ export const NationalEconomy: Game<GameState> = {
             if (!def.tags.includes('farm')) return INVALID_MOVE;
 
             p.hand.splice(cardIndex, 1);
-            p.buildings.push({ card, workerPlaced: false });
-            applyBuildPassiveEffect(G, pid, card.defId);
+            buildCard(G, pid, card);
             pushLog(G, `P${parseInt(pid) + 1}が[開拓民]で[${def.name}]を無料建設`);
             G.buildState = null;
             G.phase = 'work';
@@ -1524,7 +1503,8 @@ export const NationalEconomy: Game<GameState> = {
             }
 
             if (G.phase === 'designOffice' && G.designOfficeState) {
-                for (const c of G.designOfficeState.revealedCards) G.deck.push(c);
+                const buildings = G.designOfficeState.revealedCards.filter(card => !isConsumable(card));
+                G.deck.push(...buildings.reverse());
                 G.designOfficeState = null;
                 const slot = p.buildings.find(b => b.card.defId === 'design_office' && b.workerPlaced);
                 if (slot) { slot.workerPlaced = false; p.availableWorkers++; }
@@ -1574,7 +1554,7 @@ export const NationalEconomy: Game<GameState> = {
             const chosen = dos.revealedCards[cardIndex];
             p.hand.push(chosen);
             for (let i = 0; i < dos.revealedCards.length; i++) {
-                if (i !== cardIndex) G.discard.push(dos.revealedCards[i]);
+                if (i !== cardIndex) discardCard(G, dos.revealedCards[i]);
             }
 
             pushLog(G, `P${parseInt(pid) + 1}が[設計事務所]で[${isConsumable(chosen) ? '消費財' : getCardDef(chosen.defId).name}]を選択`);
@@ -1638,8 +1618,7 @@ export const NationalEconomy: Game<GameState> = {
                 const names: string[] = [];
                 for (const ci of sorted) {
                     const c = p.hand.splice(ci, 1)[0];
-                    p.buildings.push({ card: c, workerPlaced: false });
-                    applyBuildPassiveEffect(G, pid, c.defId);
+                    buildCard(G, pid, c);
                     names.push(getCardDef(c.defId).name);
                 }
                 pushLog(G, `P${parseInt(pid) + 1}が[二胡市建設]で[${names.join(']と[')}]を建設（コスト0）`);
@@ -1882,16 +1861,16 @@ function applyPublicWPEffect(G: GameState, ctx: Ctx, events: any, wp: Workplace,
             G.startPlayer = parseInt(pid);
             break;
         case 'hire_worker':
-            if (p.workers < p.maxWorkers) p.workers++;
+            if (humanWorkerCount(p) < p.maxWorkers) p.workers++;
             break;
         case 'hire_immediate':
-            if (p.workers < p.maxWorkers) { p.workers++; p.availableWorkers++; }
+            if (humanWorkerCount(p) < p.maxWorkers) { p.workers++; p.availableWorkers++; }
             break;
         case 'expand4':
-            p.workers = 4;
+            p.workers = 4 + p.robotWorkers;
             break;
         case 'expand5':
-            p.workers = 5;
+            p.workers = 5 + p.robotWorkers;
             break;
         case 'build':
             G.phase = 'build';
@@ -1928,7 +1907,7 @@ function applyBuildingEffect(G: GameState, ctx: Ctx, events: any, pid: string, d
         case 'orchard': case 'large_farm': case 'steel_mill': case 'chemical_plant':
         case 'mansion':
         // Glory Simple Effects
-        case 'gl_relic': case 'gl_studio': case 'gl_game_cafe': case 'gl_automaton':
+        case 'gl_relic': case 'gl_studio': case 'gl_game_cafe':
         case 'gl_poultry_farm': case 'gl_cotton_farm':
         case 'gl_coal_mine': case 'gl_refinery': case 'gl_greenhouse':
         case 'gl_museum': case 'gl_monument':
@@ -2030,21 +2009,24 @@ function applyBuildingEffect(G: GameState, ctx: Ctx, events: any, pid: string, d
     }
 }
 
-/** 建設時の即時効果（倉庫、社宅、機械人形、遺物など） */
-function applyBuildPassiveEffect(G: GameState, pid: string, defId: string) { // Changed signature to take G and pid
+function takeMechanicalDoll(G: GameState, pid: string, slot: BuildingSlot) {
     const p = G.players[pid];
-    if (defId === 'warehouse') p.maxHandSize += 4;
-    if (defId === 'company_housing') { p.maxWorkers++; }
+    slot.dollTaken = true;
+    p.workers++;
+    p.robotWorkers++;
+    p.availableWorkers++;
+    pushLog(G, `P${parseInt(pid) + 1}は機械人形を獲得`);
+}
 
-    // Glory Immediate Effects
-    if (defId === 'gl_automaton') {
-        if (p.workers < p.maxWorkers) {
-            p.workers++;
-            p.robotWorkers++;
-            p.availableWorkers++;
-            pushLog(G, `P${parseInt(pid) + 1}は機械人形を獲得`);
-        }
-    }
+/** 建物を置き、建設時の効果を適用する */
+function buildCard(G: GameState, pid: string, card: Card) {
+    const p = G.players[pid];
+    const slot: BuildingSlot = { card, workerPlaced: false };
+    p.buildings.push(slot);
+    const { defId } = card;
+    if (defId === 'warehouse') p.maxHandSize += 4;
+    if (defId === 'company_housing') p.maxWorkers++;
+    if (defId === 'gl_automaton') takeMechanicalDoll(G, pid, slot);
     if (defId === 'gl_relic') {
         p.vpTokens += 2;
         pushLog(G, `P${parseInt(pid) + 1}は遺物を建設してVPトークン2枚を獲得`);

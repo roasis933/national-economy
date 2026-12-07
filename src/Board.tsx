@@ -4,7 +4,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import type { GameState, Card, PlayerState, Workplace, PaydayPlayerState } from './types';
-import { getConstructionCost, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlaceOnBuilding, getRoundWorkplaceInfo } from './game';
+import { getConstructionCost, isConsumable, getWagePerWorker, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo } from './game';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -802,12 +802,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     const [drawAnimTick, setDrawAnimTick] = useState(0);
 
     // ドロー検知用: move前の状態を保存するRef（displayCurPidより前に宣言必須）
-    const lastMoveRef = useRef<{ pid: string; handCount: number; deckCount: number; drawUpOnly?: boolean } | null>(null);
+    const lastMoveRef = useRef<{ pid: string; handCount: number; drawUpOnly?: boolean } | null>(null);
 
     // レンダー中にドロー発生を同期検出して、drawAnimRefを即設定
     // （useEffect/useLayoutEffectではレンダー後のため、最初のレンダーでdisplayCurPidが正しく凍結されない問題を回避）
     if (lastMoveRef.current && !drawAnimRef.current) {
-        const { pid: movePid, handCount: beforeHand, deckCount: beforeDeck } = lastMoveRef.current;
+        const { pid: movePid, handCount: beforeHand } = lastMoveRef.current;
         const movePlayer = rawG.players[movePid];
         if (movePlayer) {
             if (movePlayer.hand.length > beforeHand) {
@@ -815,8 +815,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 drawAnimRef.current = true;
             }
             // 設計事務所: 手札は増えないがデッキから5枚引いた → ドロー1_下発火用
-            const deckDiff = beforeDeck - rawG.deck.length;
-            if (movePlayer.hand.length === beforeHand && deckDiff > 0 && rawG.phase === 'designOffice') {
+            if (movePlayer.hand.length === beforeHand && rawG.phase === 'designOffice' && rawG.designOfficeState?.revealedCards.length) {
                 drawAnimRef.current = true;
             }
         }
@@ -1310,17 +1309,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     useLayoutEffect(() => {
         // lastMoveRefがない場合はチェック不要
         if (!lastMoveRef.current) return;
-        const { pid: movePid, handCount: beforeHand, deckCount: beforeDeck } = lastMoveRef.current;
+        const { pid: movePid, handCount: beforeHand } = lastMoveRef.current;
         const player = rawG.players[movePid];
         if (!player) return;
 
         const currentHandCount = player.hand.length;
-        const currentDeckCount = rawG.deck.length;
         const handDiff = currentHandCount - beforeHand;
-        const deckDiff = beforeDeck - currentDeckCount;
+        const officeCards = handDiff === 0 && rawG.phase === 'designOffice' ? rawG.designOfficeState?.revealedCards : undefined;
+        const drawnCards = handDiff > 0 ? player.hand.slice(-handDiff) : officeCards ?? [];
 
-        if (handDiff > 0) {
-            // 手札が増えた → ドロー発生
+        if (drawnCards.length > 0) {
+            // 手札または設計事務所にカードが追加された
             drawAnimRef.current = true;
 
             // drawUpOnly: ドロー2_上のみ（設計事務所カード選択後など）
@@ -1342,8 +1341,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 return;
             }
 
-            const buildingDrawCount = Math.max(0, deckDiff);
-            const consumableDrawCount = Math.max(0, handDiff - buildingDrawCount);
+            // 再シャッフル後は山札の枚数差で引いたカードの種類を判定できない。
+            const consumableDrawCount = drawnCards.filter(isConsumable).length;
+            const buildingDrawCount = drawnCards.length - consumableDrawCount;
             const buildingDeckFaceSrc = paperTheme
                 ? getResolvedDeckFaceAssetPath('building', rawG.version, currentTheme)
                 : null;
@@ -1395,7 +1395,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             const PHASE_GAP = 10;
             const POST_DRAW_WAIT = TIMING.POST_DRAW_WAIT_MS;
 
-            const deckOutTotalTime = DECK_OUT_DURATION + (handDiff - 1) * STAGGER_DELAY;
+            const deckOutTotalTime = DECK_OUT_DURATION + (drawnCards.length - 1) * STAGGER_DELAY;
+            if (officeCards) {
+                setTimeout(() => {
+                    drawAnimRef.current = false;
+                    lastMoveRef.current = null;
+                    setDrawAnimTick(t => t + 1);
+                }, deckOutTotalTime + 200);
+                return;
+            }
             const handInTotalTime = HAND_IN_DURATION + (handDiff - 1) * STAGGER_DELAY;
 
             // ドロー1_下の最後のモーション完了からPHASE_GAP後にドロー2_上開始
@@ -1411,34 +1419,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 lastMoveRef.current = null;
                 setDrawAnimTick(t => t + 1);
             }, TOTAL_ANIM_DURATION);
-        } else if (handDiff === 0 && deckDiff > 0 && rawG.phase === 'designOffice') {
-            // 設計事務所: 手札は増えないがデッキから5枚引いた → ドロー1_下のみ発火
-            drawAnimRef.current = true;
-
-            const cached = deckRectCacheRef.current as { buildingRect: DOMRect | null; consumableRect: DOMRect | null } | null;
-            const bRect = cached?.buildingRect ?? buildingDeckRef.current?.getBoundingClientRect();
-            const buildingDeckFaceSrc = paperTheme
-                ? getResolvedDeckFaceAssetPath('building', rawG.version, currentTheme)
-                : null;
-            deckRectCacheRef.current = null;
-
-            const DECK_OUT_DURATION = TIMING.DECK_OUT_MS;
-            const STAGGER_DELAY = TIMING.STAGGER_DELAY_MS;
-
-            if (bRect) {
-                triggerDraw('building', deckDiff, bRect, {
-                    faceSrc: buildingDeckFaceSrc,
-                    onHandInStart: () => { },
-                });
-            }
-
-            // ドロー1_下完了後にDesignOfficeUI表示のためアニメーション終了
-            const deckOutTotalTime = DECK_OUT_DURATION + (deckDiff - 1) * STAGGER_DELAY;
-            setTimeout(() => {
-                drawAnimRef.current = false;
-                lastMoveRef.current = null;
-                setDrawAnimTick(t => t + 1);
-            }, deckOutTotalTime + 200); // 200ms余裕
         } else if (!drawAnimRef.current) {
             // ドローが発生せず、かつアニメーション中でもない場合のみフラグを解除
             // （最終ターンでクリーンアップ遷移時にGが再更新されてもアニメーション中断しない）
@@ -1598,7 +1578,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
         lastMoveRef.current = {
             pid: myPid,
             handCount: (rawG.players[myPid]?.hand?.length ?? 0) - discardCount,
-            deckCount: rawG.deck.length,
             drawUpOnly,
         };
         // 建物デッキと消費財デッキの座標を両方キャッシュ
@@ -2011,8 +1990,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             if (!workerDragRef.current) return;
             const elBelow = document.elementFromPoint(e.clientX, e.clientY);
             // 自分の建物 or 公共職場を検出
-            const buildingEl = elBelow?.closest('[data-building-uid]') as HTMLElement | null;
-            const workplaceEl = elBelow?.closest('[data-workplace-id]') as HTMLElement | null;
+            const buildingEl = elBelow?.closest('[data-worker-placement]') as HTMLElement | null;
+            const workplaceEl = elBelow?.closest('[data-workplace-id].workplace-available, [data-workplace-id].hand-card-playable') as HTMLElement | null;
             const hoveredId = buildingEl?.dataset.buildingUid ?? workplaceEl?.dataset.workplaceId ?? null;
             workerDragRef.current = { ...workerDragRef.current, x: e.clientX, y: e.clientY, hoveredUid: hoveredId };
             setWorkerDragRender({ ...workerDragRef.current });
@@ -2021,7 +2000,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             if (!workerDragRef.current) return;
             const elBelow = document.elementFromPoint(e.clientX, e.clientY);
             // 自分の建物を検出
-            const buildingEl = elBelow?.closest('[data-building-uid]') as HTMLElement | null;
+            const buildingEl = elBelow?.closest('[data-worker-placement]') as HTMLElement | null;
             if (buildingEl) {
                 const uid = buildingEl.dataset.buildingUid!;
                 soundManager.playSFX('click');
@@ -2029,7 +2008,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 movesRef.current.placeWorkerOnBuilding(uid);
             }
             // 公共職場を検出
-            const workplaceEl = elBelow?.closest('[data-workplace-id]') as HTMLElement | null;
+            const workplaceEl = elBelow?.closest('[data-workplace-id].workplace-available, [data-workplace-id].hand-card-playable') as HTMLElement | null;
             if (!buildingEl && workplaceEl) {
                 const wpId = workplaceEl.dataset.workplaceId!;
                 soundManager.playSFX('click');
@@ -2354,6 +2333,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 <div className="card-preview-image">
                                     {imgSrc && <img src={imgSrc} alt={pDef.name} style={{ width: '100%', height: '100%', objectFit: paperTheme ? 'contain' : 'cover' }} />}
                                 </div>
+                                {paperTheme && (pDef.id === 'gl_game_cafe' || pDef.id === 'gl_automaton') && (
+                                    <div className="card-preview-effect">{renderEffectText(pDef.effectText)}</div>
+                                )}
                                 {!paperTheme && (
                                     <div className="card-preview-info">
                                         {/* ヘッダー: カード名 + タイプ */}
@@ -2859,7 +2841,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             return Array.from({ length: 4 }).map((_, col) => {
                                                 const wp = row1[col];
                                                 if (!wp) return <div key={`init-r1-${col}`} className="workplace-empty" />;
-                                                const ok = G.phase === 'work' && canInteract && canPlacePublic(G, curPid, wp);
+                                                const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
                                                 return (
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
@@ -2893,7 +2875,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             return Array.from({ length: 4 }).map((_, col) => {
                                                 const wp = carpenters[col];
                                                 if (!wp) return <div key={`init-r2-${col}`} className="workplace-empty" />;
-                                                const ok = G.phase === 'work' && canInteract && canPlacePublic(G, curPid, wp);
+                                                const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
                                                 return (
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
@@ -2975,13 +2957,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                     {Array.from({ length: maxCols }).map((_, col) => {
                                                         const wp = row1[col];
                                                         if (!wp) return <div key={`round-r1-${col}`} className="workplace-empty" />;
-                                                        const ok = G.phase === 'work' && canInteract && canPlacePublic(G, curPid, wp);
+                                                        const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
                                                         return renderWorkplaceCard(wp, ok);
                                                     })}
                                                     {Array.from({ length: maxCols }).map((_, col) => {
                                                         const wp = row2[col];
                                                         if (!wp) return <div key={`round-r2-${col}`} className="workplace-empty" />;
-                                                        const ok = G.phase === 'work' && canInteract && canPlacePublic(G, curPid, wp);
+                                                        const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
                                                         return renderWorkplaceCard(wp, ok);
                                                     })}
                                                 </div>
@@ -3028,7 +3010,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         <div className="sold-buildings-area">
                                             <div className="sold-buildings-grid">
                                                 {soldWorkplaces.map(wp => {
-                                                    const ok = G.phase === 'work' && canInteract && canPlacePublic(G, curPid, wp);
+                                                    const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
                                                     const def = wp.fromBuildingDefId ? getCardDef(wp.fromBuildingDefId) : null;
                                                     return (
                                                         <div key={wp.id}
@@ -3425,7 +3407,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         <div className="my-buildings-scroll">
                             {myPlayer.buildings.map((b, bi) => {
                                 const def = getCardDef(b.card.defId);
-                                const canActivate = curPid === myPid && G.phase === 'work' && !b.workerPlaced && canInteract && canPlaceOnBuilding(G, myPlayer, b.card.defId);
+                                const canActivate = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
                                 // payday売却判定
                                 const isPaydaySellable = needsPaydaySelling && !def.unsellable;
                                 const isPaydaySelected = needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
@@ -3434,6 +3416,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 return (
                                     <div key={`${b.card.defId}-${bi}`}
                                         data-building-uid={b.card.uid}
+                                        data-worker-placement={canActivate || undefined}
                                         onClick={(e) => {
                                             // CLICK_PLACE_WORKERフラグ有効時: クリックでワーカーを配置
                                             if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
@@ -4113,6 +4096,11 @@ function GameOver({ G }: { G: GameState }) {
                 <h1 className="trophy-glow" style={{ textAlign: 'center', fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--gold)', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
                     <IconTrophy size={"calc(var(--fs) * 5.33)"} color="var(--gold)" /> ゲーム終了！
                 </h1>
+                {G.finalScores.some((score, index, scores) => score.score === scores[index - 1]?.score) && (
+                    <p style={{ textAlign: 'center', color: 'var(--text-secondary)', marginBottom: 12 }}>
+                        同点の場合は、終局時の開始プレイヤーに手番順で近い方が上位です。
+                    </p>
+                )}
                 {G.finalScores.map((s, i) => {
                     const isExpanded = expandedPlayer === s.playerIndex;
                     const isDebtExpanded = expandedDebt === s.playerIndex;
@@ -4197,35 +4185,5 @@ function GameOver({ G }: { G: GameState }) {
             </div>
         </div>
     );
-}
-
-// ============================================================
-// 配置可能チェック（公共職場）— game.tsの共有関数を利用
-// ============================================================
-function canPlacePublic(G: GameState, pid: string, wp: GameState['publicWorkplaces'][0]): boolean {
-    const p = G.players[pid];
-    if (p.availableWorkers <= 0) return false;
-    if (!wp.multipleAllowed && wp.workers.length > 0) return false;
-
-    if (wp.specialEffect === 'hire_worker' && p.workers >= p.maxWorkers) return false;
-    if (wp.specialEffect === 'expand4' && p.workers >= 4) return false;
-    if (wp.specialEffect === 'expand5' && p.workers >= 5) return false;
-    if (wp.specialEffect === 'hire_immediate' && p.workers >= p.maxWorkers) return false;
-
-    if (wp.specialEffect === 'build' && !canBuildAnything(p, 0)) return false;
-
-    const sell = wp.specialEffect.match(/^sell_(\d+)_(\d+)$/);
-    if (sell) {
-        if (p.hand.length < parseInt(sell[1])) return false;
-        if (G.household < parseInt(sell[2])) return false;
-    }
-
-    // 建物由来の職場はgame.tsの共有関数で判定（Glory拡張にも対応）
-    if (wp.fromBuildingDefId) {
-        const def = getCardDef(wp.fromBuildingDefId);
-        if (def.unsellable && wp.fromBuildingDefId !== 'slash_burn') return false;
-        if (!canPlaceOnBuilding(G, p, wp.fromBuildingDefId)) return false;
-    }
-    return true;
 }
 

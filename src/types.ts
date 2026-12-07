@@ -30,6 +30,7 @@ export interface Card {
 export interface BuildingSlot {
     card: Card;
     workerPlaced: boolean; // このラウンドでワーカーが配置されたか
+    dollTaken?: boolean; // この機械人形カードに対応するコマを獲得済み
 }
 
 /** 公共職場スロット */

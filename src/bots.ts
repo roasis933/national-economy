@@ -13,7 +13,7 @@
 // ============================================================
 import type { GameState, PlayerState, Workplace, Card } from './types';
 import { getCardDef, CONSUMABLE_DEF_ID, CARD_DEFS } from './cards';
-import { getConstructionCost, canBuildModernism, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlaceOnBuilding } from './game';
+import { getConstructionCost, canBuildModernism, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, humanWorkerCount, getGameCafeIncome } from './game';
 
 // ============================================================
 // 型定義
@@ -30,7 +30,7 @@ export interface CPUAction {
 // ============================================================
 // game.ts バリデーション関数は import で共有済み
 // isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree,
-// canDualConstruct, canPlaceOnBuilding → game.ts から import
+// 配置・建設の判定は game.ts から共有
 
 function shuffle<T>(arr: T[]): T[] {
     const a = [...arr];
@@ -50,7 +50,7 @@ function canAffordHire(G: GameState, pid: string): boolean {
     const p = G.players[pid];
     if (G.round <= 1) return true; // R1は攻める
     const nextRoundWage = getWagePerWorker(G.round + 1);
-    const futureTotalWage = nextRoundWage * (p.workers + 1);
+    const futureTotalWage = nextRoundWage * (humanWorkerCount(p) + 1);
     const sellableValue = p.buildings
         .filter(b => !getCardDef(b.card.defId).unsellable)
         .reduce((sum, b) => sum + getCardDef(b.card.defId).vp, 0);
@@ -300,7 +300,7 @@ function shouldBicycleOperate(G: GameState, pid: string): boolean {
     const p = G.players[pid];
     const phase = getPhase(G.round);
     const wage = getWagePerWorker(G.round);
-    const totalWage = wage * p.workers;
+    const totalWage = wage * humanWorkerCount(p);
 
     // 常に賃金の2倍未満なら自転車操業モード
     if (p.money < totalWage * 2) return true;
@@ -516,48 +516,13 @@ function decideWorkPhase(
 /** 配置可能な公共職場を返す */
 function getValidPublicWorkplaces(G: GameState, pid: string): Workplace[] {
     const p = G.players[pid];
-    return G.publicWorkplaces.filter(wp => {
-        if (!wp.multipleAllowed && wp.workers.length > 0) return false;
-        if (wp.specialEffect === 'hire_worker' && p.workers >= p.maxWorkers) return false;
-        if (wp.specialEffect === 'expand4' && p.workers >= 4) return false;
-        if (wp.specialEffect === 'expand5' && p.workers >= 5) return false;
-        if (wp.specialEffect === 'hire_immediate' && p.workers >= p.maxWorkers) return false;
-        if (wp.specialEffect === 'build' && !canBuildAnything(p, 0)) return false;
-
-        const sellInfo = parseSellEffect(wp.specialEffect);
-        if (sellInfo) {
-            if (p.hand.length < sellInfo.count) return false;
-            if (G.household < sellInfo.amount) return false;
-        }
-
-        if (wp.fromBuildingDefId && !canPlaceOnBuilding(G, p, wp.fromBuildingDefId)) return false;
-
-        let workerCost = 1;
-        if (wp.fromBuildingDefId) {
-            const def = getCardDef(wp.fromBuildingDefId);
-            if (def.workerReq) workerCost = def.workerReq;
-        }
-        if (p.availableWorkers < workerCost) return false;
-
-        return true;
-    });
+    return G.publicWorkplaces.filter(wp => canPlacePublicWorkplace(G, p, wp));
 }
 
 /** 配置可能な個人建物を返す */
 function getValidBuildingPlacements(G: GameState, pid: string) {
     const p = G.players[pid];
-    return p.buildings.filter(b => {
-        if (b.workerPlaced) return false;
-        const def = getCardDef(b.card.defId);
-
-        // Check worker requirements (Glory cards might need 2)
-        const req = def.workerReq || 1;
-        if (p.availableWorkers < req) return false;
-
-        if (def.unsellable && b.card.defId !== 'slash_burn') return false;
-        if (!canPlaceOnBuilding(G, p, b.card.defId)) return false;
-        return true;
-    });
+    return p.buildings.filter(slot => canPlaceOwnedWorkplace(G, p, slot));
 }
 
 // ============================================================
@@ -569,7 +534,7 @@ function isSafeToHire(G: GameState, pid: string): boolean {
     if (G.round <= 1) return true; // R1は攻めるのでチェックしない
 
     const nextRoundWage = getWagePerWorker(G.round + 1);
-    const futureTotalWage = nextRoundWage * (p.workers + 1);
+    const futureTotalWage = nextRoundWage * (humanWorkerCount(p) + 1);
 
     // 現在の資産（現金 + 売却可能建物のVP総額）
     const sellableValue = p.buildings
@@ -601,7 +566,7 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
     const consumableCount = p.hand.filter(c => isConsumable(c)).length;
     const buildingCards = p.hand.filter(c => !isConsumable(c));
     const wage = getWagePerWorker(round);
-    const totalWage = wage * p.workers;
+    const totalWage = wage * humanWorkerCount(p);
     const moneyShortfall = totalWage - p.money; // 正なら賃金不足
     const isLastWorker = p.availableWorkers === 1;
     const isFirstWorker = p.availableWorkers === p.workers; // ラウンド最初の配置
@@ -674,7 +639,7 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
     // ──────────────────────────────────────
     switch (wp.specialEffect) {
         case 'hire_worker': {
-            if (p.workers >= p.maxWorkers) return 0;
+            if (humanWorkerCount(p) >= p.maxWorkers) return 0;
             // 最後のワーカーなら金策を優先すべき
             if (isLastWorker && moneyShortfall > 0) return 10;
             // お金が全くない状態で増員は危険（序盤以外）
@@ -685,7 +650,7 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
 
             // 中盤の精密チェック用に資産を計算
             const nextRoundWage = getWagePerWorker(round + 1);
-            const futureTotalWage = nextRoundWage * (p.workers + 1);
+            const futureTotalWage = nextRoundWage * (humanWorkerCount(p) + 1);
             const sellableValue = p.buildings
                 .filter(b => !getCardDef(b.card.defId).unsellable)
                 .reduce((sum, b) => sum + getCardDef(b.card.defId).vp, 0);
@@ -694,16 +659,16 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
             if (phase === 'early') {
                 // 戦略ガイド: R1初手で増員 = MAX (V4: さらに強化)
                 // ユーザー要望: 序盤に人数を増やすべき
-                if (isFirstWorker && p.workers <= 2) return 180; // ほぼ絶対
-                if (p.workers <= 2) return 150;
-                if (p.workers === 3) return 110;
+                if (isFirstWorker && humanWorkerCount(p) <= 2) return 180; // ほぼ絶対
+                if (humanWorkerCount(p) <= 2) return 150;
+                if (humanWorkerCount(p) === 3) return 110;
                 return 80;
             }
             if (phase === 'mid') {
                 // 戦略ガイド§2-中盤-1: 4~5人推奨 だが資金確保が先
-                if (p.workers <= 3) return 80;
+                if (humanWorkerCount(p) <= 3) return 80;
                 // 4人目以降は非常に慎重に（2.5倍の余裕が必要）
-                if (p.workers === 4 && totalAssets >= futureTotalWage * 2.5) return 50;
+                if (humanWorkerCount(p) === 4 && totalAssets >= futureTotalWage * 2.5) return 50;
                 return 5;
             }
             // 終盤: 増やしても賃金消費のみ
@@ -711,7 +676,7 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
         }
 
         case 'expand4': {
-            if (p.workers >= 4) return 0;
+            if (humanWorkerCount(p) >= 4) return 0;
             if (isLastWorker && moneyShortfall > 0) return 10;
             if (moneyShortfall > wage * 2 && phase !== 'early') return 12;
 
@@ -719,24 +684,24 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
             if (!isSafeToHire(G, pid)) return 0;
 
             if (phase === 'early') {
-                if (p.workers <= 2) return 120;
-                if (p.workers === 3) return 100;
+                if (humanWorkerCount(p) <= 2) return 120;
+                if (humanWorkerCount(p) === 3) return 100;
             }
             if (phase === 'mid') {
-                if (p.workers <= 3) return 88;
+                if (humanWorkerCount(p) <= 3) return 88;
             }
             return 8;
         }
 
         case 'expand5': {
-            if (p.workers >= 5) return 0;
+            if (humanWorkerCount(p) >= 5) return 0;
             if (isLastWorker && moneyShortfall > 0) return 10;
 
             // V5修正: 破産防止 (Safety Check)
             if (!isSafeToHire(G, pid)) return 0;
 
-            if (p.workers <= 3) return 86;
-            if (p.workers === 4) {
+            if (humanWorkerCount(p) <= 3) return 86;
+            if (humanWorkerCount(p) === 4) {
                 // 戦略ガイド: 4→5人は賃金との相談
                 if (p.money >= totalWage + wage * 2) return 65;
                 if (phase === 'mid') return 50;
@@ -746,14 +711,14 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
         }
 
         case 'hire_immediate': {
-            if (p.workers >= p.maxWorkers) return 0;
+            if (humanWorkerCount(p) >= p.maxWorkers) return 0;
             if (isLastWorker && moneyShortfall > 0) return 8;
 
             // V5修正: 破産防止 (Safety Check)
             if (!isSafeToHire(G, pid)) return 0;
 
             // 専門学校(R8)は即使用可 → 残りラウンドが少ないので慎重
-            if (p.workers <= 4) return 60;
+            if (humanWorkerCount(p) <= 4) return 60;
             return 20;
         }
 
@@ -768,8 +733,8 @@ function evaluatePublicWorkplace(G: GameState, pid: string, wp: Workplace): numb
 
             const nextRound = round + 1;
             // 次Rに増員系が登場 → スタP争奪がクリティカル
-            if (nextRound === 4 && p.workers < 4) score += 25; // 高等学校
-            else if (nextRound === 6 && p.workers < 5) score += 20; // 大学
+            if (nextRound === 4 && humanWorkerCount(p) < 4) score += 25; // 高等学校
+            else if (nextRound === 6 && humanWorkerCount(p) < 5) score += 20; // 大学
             else if (nextRound === 8) score += 15; // 専門学校
             // 次Rに売却系が登場 → まぁまぁ
             else if ([2, 3, 5, 7, 9].includes(nextRound)) score += 8;
@@ -851,7 +816,7 @@ function evaluateBuildingWorkplace(G: GameState, pid: string, defId: string): nu
     const round = G.round;
     const phase = getPhase(round);
     const wage = getWagePerWorker(round);
-    const totalWage = wage * p.workers;
+    const totalWage = wage * humanWorkerCount(p);
     const moneyShortfall = totalWage - p.money;
     const consumableCount = p.hand.filter(c => isConsumable(c)).length;
 
@@ -934,7 +899,7 @@ function evaluateBuildingWorkplace(G: GameState, pid: string, defId: string): nu
         case 'gl_refinery': return baseScore + 70; // Draw 3
 
         // Glory Income
-        case 'gl_game_cafe': return baseScore + 50;
+        case 'gl_game_cafe': return baseScore + 40 + 2 * getGameCafeIncome(p.availableWorkers - 1);
         case 'gl_museum': return baseScore + 60;
         case 'gl_theater': return baseScore + 65;
 
@@ -1066,6 +1031,9 @@ function decideBuildPhase(
     const p = G.players[pid];
     const bs = G.buildState;
     if (!bs) return null;
+    if (bs.action === 'pioneer' && bs.selectedCardIndex != null) {
+        return { moveName: 'confirmBuildSelection', args: [] };
+    }
 
     const costReduction = bs.costReduction;
     const buildableIndices: { index: number; score: number }[] = [];
@@ -1078,7 +1046,9 @@ function decideBuildPhase(
 
         // 建設可否の判定（モダニズム特例）
         let canBuild = false;
-        if (bs.action === 'gl_modernism_construction') {
+        if (bs.action === 'pioneer') {
+            canBuild = def.tags.includes('farm');
+        } else if (bs.action === 'gl_modernism_construction') {
             let totalValue = 0;
             for (const h of p.hand) {
                 if (h.uid === card.uid) continue;
@@ -1090,8 +1060,6 @@ function decideBuildPhase(
         }
 
         if (canBuild) {
-            if (bs.action === 'pioneer' && !def.tags.includes('farm')) continue;
-
             const score = difficulty === 'heuristic'
                 ? evaluateCardForBuilding(G, pid, def)
                 : difficulty === 'strategic'
@@ -2001,7 +1969,7 @@ function getPublicizationRisk(G: GameState, pid: string, defId: string): number 
     const danger = SELL_DANGER[defId] || 3;
     const wage = getWagePerWorker(G.round);
     // ロボットワーカーは給料不要
-    const payingWorkers = Math.max(0, p.workers - p.robotWorkers);
+    const payingWorkers = humanWorkerCount(p);
     const totalWage = wage * payingWorkers;
     const paymentMargin = p.money - totalWage;
 
@@ -2030,7 +1998,7 @@ function strategicEvalWorkplace(G: GameState, pid: string, wp: Workplace): numbe
     const remainingRounds = 9 - round;
     const consumableCount = p.hand.filter(c => isConsumable(c)).length;
     const wage = getWagePerWorker(round);
-    const payingWorkers = Math.max(0, p.workers - p.robotWorkers);
+    const payingWorkers = humanWorkerCount(p);
     const totalWage = wage * payingWorkers;
     const moneyShortfall = totalWage - p.money;
     const isLastWorker = p.availableWorkers === 1;
@@ -2081,10 +2049,10 @@ function strategicEvalWorkplace(G: GameState, pid: string, wp: Workplace): numbe
         case 'expand4':
         case 'expand5':
         case 'hire_immediate': {
-            if (wp.specialEffect === 'hire_worker' && p.workers >= p.maxWorkers) return -10;
-            if (wp.specialEffect === 'expand4' && p.workers >= 4) return -10;
-            if (wp.specialEffect === 'expand5' && p.workers >= 5) return -10;
-            if (wp.specialEffect === 'hire_immediate' && p.workers >= p.maxWorkers) return -10;
+            if (wp.specialEffect === 'hire_worker' && humanWorkerCount(p) >= p.maxWorkers) return -10;
+            if (wp.specialEffect === 'expand4' && humanWorkerCount(p) >= 4) return -10;
+            if (wp.specialEffect === 'expand5' && humanWorkerCount(p) >= 5) return -10;
+            if (wp.specialEffect === 'hire_immediate' && humanWorkerCount(p) >= p.maxWorkers) return -10;
 
             // 安全チェック
             if (!isSafeToHire(G, pid) && round > 1) return -5;
@@ -2104,9 +2072,9 @@ function strategicEvalWorkplace(G: GameState, pid: string, wp: Workplace): numbe
             const netValue = actionValue - futureWageCost;
 
             // R1〜3: ワーカー増員は超高価値
-            if (round <= 2 && p.workers <= 2) return Math.max(netValue, 120);
-            if (round <= 3 && p.workers <= 2) return Math.max(netValue, 100);
-            if (round <= 4 && p.workers <= 3) return Math.max(netValue, 80);
+            if (round <= 2 && humanWorkerCount(p) <= 2) return Math.max(netValue, 120);
+            if (round <= 3 && humanWorkerCount(p) <= 2) return Math.max(netValue, 100);
+            if (round <= 4 && humanWorkerCount(p) <= 3) return Math.max(netValue, 80);
 
             // R5以降: netValueが正なら検討、負なら避ける
             if (netValue > 20) return netValue;
@@ -2120,8 +2088,8 @@ function strategicEvalWorkplace(G: GameState, pid: string, wp: Workplace): numbe
 
             // 次Rに増員系 → スタP争奪が重要
             const nextRound = round + 1;
-            if (nextRound === 4 && p.workers < 4) score += 30;
-            else if (nextRound === 6 && p.workers < 5) score += 25;
+            if (nextRound === 4 && humanWorkerCount(p) < 4) score += 30;
+            else if (nextRound === 6 && humanWorkerCount(p) < 5) score += 25;
             else if (nextRound === 8) score += 15;
             else if ([2, 3, 5, 7, 9].includes(nextRound)) score += 5;
 
@@ -2172,7 +2140,7 @@ function strategicEvalBuilding(G: GameState, pid: string, defId: string): number
     const round = G.round;
     const remainingRounds = 9 - round;
     const wage = getWagePerWorker(round);
-    const payingWorkers = Math.max(0, p.workers - p.robotWorkers);
+    const payingWorkers = humanWorkerCount(p);
     const totalWage = wage * payingWorkers;
     const moneyShortfall = totalWage - p.money;
     const consumableCount = p.hand.filter(c => isConsumable(c)).length;
@@ -2271,8 +2239,8 @@ function strategicEvalBuilding(G: GameState, pid: string, defId: string): number
             return Math.max(score, baseScore + 20);
         }
         case 'gl_game_cafe': {
-            if (G.household < 5) return -5;
-            let score = 7 * timing;
+            const income = getGameCafeIncome(p.availableWorkers - 1);
+            let score = income * timing;
             if (moneyShortfall > 0) score += 20;
             return Math.max(score, baseScore);
         }
@@ -2321,7 +2289,8 @@ function strategicEvalBuilding(G: GameState, pid: string, defId: string): number
             return 6.6 + baseScore;
 
         case 'gl_automaton':
-            return remainingRounds * 12 + baseScore;
+            // 旧対戦の未獲得の人形を取る場合も、増えるのは1体だけ。
+            return remainingRounds * 12;
 
         case 'mansion':
         case 'gl_monument':

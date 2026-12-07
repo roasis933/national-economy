@@ -132,6 +132,7 @@ describe('cancelAction のワーカー返還テスト', () => {
             card: { uid: 'theater_test', defId: 'gl_theater' },
             workerPlaced: false,
         });
+        G.household = 20;
         addCard(G, pid, 'farm');
         addCard(G, pid, 'farm');
 

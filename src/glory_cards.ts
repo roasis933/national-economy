@@ -111,7 +111,7 @@ export const GLORY_CARD_DEFS: CardDef[] = [
         tags: [], // 商業
         unsellable: false,
         consumeOnUse: false,
-        effectText: '家計から$5得る（ラウンド最後の行動なら$10得る）',
+        effectText: '配置後に自分の手元に労働者（機械人形を含む）が残っていなければ家計から$10、残っていれば$5得る。',
         image: '/cards/glory/game_cafe.png',
     },
 
@@ -180,7 +180,7 @@ export const GLORY_CARD_DEFS: CardDef[] = [
         tags: [],
         unsellable: true,
         consumeOnUse: false,
-        effectText: '機械人形コマを1つ得る',
+        effectText: '建設時に機械人形を1体得る。このラウンドから使える。賃金と労働者の上限には数えない。',
         image: '/cards/glory/automaton.png',
     },
     {
