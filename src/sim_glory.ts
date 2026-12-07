@@ -214,7 +214,7 @@ function runGlorySimulation(): string {
                 success++;
                 moveCounts.push(result.moveCount);
                 if (result.finalScores && result.finalScores.length > 0) {
-                    // 1位のスコアを記録
+                    // finalScores は同点時の手番順を適用した順位順
                     scores.push(result.finalScores[0].score);
                 }
             } else {

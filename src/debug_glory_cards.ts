@@ -136,12 +136,12 @@ function testImmediateEffects(): void {
         console.log('  工房のテストは大工職場経由で試みます...');
     }
 
-    // --- gl_automaton: 機械人形（配置時 workerReq普通=1、建設時即座ワーカー追加） ---
+    // --- gl_automaton: 機械人形（上限外で1枚につき1体） ---
     {
         const G = makeGameState();
         setupPlayer(G, '0', {
             hand: [makeCons(), makeCons()],
-            money: 10, vpTokens: 0, workers: 2, availableWorkers: 2, robotWorkers: 0,
+            money: 10, vpTokens: 0, workers: 5, availableWorkers: 2, robotWorkers: 0,
             buildings: [buildingOf('gl_automaton')],
         });
         const before = { workers: G.players['0'].workers, robots: G.players['0'].robotWorkers, avail: G.players['0'].availableWorkers };
@@ -152,6 +152,9 @@ function testImmediateEffects(): void {
         expect('[機械人形] 配置でworkers+1', after.workers === before.workers + 1, `${before.workers} → ${after.workers}`);
         expect('[機械人形] robotWorkers+1', after.robots === before.robots + 1, `${before.robots} → ${after.robots}`);
         expect('[機械人形] availableWorkers+1 (即座使用)', after.avail === before.avail - 1 + 1, `${before.avail} → ${after.avail} (配置で-1、即座追加で+1で±0になるはず)`);
+        G.players['0'].buildings[0].workerPlaced = false;
+        moves.placeWorkerOnBuilding({ G, ctx, events: noopEvents }, G.players['0'].buildings[0].card.uid);
+        expect('[機械人形] 同じカードから2体目は獲得できない', G.players['0'].robotWorkers === after.robots, '人形は1体のまま');
     }
 
     // --- gl_game_cafe: ゲームカフェ（通常$5、ラスト行動$10） ---
@@ -168,22 +171,17 @@ function testImmediateEffects(): void {
         moves.placeWorkerOnBuilding({ G: G1, ctx: ctx1, events: noopEvents }, G1.players['0'].buildings[0].card.uid);
         expect('[ゲームカフェ] 通常時 $5', G1.players['0'].money === 5, `money=${G1.players['0'].money}`);
 
-        // ラストアクションケース（全員ワーカー0）
+        // 自分の最後の1人を置き、相手には労働者が残るケース
         const G2 = makeGameState();
         G2.household = 999; // 十分大きな家計
         setupPlayer(G2, '0', {
             hand: [makeCons(), makeCons()], money: 0, vpTokens: 0,
             workers: 1, availableWorkers: 1, buildings: [buildingOf('gl_game_cafe')],
         });
-        // P1のワーカーを完全に0に設定
-        setupPlayer(G2, '1', { workers: 2, availableWorkers: 0 });
+        setupPlayer(G2, '1', { workers: 2, availableWorkers: 1 });
         const ctx2 = makeCtx('0', 2);
         moves.placeWorkerOnBuilding({ G: G2, ctx: ctx2, events: noopEvents }, G2.players['0'].buildings[0].card.uid);
-        // ゲームカフェ効果: $10 を得る
-        // ただし直後に advanceTurnOrPhase が呼ばれ、全員ワーカー0のためペイデイ開始
-        // ラウンド1の賃金: $2/人 × 1人(P0) = $2 → 自動控除
-        // 最終money = $10 - $2 = $8 (これはゲームロジックとして正常)
-        expect('[ゲームカフェ] ラスト行動で $10取得 (ペイデイ後 $8)', G2.players['0'].money === 8, `money=${G2.players['0'].money} (ゲームカフェで+$10、ペイデイで賃金-$2の結果)`);
+        expect('[ゲームカフェ] 自分の最後の配置で $10', G2.players['0'].money === 10 && G2.household === 989, '家計999→989');
     }
 
     // --- gl_poultry_farm: 養鶏場（手札奇数 → 消費財3枚、偶数 → 2枚） ---
