@@ -2,7 +2,7 @@
 // App.tsx  –  ナショナルエコノミー（プレミアムUI + CPU対戦 + P2Pオンライン）
 // v9: 導線改善 + P2P Glory対応 + CPU埋め機能
 // ============================================================
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { Client } from 'boardgame.io/react';
 import { Client as BGClient } from 'boardgame.io/client';
 import { Local } from 'boardgame.io/multiplayer';
@@ -759,7 +759,7 @@ function HostLobby({ onBack }: { onBack: () => void }) {
     }, [hostName]);
 
     useEffect(() => {
-        setStatus('PeerJS接続中...');
+        setStatus(peerSeed === 0 ? 'PeerJS接続中...' : 'ルームIDを再取得しています…');
         const peer = new Peer(toInternalRoomId(hostRoomToken), iceConfig);
         peerRef.current = peer;
 
@@ -770,7 +770,6 @@ function HostLobby({ onBack }: { onBack: () => void }) {
 
         peer.on('error', (err) => {
             if (err.type === 'unavailable-id') {
-                setStatus('繝ｫ繝ｼ繝ID繧呈｢ｺ菫昴＠縺ｦ縺・∪縺・..');
                 setHostRoomToken(generateRoomToken());
                 setPeerSeed(seed => seed + 1);
                 return;
@@ -1334,7 +1333,7 @@ export default function App() {
     const [theme, setTheme] = useState<ThemeName>(() => {
         return resolveInitialTheme(localStorage);
     });
-    useEffect(() => {
+    useLayoutEffect(() => {
         const titleBackgroundAsset = getThemeBackgroundAsset(theme, 'title');
         const gameBackgroundAsset = getThemeBackgroundAsset(theme, 'game');
         if (theme === 'default') {

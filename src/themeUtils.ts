@@ -63,10 +63,10 @@ export function resolveInitialTheme(storage: ThemeStorage): ThemeName {
     const saved = storage.getItem(THEME_STORAGE_KEY);
     const migratedLegacyDefault = storage.getItem(LEGACY_DEFAULT_THEME_MIGRATION_KEY) === '1';
 
-    if (saved === 'default' && !migratedLegacyDefault) {
-        storage.setItem(THEME_STORAGE_KEY, 'paper');
+    if (!migratedLegacyDefault) {
+        if (saved === 'default') storage.setItem(THEME_STORAGE_KEY, 'paper');
         storage.setItem(LEGACY_DEFAULT_THEME_MIGRATION_KEY, '1');
-        return 'paper';
+        if (saved === 'default') return 'paper';
     }
     if (isThemeName(saved)) return saved;
     return 'paper';

@@ -11,12 +11,25 @@
     <link rel="manifest" href="/national-economy/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/national-economy/logo.png" />
     <title>ナショナルエコノミー</title>
+    <script>
+      // React が起動する前に、保存済みのテーマを適用する。
+      (() => {
+        const root = document.documentElement;
+        root.dataset.theme = 'paper';
+        try {
+          const saved = localStorage.getItem('ne-theme');
+          if (saved === 'default' && localStorage.getItem('ne-theme-default-migrated') === '1') {
+            delete root.dataset.theme;
+          } else if (['steampunk', 'japanese', 'watercolor'].includes(saved)) {
+            root.dataset.theme = saved;
+          }
+        } catch {
+          // ストレージを使えないときは既定の紙版を表示する。
+        }
+      })();
+    </script>
   </head>
   <body>
-    <!-- React描画前にテーマを即座に適用（黒フラッシュ防止） -->
-    <script>
-      (function(){var t=localStorage.getItem('ne-theme');if(t==='steampunk')document.documentElement.dataset.theme='steampunk';})();
-    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

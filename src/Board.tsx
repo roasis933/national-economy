@@ -2439,9 +2439,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 <IconRobot size={"calc(var(--fs) * 1.33)"} />
                             </button>
                         )}
-                        <button onClick={() => { soundManager.playSFX('click'); setShowDebugPanel(!showDebugPanel); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 6px', border: showDebugPanel ? '1px solid rgba(212,168,83,0.4)' : undefined }} title="デバッグパネル">
-                            <span style={{ fontSize: 'var(--fs-xl2)' }}>🔧</span>
-                        </button>
+                        {import.meta.env.DEV && (
+                            <button onClick={() => { soundManager.playSFX('click'); setShowDebugPanel(!showDebugPanel); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 6px', border: showDebugPanel ? '1px solid rgba(212,168,83,0.4)' : undefined }} title="デバッグパネル">
+                                <span style={{ fontSize: 'var(--fs-xl2)' }}>🔧</span>
+                            </button>
+                        )}
                         {!isMobileTouchUi && (isFullscreenSupported || showFullscreenFallback) && (
                             <button
                                 type="button"
@@ -2461,7 +2463,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 {/* 設定・モーダル系 */}
                 {showSettings && <SoundSettings onClose={() => { setShowSettings(false); setMuted(soundManager.getSettings().isMuted); }} />}
                 {showCpuSettings && <CPUSettings onClose={() => setShowCpuSettings(false)} />}
-                {showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
+                {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
                 {showLog && <LogModal log={G.log} onClose={() => setShowLog(false)} />}
 
