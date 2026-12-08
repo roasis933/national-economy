@@ -144,6 +144,12 @@ export interface PlayerState {
 export type GameVersion = 'base' | 'glory';
 
 export interface GameState {
+    dealRuntime?: { rng: number; uid: number };
+    learnedMatch?: {
+        seed: number;
+        selection: 'argmax' | 'sample';
+        actions: { round: number; player: string; move: string; args: (string | number)[] }[];
+    };
     version: GameVersion;
     players: { [key: string]: PlayerState };
     playerNames: Record<string, string>;

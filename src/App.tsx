@@ -23,6 +23,8 @@ import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad
 import { FullscreenToggleButton } from './components/FullscreenToggleButton';
 import { DevCardGallery } from './DevCardGallery';
 import { resolveInitialTheme, THEME_STORAGE_KEY } from './themeUtils';
+import { createLearnedGame, downloadLearnedReplay, latestLearnedReplay, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
+import type { Net } from './learnedPolicy';
 
 // ============================================================
 // 型定義
@@ -34,6 +36,7 @@ export type CPUConfig = {
     cpuPlayers: string[];
     difficulty: AIDifficulty;
     moveDelay: number;
+    learned?: { net: Net; seed: number; selection: LearnedSelection };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'dev_gallery' | 'rules';
@@ -602,10 +605,33 @@ function LocalSetupScreen({ onStart, onBack }: {
     const [difficulty, setDifficulty] = useState<AIDifficulty>('heuristic');
     const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
     const [cpuPlayerFlags, setCpuPlayerFlags] = useState<boolean[]>([true, true, true, true]);
+    const [opponent, setOpponent] = useState<'standard' | 'learned'>('standard');
+    const [selection, setSelection] = useState<LearnedSelection>('argmax');
+    const [loading, setLoading] = useState(false);
+    const [startError, setStartError] = useState('');
+    const savedReplay = opponent === 'learned' ? latestLearnedReplay() : null;
 
-    const handleStart = () => {
+    const handleStart = async () => {
         soundManager.playSFX('click');
         soundManager.playRandomBGM();
+        if (opponent === 'learned') {
+            setLoading(true);
+            setStartError('');
+            try {
+                const net = await loadLearnedPolicy();
+                const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+                soundManager.setCPUMoveDelay(cpuMoveDelay);
+                onStart(4, 'glory', {
+                    enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: 'heuristic',
+                    moveDelay: cpuMoveDelay, learned: { net, seed, selection },
+                });
+            } catch {
+                setStartError('学習AIを読み込めませんでした。もう一度お試しください。');
+            } finally {
+                setLoading(false);
+            }
+            return;
+        }
 
         const cpuPlayers: string[] = [];
         if (cpuEnabled) {
@@ -636,24 +662,50 @@ function LocalSetupScreen({ onStart, onBack }: {
             {/* 設定エリア: 中央 */}
             <div className="animate-slide-up" style={{ flex: '1 1 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '0 16px' }}>
                 <div style={{ maxWidth: 460, width: '100%', background: 'rgba(10,6,2,0.6)', borderRadius: 16, padding: '24px 28px' }}>
-                    <GameSettingsPanel
+                    <div className="local-ai-options" role="group" aria-label="対戦相手">
+                        <button type="button" className="btn-ghost" aria-pressed={opponent === 'standard'}
+                            disabled={loading} onClick={() => setOpponent('standard')}>通常の対戦</button>
+                        <button type="button" className="btn-ghost" aria-pressed={opponent === 'learned'}
+                            disabled={loading} onClick={() => setOpponent('learned')}>学習AIと対戦</button>
+                    </div>
+                    {opponent === 'learned' ? (
+                        <div className="local-ai-settings">
+                            <p>Glory・4人戦。P1があなた、P2〜P4が学習AIです。</p>
+                            <label>
+                                AIの手の選び方
+                                <select value={selection} onChange={event => setSelection(event.target.value as LearnedSelection)}>
+                                    <option value="argmax">最有力の手（標準）</option>
+                                    <option value="sample">確率に応じて選ぶ</option>
+                                </select>
+                            </label>
+                            <label>
+                                AIの待ち時間
+                                <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
+                                    onChange={event => setCpuMoveDelay(Number(event.target.value))} />
+                            </label>
+                            {savedReplay && <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(savedReplay)}>
+                                前の対局ログを書き出す
+                            </button>}
+                        </div>
+                    ) : <GameSettingsPanel
                         numPlayers={numPlayers} setNumPlayers={setNumPlayers}
                         version={version} setVersion={setVersion}
                         cpuEnabled={cpuEnabled} setCpuEnabled={setCpuEnabled}
                         difficulty={difficulty} setDifficulty={setDifficulty}
                         cpuMoveDelay={cpuMoveDelay} setCpuMoveDelay={setCpuMoveDelay}
                         cpuPlayerFlags={cpuPlayerFlags} toggleCpuPlayer={toggleCpuPlayer}
-                    />
+                    />}
                 </div>
             </div>
 
             {/* 下部: ゲーム開始 + 戻る */}
             <div className="animate-slide-up" style={{ padding: 'calc(var(--fs) * 2) 16px calc(var(--fs) * 3)', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8 }}>
-                <button onClick={handleStart} className="menu-item menu-item-primary" style={{ maxWidth: 460 }}>
+                {startError && opponent === 'learned' && <p role="alert">{startError}</p>}
+                <button onClick={handleStart} disabled={loading} className="menu-item menu-item-primary" style={{ maxWidth: 460 }}>
                     <span className="menu-icon"><IconRocket size={'1.2em'} /></span>
-                    <span className="menu-label">ゲーム開始</span>
+                    <span className="menu-label">{loading ? '学習AIを読み込み中…' : 'ゲーム開始'}</span>
                 </button>
-                <button onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
+                <button disabled={loading} onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
                     background: 'none', border: 'none', color: 'var(--text-dim)',
                     cursor: 'pointer', fontSize: 'var(--fs-xl2)', padding: '8px 16px',
                     opacity: 0.6, transition: 'opacity 0.2s',
@@ -1397,10 +1449,12 @@ export default function App() {
             const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig} />;
 
             // ゲーム初期化時にversionを渡すためのラッパー
-            const gameWithVersion = {
-                ...NationalEconomy,
-                setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config!.version }),
-            };
+            const gameWithVersion = config.cpuConfig.learned
+                ? createLearnedGame(config.cpuConfig.learned.seed, config.cpuConfig.learned.selection)
+                : {
+                    ...NationalEconomy,
+                    setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config.version }),
+                };
 
             const NationalEconomyClient = Client({
                 game: gameWithVersion,

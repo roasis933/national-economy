@@ -9,6 +9,7 @@ import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
 import { decideCPUMove } from './bots';
+import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, saveLearnedReplay } from './learnedMatch';
 import type { CPUConfig } from './App';
 import { soundManager } from './SoundManager';
 import { SoundSettings } from './SoundSettings';
@@ -769,6 +770,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
         moves.placeWorker(wpId);
     };
     const [showLog, setShowLog] = useState(false);
+    const [learnedError, setLearnedError] = useState(false);
+    useEffect(() => {
+        if (rawG.learnedMatch) saveLearnedReplay(rawG.learnedMatch, rawG.finalScores);
+    }, [rawG.learnedMatch, rawG.finalScores]);
     const [muted, setMuted] = useState(soundManager.getSettings().isMuted);
     const [showSettings, setShowSettings] = useState(false);
     const [showCpuSettings, setShowCpuSettings] = useState(false);
@@ -1683,7 +1688,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     const cpuAnimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
-        if (!cpuConfig?.enabled) return;
+        if (!cpuConfig?.enabled || learnedError) return;
         if (G.phase === 'gameEnd') return;
         if (showCpuSettings) return; // 設定中は停止
         // ドローアニメーション中はCPU moveをブロック（Refで即時参照）
@@ -1693,7 +1698,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
 
         // CPU自動プレイ時の給料日・精算: 各CPUプレイヤーの未確認分を処理
         let activePid = curPid;
-        if (G.phase === 'payday' && G.paydayState) {
+        if (cpuConfig.learned) {
+            activePid = String(G.paydayState?.currentPlayerIndex ?? G.cleanupState?.currentPlayerIndex ?? curPid);
+        } else if (G.phase === 'payday' && G.paydayState) {
             // 未確認のCPUプレイヤーを探す
             const unconfirmedPid = Object.keys(G.paydayState.playerStates)
                 .find((pid) => {
@@ -1720,7 +1727,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             // タイマー発火時にも再チェック（P2Pのみ）
             if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
 
-            const action = decideCPUMove(G, activePid, cpuConfig.difficulty);
+            let action;
+            try {
+                action = cpuConfig.learned
+                    ? chooseLearnedMove(cpuConfig.learned.net, G, activePid, curPid)
+                    : decideCPUMove(G, activePid, cpuConfig.difficulty);
+            } catch (error) {
+                if (!cpuConfig.learned) throw error;
+                console.error(error);
+                setLearnedError(true);
+                return;
+            }
             if (action) {
                 const moveFn = (moves as any)[action.moveName];
                 if (moveFn) {
@@ -1810,7 +1827,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             clearTimeout(timer);
             if (cpuStuckTimerRef.current) clearTimeout(cpuStuckTimerRef.current);
         };
-    }, [G, curPid, cpuConfig, moves, showCpuSettings, playerID, drawAnimTick]);
+    }, [G, curPid, cpuConfig, moves, showCpuSettings, playerID, drawAnimTick, learnedError]);
 
     useEffect(() => {
         const placement = rawG.lastPlacementEvent;
@@ -2541,7 +2558,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 {showCpuSettings && <CPUSettings onClose={() => setShowCpuSettings(false)} />}
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
-                {showLog && <LogModal log={G.log} onClose={() => setShowLog(false)} />}
+                {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} onClose={() => setShowLog(false)} />}
+                {learnedError && <div className="learned-match-error" role="alert">学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。</div>}
                 {isLandscapePhone && showPhoneRoundReference && (
                     <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
                         <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />
@@ -3693,7 +3711,12 @@ function PhoneBoardDialog({ title, onClose, children }: { title: string; onClose
 // ============================================================
 // ゲームログモーダル
 // ============================================================
-function LogModal({ log, onClose }: { log: GameState['log']; onClose: () => void }) {
+function LogModal({ log, learnedMatch, finalScores, onClose }: {
+    log: GameState['log'];
+    learnedMatch?: GameState['learnedMatch'];
+    finalScores?: GameState['finalScores'];
+    onClose: () => void;
+}) {
     const bottomRef = useRef<HTMLDivElement>(null);
     useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, []);
 
@@ -3714,7 +3737,14 @@ function LogModal({ log, onClose }: { log: GameState['log']; onClose: () => void
                     <h2 style={{ margin: 0, fontSize: 'var(--fs-4xl)', fontWeight: 700, color: '#818cf8', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconLog size={"calc(var(--fs) * 2.22)"} /> ゲームログ
                     </h2>
-                    <button onClick={() => { soundManager.playSFX('click'); onClose(); }} className="btn-ghost">閉じる</button>
+                    <div className="replay-log-controls">
+                        {learnedMatch && (
+                            <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(learnedReplayJSON(learnedMatch, finalScores))}>
+                                対局ログを書き出す
+                            </button>
+                        )}
+                        <button onClick={() => { soundManager.playSFX('click'); onClose(); }} className="btn-ghost">閉じる</button>
+                    </div>
                 </div>
                 <div style={{ overflowY: 'auto', maxHeight: '60vh', paddingRight: 4 }}>
                     {roundGroups.map((group, gi) => (
@@ -4365,7 +4395,7 @@ function GameOver({ G }: { G: GameState }) {
                         🔄 もう一度
                     </button>
                 </div>
-                {showFinalLog && <LogModal log={G.log} onClose={() => setShowFinalLog(false)} />}
+                {showFinalLog && <LogModal log={G.log} learnedMatch={G.learnedMatch} finalScores={G.finalScores} onClose={() => setShowFinalLog(false)} />}
             </div>
         </div>
     );

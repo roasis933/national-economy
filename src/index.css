@@ -4671,3 +4671,61 @@ body {
     padding: 12px;
   }
 }
+.local-ai-options,
+.replay-log-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.local-ai-options {
+  margin-bottom: 16px;
+}
+
+.local-ai-options button,
+.local-ai-settings button,
+.replay-log-controls button {
+  min-height: 44px;
+  padding: 6px 12px;
+}
+
+.local-ai-options button[aria-pressed="true"] {
+  color: var(--gold-light);
+  border-color: var(--gold);
+  background: var(--gold-15);
+}
+
+.local-ai-settings,
+.local-ai-settings label {
+  display: grid;
+  gap: 8px;
+}
+
+.local-ai-settings {
+  gap: 14px;
+  color: var(--text-secondary);
+}
+
+.local-ai-settings select {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.learned-match-error {
+  position: absolute;
+  z-index: 300;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 90vw);
+  padding: 8px 12px;
+  border: 1px solid var(--red);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 13px;
+}

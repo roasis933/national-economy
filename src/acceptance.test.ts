@@ -195,3 +195,21 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
         await expect(quarry).not.toHaveClass(/workplace-available/);
     });
 }
+
+test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局を記録する', async ({ page }) => {
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
+    await page.getByText('Glory・4人戦。P1があなた、P2〜P4が学習AIです。').waitFor();
+    await page.getByRole('button', { name: '通常の対戦', exact: true }).tap();
+    await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
+    await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
+    await page.getByRole('combobox', { name: 'AIの手の選び方' }).selectOption('sample');
+    const model = page.waitForResponse(response => response.url().endsWith('/ai/glory-r2-v3.json'));
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    expect((await model).ok()).toBe(true);
+    await expect(page.locator('.phone-landscape .phone-opponent-details')).toHaveCount(3);
+    await expect.poll(() => page.evaluate(() => {
+        const key = localStorage.getItem('ne-learned-replay-latest');
+        return key ? JSON.parse(localStorage.getItem(key) ?? '{}').selection : null;
+    })).toBe('sample');
+});

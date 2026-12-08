@@ -10,7 +10,19 @@ import { getCardDef, getDeckDefs, CONSUMABLE_DEF_ID } from './cards';
 // ユーティリティ
 // ============================================================
 let _uidCounter = 0;
-function uid(): string { return `c${_uidCounter++}`; }
+type DealRuntime = NonNullable<GameState['dealRuntime']>;
+function uid(runtime?: DealRuntime): string {
+    return `c${runtime ? runtime.uid++ : _uidCounter++}`;
+}
+
+// Same seeded RNG as the Glory r2 research engine. Unseeded games retain their current RNG.
+function dealRandom(runtime?: DealRuntime): number {
+    if (!runtime) return Math.random();
+    runtime.rng = (runtime.rng + 0x6d2b79f5) >>> 0;
+    let x = Math.imul(runtime.rng ^ (runtime.rng >>> 15), 1 | runtime.rng);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+}
 export function isConsumable(c: Card): boolean { return c.defId === CONSUMABLE_DEF_ID; }
 
 /** ログ追加ヘルパー */
@@ -47,25 +59,21 @@ function getAuthorizedSequentialPlayerId(ctx: Ctx, playerID: string | null | und
 }
 
 /** デッキ構築 */
-function buildDeck(version: GameVersion): Card[] {
+function buildDeck(version: GameVersion, runtime?: DealRuntime): Card[] {
     const cards: Card[] = [];
     const defs = getDeckDefs(version);
     for (const def of defs) {
         for (let i = 0; i < def.copies; i++) {
-            cards.push({ uid: uid(), defId: def.id });
+            cards.push({ uid: uid(runtime), defId: def.id });
         }
     }
-    // シャッフル (Fisher-Yates)
-    for (let i = cards.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [cards[i], cards[j]] = [cards[j], cards[i]];
-    }
+    shuffleCardsInPlace(cards, runtime);
     return cards;
 }
 
-function shuffleCardsInPlace(cards: Card[]) {
+function shuffleCardsInPlace(cards: Card[], runtime?: DealRuntime) {
     for (let i = cards.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(dealRandom(runtime) * (i + 1));
         [cards[i], cards[j]] = [cards[j], cards[i]];
     }
 }
@@ -77,7 +85,7 @@ function drawCards(G: GameState, count: number): Card[] {
         if (G.deck.length === 0 && G.discard.length > 0) {
             G.deck = G.discard;
             G.discard = [];
-            shuffleCardsInPlace(G.deck);
+            shuffleCardsInPlace(G.deck, G.dealRuntime);
         }
         drawn.push(G.deck.pop() ?? drawConsumable(G));
     }
@@ -92,7 +100,7 @@ function drawConsumables(G: GameState, pid: string, count: number) {
 
 function drawConsumable(G: GameState): Card {
     G.consumableCounter++;
-    return makeConsumable();
+    return makeConsumable(G.dealRuntime);
 }
 
 /** カードを捨て札に */
@@ -101,8 +109,8 @@ function discardCard(G: GameState, card: Card) {
 }
 
 /** 消費財を手にする（消費財カウンター扱い） */
-function makeConsumable(): Card {
-    return { uid: uid(), defId: CONSUMABLE_DEF_ID };
+function makeConsumable(runtime?: DealRuntime): Card {
+    return { uid: uid(runtime), defId: CONSUMABLE_DEF_ID };
 }
 
 /** 賃金テーブル */
@@ -932,8 +940,9 @@ export const NationalEconomy: Game<GameState> = {
         const rawPlayerNames = (setupData && typeof setupData.playerNames === 'object' && setupData.playerNames)
             ? setupData.playerNames as Record<string, unknown>
             : {};
-        const deck = buildDeck(version);
-        const initialStartPlayer = Math.floor(Math.random() * ctx.numPlayers);
+        const dealRuntime = Number.isInteger(setupData?.dealSeed) ? { rng: setupData.dealSeed >>> 0, uid: 0 } : undefined;
+        const deck = buildDeck(version, dealRuntime);
+        const initialStartPlayer = Math.floor(dealRandom(dealRuntime) * ctx.numPlayers);
         const players: { [k: string]: PlayerState } = {};
         const playerNames: Record<string, string> = {};
         for (let i = 0; i < ctx.numPlayers; i++) {
@@ -961,6 +970,7 @@ export const NationalEconomy: Game<GameState> = {
 
         return {
             version,
+            ...(dealRuntime && { dealRuntime }),
             players,
             playerNames,
             publicWorkplaces: createInitialWorkplaces(ctx.numPlayers, version),
@@ -997,7 +1007,7 @@ export const NationalEconomy: Game<GameState> = {
 
             // Glory: Ruins Effect
             if (wp.specialEffect === 'ruins') {
-                p.hand.push(makeConsumable());
+                p.hand.push(makeConsumable(G.dealRuntime));
                 p.vpTokens += 1;
                 pushLog(G, `P${parseInt(pid) + 1}が遺跡で消費財とVPトークンを獲得`);
                 G.phase = 'work';

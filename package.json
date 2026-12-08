@@ -16,6 +16,7 @@
     "test:integration": "vitest run src/integration.test.ts",
     "test:system": "vitest run src/batch-test.test.ts",
     "test:all": "vitest run src/unit.test.ts src/rules-r2.test.ts src/integration.test.ts src/batch-test.test.ts",
+    "test:learned": "node scripts/check-learned-parity.mjs",
     "test:acceptance": "playwright test src/acceptance.test.ts"
   },
   "keywords": [],
