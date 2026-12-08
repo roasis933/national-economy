@@ -2114,7 +2114,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             dualCanConfirm = selectedCost === secondCost && (myPlayer.hand.length - 2) >= selectedCost;
         }
     }
-    const canInteract = (!isOnline || isMyTurn);
+    const canInteract = (!isOnline || isMyTurn) && (!isLandscapePhone || (isMyTurn && !isCpuTurn && !allCpu && !drawAnimRef.current));
+    const showActionControls = !isLandscapePhone || canInteract;
+    const discardState = rawG.discardState;
+    const paysWithModernism = isLandscapePhone && !!discardState?.reason.includes('モダニズム');
+    const discardSelectionValue = paysWithModernism
+        ? discardState!.selectedIndices.reduce((sum, index) => sum + (myPlayer.hand[index]?.defId === CONSUMABLE_DEF_ID ? 2 : 1), 0)
+        : discardState?.selectedIndices.length ?? 0;
+    const canConfirmDiscard = !!discardState && (paysWithModernism
+        ? discardSelectionValue >= discardState.count
+        : discardSelectionValue === discardState.count);
 
     // 売却建物（公共職場のうちfromBuilding=true）
     const publicWorkplaces = G.publicWorkplaces as Workplace[];
@@ -2584,7 +2593,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             }} />
                                         ))}
                                     </span>
-                                    <span style={{ letterSpacing: '0.5px' }}>Thinking</span>
+                                    <span style={{ letterSpacing: '0.5px' }}>{isLandscapePhone ? '思考中' : 'Thinking'}</span>
                                 </span>
                             )}
                         </div>
@@ -2620,7 +2629,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px' }}>
                                                     <IconWorker size={"calc(var(--fs) * 0.89)"} color="var(--blue)" /><b style={{ color: 'var(--blue)' }}>{p.availableWorkers}/{p.workers}</b>
                                                 </span>
-                                                {p.unpaidDebts > 0 && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>Debt {p.unpaidDebts}</b></span>}
+                                                {p.unpaidDebts > 0 && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {p.unpaidDebts}</b></span>}
                                                 {/* NPC手札トグルボタン（CPUプレイヤーのみ表示） */}
                                                 {isCpu && !isLandscapePhone && (
                                                     <button
@@ -2742,18 +2751,21 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     <IconHouse size={"calc(var(--fs) * 1.78)"} color={wagePressure ? 'var(--red)' : 'var(--teal)'} />
                                     <div className="household-summary">
                                         <div className="household-title" style={{ fontSize: 'var(--fs-md)', color: 'var(--text-dim)', fontWeight: 600 }}>
-                                            {paperTheme ? '家計' : 'HOUSEHOLD'}
+                                            {paperTheme || isLandscapePhone ? '家計' : 'HOUSEHOLD'}
                                         </div>
                                         <div className="household-total" style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: wagePressure ? 'var(--red)' : 'var(--green)', lineHeight: 1 }}>${G.household}</div>
                                     </div>
                                 </div>
+                                {isLandscapePhone && G.phase === 'work' && canInteract && (
+                                    <span className="phone-turn-hint">光っている職場をタップ</span>
+                                )}
                                 <div className="household-meta" style={{ display: 'flex', gap: 10, zIndex: 1 }}>
                                     <div className="household-meta-item" style={{ textAlign: 'center' }}>
-                                        <div className="household-meta-label" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>WAGE</div>
+                                        <div className="household-meta-label" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>{isLandscapePhone ? '賃金/人' : 'WAGE'}</div>
                                         <div className="household-meta-value" style={{ fontSize: 'var(--fs-xl3)', fontWeight: 700, color: 'var(--teal)' }}>${wage}</div>
                                     </div>
                                     <div className="household-meta-item" style={{ textAlign: 'center' }}>
-                                        <div className="household-meta-label" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>ROUND</div>
+                                        <div className="household-meta-label" style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)' }}>{isLandscapePhone ? 'ラウンド' : 'ROUND'}</div>
                                         <div className="household-meta-value" style={{ fontSize: 'var(--fs-xl3)', fontWeight: 700, color: 'var(--blue)' }}>{G.round}/9</div>
                                     </div>
                                 </div>
@@ -2781,10 +2793,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     onClick={() => { soundManager.playSFX('click'); setShowLog(true); }}
                                     className="log-toggle-button"
                                     type="button"
-                                    aria-label="LOG"
+                                    aria-label={isLandscapePhone ? '対戦ログ' : 'LOG'}
                                 >
                                     <IconLog size={"calc(var(--fs) * 1.11)"} />
-                                    <span className="log-toggle-button-label">LOG</span>
+                                    <span className="log-toggle-button-label">{isLandscapePhone ? 'ログ' : 'LOG'}</span>
                                 </button>
                                 {isMobileTouchUi && (isFullscreenSupported || showFullscreenFallback) && (
                                     <button
@@ -3170,7 +3182,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 < div className="area-my-field" data-player-id={myPid} style={mobileMyFieldStyle} >
                     {/* 左: ワーカーコマ + 手札 */}
                     < div className="my-hand-section" ref={handAreaRef} >
-                        {isLandscapePhone && <div className="phone-field-label">手札 <span>{myPlayer.hand.length}/{myPlayer.maxHandSize}</span></div>}
+                        {isLandscapePhone && (
+                            <div className="phone-field-label">手札 <span>{myPlayer.hand.length}/{myPlayer.maxHandSize}</span>
+                                <span className="phone-worker-count">残り労働者 {rawG.players[myPid].availableWorkers}/{rawG.players[myPid].workers}</span>
+                            </div>
+                        )}
                         {/* ワーカーコマ */}
                         <div className="worker-tokens" >
                             {/* ワーカーの使用済み状態はドローアニメーション凍結の影響を受けないよう、
@@ -3198,46 +3214,53 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                             })()}
                         </div >
 
-                        {/* ① 精算インフォバー: 手札エリアの上 */}
-                        {
-                            needsCleanup && (
-                                <div className="inline-info-bar" style={{ borderColor: 'var(--red)' }}>
+                        {showActionControls && needsCleanup && (
+                            <div className="inline-info-bar" style={{ borderColor: 'var(--red)' }}>
+                                {isLandscapePhone ? (
+                                    <PhoneActionPrompt title="手札の整理"
+                                        hint={cleanupPlayerState!.selectedIndices.length === cleanupPlayerState!.excessCount
+                                            ? '選んだカードを捨てます'
+                                            : '上限を超えた分だけ手札から選択'}
+                                        progress={`${cleanupPlayerState!.selectedIndices.length}/${cleanupPlayerState!.excessCount}枚`} />
+                                ) : (
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
                                         <span style={{ color: 'var(--red)', fontWeight: 700 }}>{cleanupPlayerState!.selectedIndices.length}/{cleanupPlayerState!.excessCount}</span>枚を選択
                                     </span>
-                                    <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
-                                        disabled={cleanupPlayerState!.selectedIndices.length !== cleanupPlayerState!.excessCount}
-                                        className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        {isLandscapePhone ? "✓ 確定" : "✓"}
-                                    </button>
-                                </div>
-                            )
-                        }
-                        {/* ③ 捨て札選択インフォバー: 手札エリアの上 */}
-                        {
-                            isDiscardPhase && (
-                                <div className="inline-info-bar" style={{ borderColor: 'var(--orange)' }}>
+                                )}
+                                <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
+                                    disabled={cleanupPlayerState!.selectedIndices.length !== cleanupPlayerState!.excessCount}
+                                    className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    {isLandscapePhone ? '捨てる' : '✓'}
+                                </button>
+                            </div>
+                        )}
+                        {showActionControls && isDiscardPhase && discardState && (
+                            <div className="inline-info-bar" style={{ borderColor: 'var(--orange)' }}>
+                                {isLandscapePhone ? (
+                                    <PhoneActionPrompt title={discardState.reason}
+                                        hint={canConfirmDiscard ? '選択済み。確定できます' : '捨てるカードを手札から選択'}
+                                        progress={`${discardSelectionValue}/${discardState.count}${paysWithModernism ? 'コスト' : '枚'}`} />
+                                ) : (
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
-                                        <span style={{ color: 'var(--red)', fontWeight: 700 }}>{rawG.discardState!.selectedIndices.length}/{rawG.discardState!.count}</span>枚を選択
+                                        <span style={{ color: 'var(--red)', fontWeight: 700 }}>{discardSelectionValue}/{discardState.count}</span>枚を選択
                                     </span>
-                                    <button onClick={() => {
-                                        soundManager.playSFX('click');
-                                        // build_cost: 建設カード1枚が手札→建物になるため+1
-                                        const buildExtra = rawG.discardState!.callbackAction === 'build_cost' ? 1 : 0;
-                                        prepareDrawDetection(rawG.discardState!.count + buildExtra);
-                                        moves.confirmDiscard();
-                                    }}
-                                        disabled={rawG.discardState!.selectedIndices.length !== rawG.discardState!.count}
-                                        className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        {isLandscapePhone ? "✓ 確定" : "✓"}
-                                    </button>
-                                    <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
-                                        className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        {isLandscapePhone ? "✕ 取消" : "✕"}
-                                    </button>
-                                </div>
-                            )
-                        }
+                                )}
+                                <button onClick={() => {
+                                    soundManager.playSFX('click');
+                                    const buildExtra = discardState.callbackAction === 'build_cost' ? 1 : 0;
+                                    prepareDrawDetection(discardState.selectedIndices.length + buildExtra);
+                                    moves.confirmDiscard();
+                                }}
+                                    disabled={!canConfirmDiscard}
+                                    className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    {isLandscapePhone ? '確定' : '✓'}
+                                </button>
+                                <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
+                                    className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    {isLandscapePhone ? '取消' : '✕'}
+                                </button>
+                            </div>
+                        )}
 
                         {/* 手札（直線配置・動的重なり） */}
                         <div className="hand-fan-container" ref={handFanContainerCallbackRef}>
@@ -3322,15 +3345,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                     isSelected = buildSelectedCardIndex === ci;
                                                 } else {
                                                     const cost = getConstructionCost(myPlayer, c.defId, bs.costReduction);
-                                                    canClick = myPlayer.hand.length - 1 >= cost;
+                                                    const paymentValue = isLandscapePhone && bs.action === 'gl_modernism_construction'
+                                                        ? myPlayer.hand.reduce((sum, other) => sum + (other.uid === c.uid ? 0 : isConsumable(other) ? 2 : 1), 0)
+                                                        : myPlayer.hand.length - 1;
+                                                    canClick = paymentValue >= cost;
                                                 }
                                                 clickAction = () => { prepareDrawDetection(); moves.selectBuildCard(ci); };
-                                            } else if (needsCleanup) {
+                                            } else if (showActionControls && needsCleanup) {
                                                 // 精算: 手札から捨てるカードを選択
                                                 isSelected = cleanupPlayerState!.selectedIndices.includes(ci);
-                                                canClick = true;
+                                                canClick = !isLandscapePhone || isSelected || cleanupPlayerState!.selectedIndices.length < cleanupPlayerState!.excessCount;
                                                 clickAction = () => moves.toggleDiscard(ci);
-                                            } else if (isDiscardPhase) {
+                                            } else if (showActionControls && isDiscardPhase) {
                                                 // 捨て札選択: 建設コスト支払い等
                                                 const ds = rawG.discardState!;
                                                 const excludeUids = new Set<string>();
@@ -3340,7 +3366,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 }
                                                 isExcluded = excludeUids.has(c.uid);
                                                 isSelected = ds.selectedIndices.includes(ci);
-                                                canClick = !isExcluded;
+                                                canClick = !isExcluded && (!isLandscapePhone || isSelected || !canConfirmDiscard);
                                                 clickAction = () => moves.toggleDiscard(ci);
                                             }
 
@@ -3413,7 +3439,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         {isLandscapePhone && <div className="phone-field-label">自分の建物 <span>{myPlayer.buildings.length}</span></div>}
                         {/* ② 給料日インフォバー: 建物エリアの上 */}
                         {
-                            needsPaydaySelling && (() => {
+                            showActionControls && needsPaydaySelling && (() => {
                                 const ps = G.paydayState!;
                                 const p = G.players[isOnline ? myPid : String(ps.currentPlayerIndex)];
                                 const pps = paydayPlayerState!;
@@ -3431,14 +3457,25 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 const canConfirm = !isExcessive && (canAfford || allSellableSelected);
                                 return (
                                     <div className="buildings-info-bar" style={{ borderColor: 'var(--red)' }}>
-                                        <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
-                                            💰 給料日 — 賃金<b style={{ color: 'var(--red)' }}>${pps.totalWage}</b> 所持<b style={{ color: 'var(--gold-light)' }}>${p.money}</b>+売却<b style={{ color: 'var(--green)' }}>${sellTotal}</b>
-                                        </span>
-                                        {isExcessive && <span style={{ fontSize: 'var(--fs-base)', color: 'var(--red)' }}>⚠ 売りすぎ</span>}
+                                        {isLandscapePhone ? (
+                                            <PhoneActionPrompt title="給料日"
+                                                hint={isExcessive ? '選びすぎです。売却する建物を減らしてください'
+                                                    : canAfford ? `所持 $${p.money} ＋ 売却 $${sellTotal} で支払えます`
+                                                    : allSellableSelected ? `未払い $${pps.totalWage - totalFunds} で確定できます`
+                                                    : `建物を選んで売却 · あと $${pps.totalWage - totalFunds}`}
+                                                progress={`賃金 $${pps.totalWage}`} />
+                                        ) : (
+                                            <>
+                                                <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
+                                                    💰 給料日 — 賃金<b style={{ color: 'var(--red)' }}>${pps.totalWage}</b> 所持<b style={{ color: 'var(--gold-light)' }}>${p.money}</b>+売却<b style={{ color: 'var(--green)' }}>${sellTotal}</b>
+                                                </span>
+                                                {isExcessive && <span style={{ fontSize: 'var(--fs-base)', color: 'var(--red)' }}>⚠ 売りすぎ</span>}
+                                            </>
+                                        )}
                                         <button onClick={() => { soundManager.playSFX('click'); moves.confirmPaydaySell(); }}
                                             disabled={!canConfirm}
                                             className="btn-danger" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                            {isLandscapePhone ? "✓ 確定" : "✓"}
+                                            {isLandscapePhone ? '支払い確定' : '✓'}
                                         </button>
                                     </div>
                                 );
@@ -3446,7 +3483,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         }
                         {/* payday: 売却不要の待機表示 */}
                         {
-                            isPaydayPhase && paydayPlayerState && paydayPlayerState.step === 'payday' && !needsPaydaySelling && !paydayPlayerState.confirmed && (
+                            showActionControls && isPaydayPhase && paydayPlayerState && paydayPlayerState.step === 'payday' && !needsPaydaySelling && !paydayPlayerState.confirmed && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>💰 給料は自動支払い済み</span>
                                     <button onClick={() => { soundManager.playSFX('click'); moves.confirmPayday(); }}
@@ -3458,14 +3495,20 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         }
                         {/* ⑤ 建設案内インフォバー: 建物エリアの上 */}
                         {
-                            isBuildPhase && (
+                            showActionControls && isBuildPhase && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
-                                    <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        <IconHammer size={"calc(var(--fs) * 1.11)"} />
-                                        {isPioneerBuild
-                                            ? `農場カードを1枚選択して確定 (${buildSelectedCardIndex !== null ? 1 : 0}/1)`
-                                            : '建設するカードを選択'}
-                                    </span>
+                                    {isLandscapePhone ? (
+                                        <PhoneActionPrompt title="建設" hint={isPioneerBuild
+                                            ? '手札から農場を1枚選択'
+                                            : '手札から建設するカードを選択'} />
+                                    ) : (
+                                        <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                            <IconHammer size={"calc(var(--fs) * 1.11)"} />
+                                            {isPioneerBuild
+                                                ? `農場カードを1枚選択して確定 (${buildSelectedCardIndex !== null ? 1 : 0}/1)`
+                                                : '建設するカードを選択'}
+                                        </span>
+                                    )}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                         {isPioneerBuild && (
                                             <button
@@ -3486,12 +3529,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                             )
                         }
                         {
-                            isDualConstructionPhase && (
+                            showActionControls && isDualConstructionPhase && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
-                                    <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                        <IconHammer size={"calc(var(--fs) * 1.11)"} />
-                                        {`同じコストの建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`}
-                                    </span>
+                                    {isLandscapePhone ? (
+                                        <PhoneActionPrompt title="二胡市建設" hint="同じコストの建物を手札から選択"
+                                            progress={`${dualSelectedCardIndices.length}/2枚`} />
+                                    ) : (
+                                        <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                            <IconHammer size={"calc(var(--fs) * 1.11)"} />
+                                            {`同じコストの建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`}
+                                        </span>
+                                    )}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                         <button
                                             onClick={() => { soundManager.playSFX('click'); moves.confirmDualConstruction(); }}
@@ -3515,8 +3563,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 const def = getCardDef(b.card.defId);
                                 const canActivate = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
                                 // payday売却判定
-                                const isPaydaySellable = needsPaydaySelling && !def.unsellable;
-                                const isPaydaySelected = needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
+                                const isPaydaySellable = showActionControls && needsPaydaySelling && !def.unsellable;
+                                const isPaydaySelected = showActionControls && needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
                                 const color = isPaydaySelected ? 'var(--red)'
                                     : (canActivate || isPaydaySellable) ? 'var(--teal-40)' : 'var(--teal-15)';
                                 return (
@@ -3551,7 +3599,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             borderColor: color,
                                             ...(isMobileTouchUi && !isLandscapePhone ? { height: myHandLayout.cardH } : {}),
                                             ...(isPaydaySelected ? { boxShadow: '0 0 12px var(--red-30)' } : {}),
-                                            ...(needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
+                                            ...(showActionControls && needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
                                         }}
                                         title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
@@ -3583,9 +3631,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                             <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
                                 <IconMoney size={"var(--fs)"} color="var(--gold-light)" /><b style={{ color: 'var(--gold-light)' }}>${myPlayer.money}</b>
                             </span>
-                            <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
-                                <IconDeck size={"var(--fs)"} color="var(--text-secondary)" /><b style={{ color: 'var(--text-secondary)' }}>{myPlayer.hand.length}/{myPlayer.maxHandSize}</b>
-                            </span>
+                            {!isLandscapePhone && (
+                                <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
+                                    <IconDeck size={"var(--fs)"} color="var(--text-secondary)" /><b style={{ color: 'var(--text-secondary)' }}>{myPlayer.hand.length}/{myPlayer.maxHandSize}</b>
+                                </span>
+                            )}
                             {
                                 myPlayer.vpTokens > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
@@ -3596,7 +3646,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                             {
                                 myPlayer.unpaidDebts > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--red-30)' }}>
-                                        <b style={{ color: 'var(--red)' }}>Debt {myPlayer.unpaidDebts}</b>
+                                        <b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {myPlayer.unpaidDebts}</b>
                                     </span>
                                 )
                             }
@@ -3613,6 +3663,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 </div >
             </div >
         </div >
+    );
+}
+
+function PhoneActionPrompt({ title, hint, progress }: { title: string; hint: string; progress?: string }) {
+    return (
+        <div className="phone-action-prompt" role="status">
+            <div className="phone-action-copy"><b>{title}</b><span>{hint}</span></div>
+            {progress && <b className="phone-action-progress">{progress}</b>}
+        </div>
     );
 }
 

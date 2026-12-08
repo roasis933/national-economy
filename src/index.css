@@ -4325,6 +4325,22 @@ body {
   width: auto;
 }
 
+.game-layout.phone-landscape .household-title,
+.game-layout.phone-landscape .household-meta-label {
+  font-size: 10px !important;
+  white-space: nowrap;
+}
+
+.game-layout.phone-landscape .household-meta-value {
+  font-size: 13px !important;
+}
+
+.phone-turn-hint {
+  margin-inline: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .phone-round-reference {
   font-size: 12px;
   white-space: nowrap;
@@ -4386,6 +4402,12 @@ body {
 .phone-field-label span {
   color: var(--text-dim);
   margin-left: 4px;
+}
+
+.phone-field-label .phone-worker-count {
+  color: var(--blue);
+  margin-inline-start: 12px;
+  white-space: nowrap;
 }
 
 .game-layout.phone-landscape .worker-tokens {
@@ -4501,6 +4523,10 @@ body {
   min-width: 0;
 }
 
+.game-layout.phone-landscape .my-status-badges .stat-badge {
+  font-size: 11px !important;
+}
+
 .game-layout.phone-landscape .inline-info-bar,
 .game-layout.phone-landscape .buildings-info-bar {
   top: 3px;
@@ -4519,6 +4545,44 @@ body {
 .game-layout.phone-landscape .buildings-info-bar > span {
   margin-inline-end: auto;
   font-size: 13px !important;
+}
+
+.phone-action-prompt {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.25;
+}
+
+.phone-action-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.phone-action-copy > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-action-copy span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.phone-action-progress {
+  flex-shrink: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-light);
 }
 
 .game-layout.phone-landscape .inline-info-bar button,
