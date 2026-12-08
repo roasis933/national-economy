@@ -4,7 +4,7 @@ const BASE_URL = 'http://localhost:5173/national-economy/';
 const LOCAL_MENU_BUTTON = 'button.menu-item.menu-item-primary';
 const ONLINE_MENU_BUTTON = 'button.menu-item.menu-item-secondary';
 const ROUND_LABEL = 'div.household-meta-label:has-text("ROUND")';
-const LOG_TOGGLE_BUTTON = 'button.log-toggle-button';
+const LOG_TOGGLE_BUTTON = 'button[aria-label="LOG"]';
 
 async function openLocalSetup(page: Page): Promise<void> {
     await page.goto(BASE_URL);
@@ -165,3 +165,33 @@ test('@phone phone touch ui is applied on iPhone 12', async ({ page }) => {
     });
     expect(hasHorizontalOverflow).toBe(false);
 });
+
+for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }]) {
+    test(`@landscape-phone 横持ちで手札・職場・詳細を操作できる (${viewport.width}×${viewport.height})`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await openLocalSetup(page);
+        await page.getByRole('button', { name: '4', exact: true }).tap();
+        await page.getByRole('button', { name: /Glory/ }).tap();
+        await page.getByRole('button', { name: 'ON', exact: true }).tap();
+        await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+        await expect(page.locator('.game-layout.phone-landscape')).toBeVisible();
+        await expect(page.locator('.phone-opponent-details')).toHaveCount(3);
+        const handCard = page.locator('.hand-fan .hand-card').first();
+        const handBounds = await handCard.boundingBox();
+        expect(handBounds).not.toBeNull();
+        expect(handBounds!.y + handBounds!.height).toBeLessThanOrEqual(viewport.height);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+
+        const quarry = page.locator('[data-workplace-id="quarry"]');
+        await quarry.getByRole('button', { name: '採石場の詳細' }).tap();
+        await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('スタートプレイヤー');
+        await page.getByRole('button', { name: '閉じる', exact: true }).tap();
+        await expect(quarry).toHaveClass(/workplace-available/);
+
+        await page.getByRole('button', { name: '早見表', exact: true }).tap();
+        await expect(page.getByRole('dialog', { name: 'ラウンド職場早見表' })).toBeVisible();
+        await page.getByRole('button', { name: '閉じる', exact: true }).tap();
+        await quarry.tap({ position: { x: 12, y: 36 } });
+        await expect(quarry).not.toHaveClass(/workplace-available/);
+    });
+}

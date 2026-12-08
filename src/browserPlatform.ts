@@ -71,6 +71,10 @@ export function matchesTouchOptimizedUi(): boolean {
     return withinTabletBounds && hasCoarsePointer && hasNoHover && !canUseHoverInteractions();
 }
 
+export function matchesLandscapePhoneUi(): boolean {
+    return matchesTouchOptimizedUi() && matchesMediaQuery('(orientation: landscape) and (max-height: 500px)');
+}
+
 export function watchInteractionModeChanges(onChange: () => void): () => void {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => { };
 

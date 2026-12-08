@@ -24,7 +24,7 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
-            grepInvert: /@tablet|@phone/,
+            grepInvert: /@tablet|@phone|@landscape-phone/,
             use: { ...devices['Desktop Chrome'] },
         },
         {
@@ -36,6 +36,15 @@ export default defineConfig({
             name: 'iphone-12',
             grep: /@phone/,
             use: { ...devices['iPhone 12'] },
+        },
+        {
+            name: 'iphone-17-landscape',
+            grep: /@landscape-phone/,
+            use: {
+                ...devices['iPhone 13 landscape'],
+                browserName: 'webkit',
+                viewport: { width: 874, height: 402 },
+            },
         },
     ],
     /* テスト結果レポート */

@@ -36,6 +36,7 @@ import {
     isStandaloneDisplayMode,
     matchesTouchOptimizedUi,
     watchInteractionModeChanges,
+    matchesLandscapePhoneUi,
 } from './browserPlatform';
 import './cpu-anim.css';
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
@@ -469,6 +470,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     const [featureFlags, setFeatureFlags] = useState<FeatureFlags>({ ...FEATURE_DEFAULTS });
     const [showDebugPanel, setShowDebugPanel] = useState(false);
     const [isMobileTouchUi, setIsMobileTouchUi] = useState(matchesTouchOptimizedUi);
+    const [isLandscapePhone, setIsLandscapePhone] = useState(matchesLandscapePhoneUi);
+    const [opponentDetailsPid, setOpponentDetailsPid] = useState<string | null>(null);
+    const [showPhoneRoundReference, setShowPhoneRoundReference] = useState(false);
     const [hoverInteractionsEnabled, setHoverInteractionsEnabled] = useState(canUseHoverInteractions);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isFullscreenSupported, setIsFullscreenSupported] = useState(false);
@@ -519,6 +523,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     useEffect(() => {
         const update = () => {
             setIsMobileTouchUi(matchesTouchOptimizedUi());
+            setIsLandscapePhone(matchesLandscapePhoneUi());
             setHoverInteractionsEnabled(canUseHoverInteractions());
         };
         update();
@@ -597,6 +602,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     };
     // カード用プレビュー開始
     const startCardPreview = (card: Pick<Card, 'uid' | 'defId'>, cardIdx?: number, previewMode: HoverPreviewMode = 'auto') => {
+        if (isLandscapePhone) return;
         clearPreviewTimer();
         isHoverPreviewRef.current = false;
         hoverPreviewModeRef.current = previewMode;
@@ -608,6 +614,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     };
     // 公共職場用プレビュー開始
     const startWorkplacePreview = (wp: { id: string; name: string; effectText: string; multipleAllowed: boolean; fromBuildingDefId?: string }, cardIdx: number) => {
+        if (isLandscapePhone) return;
         clearPreviewTimer();
         isHoverPreviewRef.current = false;
         hoverPreviewModeRef.current = 'auto';
@@ -1103,7 +1110,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
 
     useLayoutEffect(() => {
         const el = publicCardsAreaRef.current;
-        if (!paperTheme || !isMobileTouchUi || !el || typeof window === 'undefined') {
+        if (!paperTheme || !isMobileTouchUi || isLandscapePhone || !el || typeof window === 'undefined') {
             setMobilePublicFitScale(prev => (prev === 1 ? prev : 1));
             return;
         }
@@ -1178,7 +1185,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             window.removeEventListener('resize', schedule);
             window.visualViewport?.removeEventListener('resize', schedule);
         };
-    }, [G.publicWorkplaces.length, G.round, isMobileTouchUi, paperTheme]);
+    }, [G.publicWorkplaces.length, G.round, isMobileTouchUi, isLandscapePhone, paperTheme]);
 
     // hand-fan-containerのサイズをResizeObserverで追跡（レンダリング中のDOM読み取り排除）
     // コールバックrefパターン: DOMノードの再マウント（例: 設計事務所モーダル→閉じ）時にResizeObserverを再設定
@@ -2212,7 +2219,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
         };
     };
 
-    const boardLayoutClassName = `game-bg game-layout${isMobileTouchUi ? ' mobile-touch-ui' : ''}`;
+    const boardLayoutClassName = `game-bg game-layout${isMobileTouchUi ? ' mobile-touch-ui' : ''}${isLandscapePhone ? ' phone-landscape' : ''}`;
     const gameScalerClassName = `game-scaler${isMobileTouchUi ? ' mobile-touch-ui' : ''}`;
     const gameScalerStyle = isMobileTouchUi && paperTheme
         ? ({ '--mobile-public-fit-scale': mobilePublicFitScale.toFixed(3) } as React.CSSProperties)
@@ -2223,16 +2230,45 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     const mobileBaseCardH = getMobileBaseCardH();
     const mobileHandScale = isMobileTouchUi && mobileBaseCardH > 0 ? myHandLayout.cardH / mobileBaseCardH : 1;
     const mobileHandAreaWidthPercent = Math.min(70, Math.max(35, 35 * mobileHandScale));
-    const mobileMyFieldStyle = isMobileTouchUi
+    const mobileMyFieldStyle = isMobileTouchUi && !isLandscapePhone
         ? ({
             '--mobile-self-card-height': `${myHandLayout.cardH}px`,
             '--mobile-hand-area-width': `${mobileHandAreaWidthPercent}%`,
         } as React.CSSProperties)
         : undefined;
+    const renderPhoneCardDetails = (name: string, description: PreviewData, showBuildCost = false) => {
+        if (!isLandscapePhone) return null;
+        const cost = description.type === 'card' && showBuildCost && description.card.defId !== CONSUMABLE_DEF_ID
+            ? (isPioneerBuild ? 0 : getConstructionCost(myPlayer, description.card.defId, buildState?.costReduction ?? 0))
+            : null;
+        return (
+            <>
+                {cost !== null && <span className="phone-card-cost" title={`建設コスト ${cost}枚`}>{cost}</span>}
+                <span className="phone-card-name">{name}</span>
+                <button
+                    type="button"
+                    className="phone-card-details"
+                    aria-label={`${name}の詳細`}
+                    onPointerDown={event => event.stopPropagation()}
+                    onClick={event => {
+                        event.stopPropagation();
+                        setPreviewData(description);
+                    }}
+                >ⓘ</button>
+            </>
+        );
+    };
+    const renderPhoneWorkplaceDetails = (wp: Workplace) => {
+        if (!isLandscapePhone) return null;
+        const soldCard = wp.fromBuildingDefId ? getSoldWorkplaceDisplayCard(wp) : null;
+        return renderPhoneCardDetails(wp.name, soldCard
+            ? { type: 'card', card: soldCard }
+            : { type: 'workplace', wpId: wp.id, name: wp.name, effectText: wp.effectText, multipleAllowed: wp.multipleAllowed });
+    };
 
     return (
         <div className={boardLayoutClassName} ref={boardLayoutRef}>
-            {showReloadWarningHint && (
+            {showReloadWarningHint && !isLandscapePhone && (
                 <div
                     style={{
                         position: 'fixed',
@@ -2276,6 +2312,37 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             {/* CPUミープル飛行アニメーションはWeb Animations APIでDOM直接操作（React外） */}
             {/* 長押し/ホバープレビューオーバーレイ（カード / 公共職場） */}
             {previewData && (() => {
+                if (isLandscapePhone) {
+                    if (previewData.type === 'workplace') {
+                        const image = getWorkplaceImage(previewData.wpId);
+                        return (
+                            <PhoneBoardDialog title={previewData.name} onClose={closePreview}>
+                                <div className="phone-detail-card">
+                                    {image && <img alt="" src={toAssetUrl(getResolvedWorkplaceImagePath(image, currentTheme))} />}
+                                    <div>
+                                        <p>{renderEffectText(previewData.effectText)}</p>
+                                        {previewData.multipleAllowed && <p>複数の労働者を配置できます。</p>}
+                                    </div>
+                                </div>
+                            </PhoneBoardDialog>
+                        );
+                    }
+                    const def = getCardDef(previewData.card.defId);
+                    const image = getThemedCardImagePathForCard(previewData.card, currentTheme);
+                    return (
+                        <PhoneBoardDialog title={def.name} onClose={closePreview}>
+                            <div className="phone-detail-card">
+                                {image && <img alt="" src={toAssetUrl(image)} />}
+                                <div>
+                                    {def.id !== CONSUMABLE_DEF_ID && (
+                                        <p className="phone-card-stats">建設コスト {def.cost}枚 · {def.vp}VP{def.unsellable ? ' · 売却不可' : ''}</p>
+                                    )}
+                                    <p>{renderEffectText(def.id === CONSUMABLE_DEF_ID ? '売却や建設コストの支払いなどに使います。' : def.effectText)}</p>
+                                </div>
+                            </div>
+                        </PhoneBoardDialog>
+                    );
+                }
                 // ホバープレビュー時の位置計算（元カードの上方向に表示、上にスペースなければ下方向）
                 const hoverPos = isHoverPreviewRef.current && hoverCardRectRef.current ? (() => {
                     const r = hoverCardRectRef.current!;
@@ -2466,6 +2533,25 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
                 {showLog && <LogModal log={G.log} onClose={() => setShowLog(false)} />}
+                {isLandscapePhone && showPhoneRoundReference && (
+                    <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
+                        <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />
+                    </PhoneBoardDialog>
+                )}
+                {isLandscapePhone && opponentDetailsPid !== null && (
+                    <PhoneBoardDialog title={`${playerName(opponentDetailsPid)}の建物`} onClose={() => setOpponentDetailsPid(null)}>
+                        {G.players[opponentDetailsPid].buildings.length === 0 && <p>建設済みの建物はありません。</p>}
+                        {G.players[opponentDetailsPid].buildings.map(({ card, workerPlaced }) => {
+                            const def = getCardDef(card.defId);
+                            return (
+                                <div key={card.uid} className="phone-opponent-building">
+                                    <b>{def.name} · {def.vp}VP{workerPlaced ? ' · 配置済み' : ''}</b>
+                                    <p>{renderEffectText(def.effectText)}</p>
+                                </div>
+                            );
+                        })}
+                    </PhoneBoardDialog>
+                )}
 
                 {/* 建設キャンセルバーはインフォバーに移動（項目5） */}
 
@@ -2536,7 +2622,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 </span>
                                                 {p.unpaidDebts > 0 && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>Debt {p.unpaidDebts}</b></span>}
                                                 {/* NPC手札トグルボタン（CPUプレイヤーのみ表示） */}
-                                                {isCpu && (
+                                                {isCpu && !isLandscapePhone && (
                                                     <button
                                                         onClick={() => { soundManager.playSFX('click'); setNpcHandVisible(prev => ({ ...prev, [pid]: !prev[pid] })); }}
                                                         title={isNpcHandShown ? 'NPC手札を隠す' : 'NPC手札を表示'}
@@ -2556,6 +2642,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 )}
                                             </div>
                                         </div>
+                                        {isLandscapePhone && (
+                                            <button type="button" className="phone-opponent-details" onClick={() => setOpponentDetailsPid(pid)}>
+                                                <span>手札 {p.hand.length}</span><span>建物 {p.buildings.length} ›</span>
+                                            </button>
+                                        )}
 
                                         {/* 手札（ミニ直線配置）: NPC手札トグルで表示切替 */}
                                         <div className="opponent-card-body">
@@ -2668,6 +2759,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 </div>
                             </div>
                             <div className="public-top-actions">
+                                {isLandscapePhone && (
+                                    <button type="button" className="log-toggle-button phone-round-reference" onClick={() => setShowPhoneRoundReference(true)}>
+                                        早見表
+                                    </button>
+                                )}
                                 {isMobileTouchUi && (
                                     <button
                                         onClick={() => { soundManager.playSFX('click'); setShowSettings(true); }}
@@ -2855,7 +2951,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                         className={`workplace-card ${ok ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                         style={{ position: 'relative', overflow: 'hidden' }}>
                                                         <WorkplaceBgImage wpId={wp.id} />
-                                                        {!paperTheme && (
+                                                        {renderPhoneWorkplaceDetails(wp)}
+                                                        {!paperTheme && !isLandscapePhone && (
                                                             <>
                                                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-md)', color: ok ? 'var(--teal)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>{wp.name}</div>
                                                                 <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 1, lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{wp.effectText}</div>
@@ -2889,7 +2986,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                         className={`workplace-card ${ok ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                         style={{ position: 'relative', overflow: 'hidden' }}>
                                                         <WorkplaceBgImage wpId={wp.id} />
-                                                        {!paperTheme && (
+                                                        {renderPhoneWorkplaceDetails(wp)}
+                                                        {!paperTheme && !isLandscapePhone && (
                                                             <>
                                                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-md)', color: ok ? 'var(--teal)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>{wp.name}</div>
                                                                 <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 1, lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{wp.effectText}</div>
@@ -2937,7 +3035,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                     className={`workplace-card ${ok && !hideForRoundAnimation ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                     style={{ ...(hideForRoundAnimation ? { opacity: 0 } : {}), position: 'relative', overflow: 'hidden' }}>
                                                     <WorkplaceBgImage wpId={wp.id} />
-                                                    {!paperTheme && (
+                                                    {renderPhoneWorkplaceDetails(wp)}
+                                                    {!paperTheme && !isLandscapePhone && (
                                                         <>
                                                             <div style={{ fontWeight: 700, fontSize: 'var(--fs-md)', color: ok ? 'var(--teal)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>{wp.name}</div>
                                                             <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 1, lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{wp.effectText}</div>
@@ -3030,7 +3129,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                                 const soldCard = getSoldWorkplaceDisplayCard(wp);
                                                                 return soldCard ? <CardBgImage card={soldCard} /> : null;
                                                             })()}
-                                                            {!paperTheme && (
+                                                            {renderPhoneWorkplaceDetails(wp)}
+                                                            {!paperTheme && !isLandscapePhone && (
                                                                 <>
                                                                     <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: ok ? 'var(--text-primary)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>
                                                                         {wp.name}
@@ -3070,6 +3170,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 < div className="area-my-field" data-player-id={myPid} style={mobileMyFieldStyle} >
                     {/* 左: ワーカーコマ + 手札 */}
                     < div className="my-hand-section" ref={handAreaRef} >
+                        {isLandscapePhone && <div className="phone-field-label">手札 <span>{myPlayer.hand.length}/{myPlayer.maxHandSize}</span></div>}
                         {/* ワーカーコマ */}
                         <div className="worker-tokens" >
                             {/* ワーカーの使用済み状態はドローアニメーション凍結の影響を受けないよう、
@@ -3107,7 +3208,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
                                         disabled={cleanupPlayerState!.selectedIndices.length !== cleanupPlayerState!.excessCount}
                                         className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        ✓
+                                        {isLandscapePhone ? "✓ 確定" : "✓"}
                                     </button>
                                 </div>
                             )
@@ -3128,11 +3229,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     }}
                                         disabled={rawG.discardState!.selectedIndices.length !== rawG.discardState!.count}
                                         className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        ✓
+                                        {isLandscapePhone ? "✓ 確定" : "✓"}
                                     </button>
                                     <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
                                         className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                        ✕
+                                        {isLandscapePhone ? "✕ 取消" : "✕"}
                                     </button>
                                 </div>
                             )
@@ -3159,7 +3260,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
 
                                 // --- paddingLeft 計算: 常に新枚数(visibleCards.length)ベースで中央揃え ---
                                 // ドロー時は追加後の枚数で先行計算→既存カードが滑らかに左へ寄る
-                                const paddingLeft = myHandLayout.paddingLeft;
+                                const paddingLeft = isLandscapePhone ? undefined : myHandLayout.paddingLeft;
 
                                 return (
                                     <div className="hand-fan" style={{
@@ -3187,7 +3288,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             if (isHidden(c)) {
                                                 return (
                                                     <div key={`hidden-${ci}`} className="hand-card hand-card-hidden"
-                                                        style={{ marginLeft: ci === 0 ? 0 : overlapMargin, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle }}>
+                                                        style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle }}>
                                                         <div style={{ fontWeight: 700, fontSize: 'var(--fs-3xl)', color: 'var(--text-dim)', textAlign: 'center', marginTop: 'auto', marginBottom: 'auto' }}>🂠</div>
                                                     </div>
                                                 );
@@ -3251,7 +3352,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             }
 
                                             const selectedStyle = isSelected
-                                                ? { transform: 'translateY(-10px)' }
+                                                ? { transform: isLandscapePhone ? 'translateY(-4px)' : 'translateY(-10px)' }
                                                 : isExcluded
                                                     ? { borderColor: 'var(--gold-40)', opacity: 0.6 }
                                                     : {};
@@ -3266,10 +3367,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                     onPointerUp={endPreview}
                                                     onPointerLeave={() => { endPreview(); endHoverPreview(); }}
                                                     onPointerEnter={(e) => { if (!isCons) startHoverCardPreviewWithMode(c, ci, e, 'above-hand'); }}
+                                                    data-selected={isSelected || undefined}
                                                     className={`hand-card ${isCons ? 'hand-card-consumable' : ''} ${canClick || isDragBuildHighlight ? 'hand-card-playable' : ''} ${workerDragRender?.hoveredUid?.startsWith('carpenter') && !isDragBuildHighlight && !isCons ? 'hand-card-drag-dimmed' : ''} ${pressingCardIdxRef.current === ci ? 'hand-card-pressing' : ''}`}
-                                                    style={{ marginLeft: ci === 0 ? 0 : overlapMargin, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle, ...selectedStyle }}>
+                                                    style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle, ...selectedStyle }}>
                                                     <CardBgImage card={getDisplayCardRef(c)} />
-                                                    {!paperTheme && (
+                                                    {renderPhoneCardDetails(cName(c.defId), { type: 'card', card: getDisplayCardRef(c) }, true)}
+                                                    {!paperTheme && !isLandscapePhone && (
                                                         <>
                                                             <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: isCons ? 'var(--text-secondary)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
                                                                 {cName(c.defId)}
@@ -3297,7 +3400,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     </div>
                                 );
                             })()}
-                            {myPlayer.hand.length > 10 && (
+                            {!isLandscapePhone && myPlayer.hand.length > 10 && (
                                 <div style={{ position: 'absolute', right: -8, bottom: 40, fontSize: 'var(--fs-md)', color: 'var(--gold-dim)', writingMode: 'vertical-rl' }}>
                                     +{myPlayer.hand.length - 10}枚 →
                                 </div>
@@ -3307,6 +3410,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
 
                     {/* 中: 自分の建物 */}
                     < div className="my-buildings-section" >
+                        {isLandscapePhone && <div className="phone-field-label">自分の建物 <span>{myPlayer.buildings.length}</span></div>}
                         {/* ② 給料日インフォバー: 建物エリアの上 */}
                         {
                             needsPaydaySelling && (() => {
@@ -3334,7 +3438,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         <button onClick={() => { soundManager.playSFX('click'); moves.confirmPaydaySell(); }}
                                             disabled={!canConfirm}
                                             className="btn-danger" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                            ✓
+                                            {isLandscapePhone ? "✓ 確定" : "✓"}
                                         </button>
                                     </div>
                                 );
@@ -3347,7 +3451,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>💰 給料は自動支払い済み</span>
                                     <button onClick={() => { soundManager.playSFX('click'); moves.confirmPayday(); }}
                                         className="btn-primary" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                        ✓
+                                        {isLandscapePhone ? "✓ 確定" : "✓"}
                                     </button>
                                 </div>
                             )
@@ -3419,6 +3523,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     <div key={`${b.card.defId}-${bi}`}
                                         data-building-uid={b.card.uid}
                                         data-worker-placement={canActivate || undefined}
+                                        data-selected={isPaydaySelected || undefined}
                                         onClick={(e) => {
                                             // CLICK_PLACE_WORKERフラグ有効時: クリックでワーカーを配置
                                             if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
@@ -3444,13 +3549,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         className={`hand-card building-card-in-field ${canActivate || isPaydaySellable ? 'hand-card-playable' : ''} ${b.workerPlaced && !isPaydayPhase ? 'building-placed' : ''} ${workerDragRender?.hoveredUid === b.card.uid && canActivate ? 'worker-drag-hover' : ''}`}
                                         style={{
                                             borderColor: color,
-                                            ...(isMobileTouchUi ? { height: myHandLayout.cardH } : {}),
+                                            ...(isMobileTouchUi && !isLandscapePhone ? { height: myHandLayout.cardH } : {}),
                                             ...(isPaydaySelected ? { boxShadow: '0 0 12px var(--red-30)' } : {}),
                                             ...(needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
                                         }}
                                         title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
-                                        {!paperTheme && (
+                                        {renderPhoneCardDetails(def.name, { type: 'card', card: getDisplayCardRef(b.card) })}
+                                        {!paperTheme && !isLandscapePhone && (
                                             <>
                                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: b.workerPlaced ? 'var(--text-dim)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
                                                     {def.name}
@@ -3495,16 +3601,33 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 )
                             }
                         </div>
-                        <RoundWorkplaceReference
-                            currentRound={G.round}
-                            version={G.version}
-                            width={roundReferenceSize.width}
-                            height={roundReferenceSize.height}
-                        />
+                        {!isLandscapePhone && (
+                            <RoundWorkplaceReference
+                                currentRound={G.round}
+                                version={G.version}
+                                width={roundReferenceSize.width}
+                                height={roundReferenceSize.height}
+                            />
+                        )}
                     </div >
                 </div >
             </div >
         </div >
+    );
+}
+
+function PhoneBoardDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+    return (
+        <div className="modal-backdrop phone-board-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+            <section className="modal-content phone-board-dialog" role="dialog" aria-modal="true" aria-label={title}
+                onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
+                <header>
+                    <h2>{title}</h2>
+                    <button type="button" className="btn-ghost" onClick={onClose} autoFocus>閉じる</button>
+                </header>
+                <div className="phone-dialog-body">{children}</div>
+            </section>
+        </div>
     );
 }
 
@@ -4093,7 +4216,7 @@ function GameOver({ G }: { G: GameState }) {
 
     if (!G.finalScores) return null;
     return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div className="game-bg game-result-screen" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             <div className="modal-content animate-slide-up" style={{ maxWidth: 700 }}>
                 <h1 className="trophy-glow" style={{ textAlign: 'center', fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--gold)', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
                     <IconTrophy size={"calc(var(--fs) * 5.33)"} color="var(--gold)" /> ゲーム終了！

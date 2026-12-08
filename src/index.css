@@ -4233,3 +4233,377 @@ body {
 [data-theme="paper"] .game-layout.mobile-touch-ui .sold-buildings-grid .hand-card {
   border-radius: var(--paper-card-radius);
 }
+
+/* スマホ横持ち。縦に余る場所は公共の場へ、手元と確定ボタンは常に画面内へ。 */
+.game-layout.phone-landscape {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.game-layout.phone-landscape .game-scaler {
+  --main-area-opponents-track: clamp(128px, 18vw, 172px);
+  --main-area-public-track: 1fr;
+  --main-area-gap: 6px;
+  --workplace-card-w: clamp(50px, 7.8vw, 70px);
+  --workplace-card-h: clamp(60px, 21dvh, 86px);
+  --sold-card-w: var(--workplace-card-w);
+  --sold-card-h: var(--workplace-card-h);
+  --deck-card-w: 44px;
+  --deck-card-h: 53px;
+  --phone-hand-height: clamp(94px, 28dvh, 116px);
+  --phone-action-height: 0px;
+  --mobile-scaler-gap: 6px;
+  --mobile-scaler-pad-top: 4px;
+  --mobile-scaler-pad-bottom: 4px;
+  --mobile-scaler-pad-left: 6px;
+  --mobile-scaler-pad-right: 6px;
+  grid-template-rows: minmax(0, 1fr) calc(var(--phone-hand-height) + var(--phone-action-height));
+}
+
+.game-layout.phone-landscape .game-scaler:has(.inline-info-bar, .buildings-info-bar) {
+  --phone-action-height: 49px;
+}
+
+.game-layout.phone-landscape .area-opponents {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.game-layout.phone-landscape .turn-bar {
+  min-height: 28px;
+}
+
+.game-layout.phone-landscape .opponents-container {
+  gap: 3px;
+  overflow-y: auto;
+}
+
+.game-layout.phone-landscape .opponent-card {
+  flex: 0 0 auto;
+  gap: 1px;
+  padding: 3px 4px;
+  opacity: 1;
+}
+
+.game-layout.phone-landscape .opponent-player-tag {
+  min-width: 0;
+}
+
+.game-layout.phone-landscape .opponent-header-stats {
+  flex: 0 0 auto;
+}
+
+.game-layout.phone-landscape .opponent-player-tag,
+.game-layout.phone-landscape .opponent-header-stats .stat-badge {
+  font-size: 11px !important;
+}
+
+.game-layout.phone-landscape .opponent-card-body {
+  display: none;
+}
+
+.phone-opponent-details {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 5px;
+  border: 1px solid var(--glass-border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  background: var(--glass-bg);
+  font-size: 11px;
+}
+
+.game-layout.phone-landscape .area-public {
+  overflow: hidden;
+}
+
+.game-layout.phone-landscape .public-top-bar .log-toggle-button {
+  min-width: 38px;
+  min-height: 38px;
+  width: auto;
+}
+
+.phone-round-reference {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.game-layout.phone-landscape .public-cards-area {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 5px;
+  touch-action: pan-x pan-y;
+}
+
+.game-layout.phone-landscape .workplaces-area {
+  min-width: 0;
+  flex: 1;
+}
+
+.game-layout.phone-landscape .workplaces-layout {
+  width: max-content;
+}
+
+.game-layout.phone-landscape .deck-column {
+  flex-shrink: 0;
+}
+
+.game-layout.phone-landscape .sold-buildings-area {
+  padding-top: 1px;
+}
+
+.game-layout.phone-landscape .sold-buildings-label {
+  display: block;
+}
+
+.game-layout.phone-landscape .area-my-field {
+  --mobile-self-card-height: calc(var(--phone-hand-height) - 30px);
+  grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) 63px;
+  gap: 8px;
+  padding: calc(3px + var(--phone-action-height)) 6px 3px;
+  border-radius: 6px;
+}
+
+.game-layout.phone-landscape .my-hand-section,
+.game-layout.phone-landscape .my-buildings-section {
+  position: static;
+  display: grid;
+  grid-template-rows: 17px minmax(0, 1fr);
+  gap: 2px 4px;
+  min-width: 0;
+}
+
+.phone-field-label {
+  grid-column: 1 / -1;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  align-self: center;
+}
+
+.phone-field-label span {
+  color: var(--text-dim);
+  margin-left: 4px;
+}
+
+.game-layout.phone-landscape .worker-tokens {
+  grid-template-rows: repeat(5, 11px);
+  align-self: center;
+  height: auto;
+  gap: 2px 1px;
+}
+
+.game-layout.phone-landscape .hand-fan-container,
+.game-layout.phone-landscape .my-buildings-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+
+.game-layout.phone-landscape .hand-fan {
+  min-width: 100%;
+  width: max-content;
+  gap: 4px;
+  clip-path: none;
+  padding: 5px 4px;
+}
+
+.game-layout.phone-landscape .my-buildings-scroll {
+  min-height: 0;
+  align-items: center;
+  padding: 4px 2px;
+}
+
+.game-layout.phone-landscape .hand-fan .hand-card {
+  touch-action: pan-x;
+}
+
+.game-layout.phone-landscape .sold-buildings-grid .hand-card {
+  touch-action: pan-x pan-y;
+}
+
+.phone-card-name {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 0;
+  padding: 3px 2px;
+  background: rgba(9, 15, 24, 0.94);
+  color: #f3f5fa;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-height: 34px;
+  pointer-events: none;
+}
+
+[data-theme="paper"] .game-layout.phone-landscape :is(.workplace-card, .hand-card) > .paper-card-face-image {
+  object-fit: cover !important;
+  object-position: center top;
+  transform: scale(1.45);
+  transform-origin: center top;
+}
+
+.phone-card-cost {
+  position: absolute;
+  z-index: 4;
+  top: 2px;
+  left: 2px;
+  min-width: 15px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  color: var(--gold-light);
+  background: rgba(9, 15, 24, 0.94);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+.phone-card-details {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid var(--glass-border);
+  border-radius: 0 3px 0 7px;
+  color: #f3f5fa;
+  background: rgba(9, 15, 24, 0.9);
+  font-size: 15px;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.game-layout.phone-landscape .hand-card[data-selected] {
+  outline: 2px solid var(--gold-light);
+  outline-offset: -2px;
+}
+
+.game-layout.phone-landscape .hand-card[data-selected] .phone-card-name {
+  background: var(--gold-light);
+  color: #171005;
+}
+
+.game-layout.phone-landscape .my-status-panel {
+  min-width: 0;
+}
+
+.game-layout.phone-landscape .inline-info-bar,
+.game-layout.phone-landscape .buildings-info-bar {
+  top: 3px;
+  right: 6px;
+  bottom: auto;
+  left: 6px;
+  width: auto;
+  max-width: none;
+  height: 45px;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  flex-wrap: nowrap;
+}
+
+.game-layout.phone-landscape .inline-info-bar > span,
+.game-layout.phone-landscape .buildings-info-bar > span {
+  margin-inline-end: auto;
+  font-size: 13px !important;
+}
+
+.game-layout.phone-landscape .inline-info-bar button,
+.game-layout.phone-landscape .buildings-info-bar button {
+  min-width: 54px;
+  min-height: 42px;
+  flex-shrink: 0;
+  font-size: 13px !important;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.phone-board-backdrop {
+  z-index: 10001;
+  padding: calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 12px)
+    calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px);
+}
+
+.phone-board-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  padding: 0;
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.phone-board-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.phone-board-dialog h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.phone-board-dialog button {
+  min-height: 44px;
+  min-width: 56px;
+}
+
+.phone-dialog-body {
+  overflow: auto;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.phone-card-stats {
+  color: var(--gold-light);
+  margin-bottom: 6px;
+}
+
+.phone-detail-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.phone-detail-card img {
+  width: min(105px, 25%);
+  max-height: 148px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+
+.phone-opponent-building + .phone-opponent-building {
+  border-top: 1px solid var(--glass-border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .game-result-screen {
+    min-height: 100dvh;
+    padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)) !important;
+  }
+
+  .game-result-screen > .modal-content {
+    max-height: calc(100dvh - env(safe-area-inset-bottom) - 16px);
+    padding: 12px;
+  }
+}
