@@ -4,7 +4,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import type { GameState, Card, PlayerState, Workplace, PaydayPlayerState } from './types';
-import { getConstructionCost, isConsumable, getWagePerWorker, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo } from './game';
+import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo, getPaydaySale, usesModernismPayment, discardPaymentValue } from './game';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -458,7 +458,7 @@ function computeCpuStateSignature(G: GameState, activePid: string): string {
 // ============================================================
 // メインBoard
 // ============================================================
-export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<GameState> & { cpuConfig?: CPUConfig }) {
+export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onExit, previousReplay }: BoardProps<GameState> & { cpuConfig?: CPUConfig; onRematch?: (replay?: string) => void; onExit?: () => void; previousReplay?: string }) {
     const currentTheme = getCurrentTheme();
     const paperTheme = currentTheme === 'paper';
     const cardAspectRatio = getThemeCardAspectRatio(currentTheme);
@@ -786,10 +786,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     // ラウンド追加職場のスロット位置参照（移動先取得用）
     const roundWorkplaceRefs = useRef<Record<number, HTMLDivElement | null>>({});
     const prevRoundRef = useRef(rawG.round);
+    const soldBuildingsRef = useRef<HTMLDivElement>(null);
     const curPid = ctx.currentPlayer;
     const curIdx = parseInt(curPid);
     // CPU対戦: 最後に手番だった人間プレイヤーIDを保持（CPUターン中のmyPid固定用）
-    const lastHumanPidRef = useRef(curPid);
+    const lastHumanPidRef = useRef(
+        cpuConfig?.enabled && cpuConfig.cpuPlayers.includes(curPid)
+            ? Object.keys(rawG.players).find(pid => !cpuConfig.cpuPlayers.includes(pid)) ?? curPid
+            : curPid
+    );
 
     // プレイヤーごとのミープル色マッピング
     const PLAYER_COLORS = ['blue', 'green', 'yellow', 'purple'];
@@ -2059,7 +2064,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
     // ====== 早期return: 全てのフック呼び出しの後に配置（Reactフックルール準拠） ======
 
     // ゲーム終了
-    if (G.phase === 'gameEnd' && G.finalScores) return <GameOver G={G} />;
+    if (G.phase === 'gameEnd' && G.finalScores) {
+        return <GameOver G={G} ownSeat={rawG.learnedMatch ? 0 : isOnline ? Number(myPid) : undefined}
+            onRematch={onRematch} onExit={onExit} previousReplay={previousReplay} />;
+    }
 
     // P2P: 自分のターンでない場合のモーダル系は「待機中」表示
     if (isOnline && isModalPhase && !isMyTurn) {
@@ -2093,8 +2101,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
         : Array.from({ length: Math.max(0, ctx.numPlayers - 1) }, (_, offset) => String((myPidNumber + offset + 1) % ctx.numPlayers));
 
     // 家計ボックスのプレッシャー判定（ラウンド7以降で家計が少ない場合）
-    const totalWorkers = Object.keys(G.players).reduce((sum, pid) => sum + G.players[pid].workers, 0);
-    const wagePressure = G.round >= 7 && G.household < totalWorkers * wage;
+    const totalWorkers = Object.values(G.players).reduce((sum, player) => sum + humanWorkerCount(player), 0);
+    const wagePressure = !isLandscapePhone && G.round >= 7 && G.household < totalWorkers * wage;
 
     // 建設フェーズ判定
     const buildState = G.phase === 'build' && G.buildState ? G.buildState : null;
@@ -2131,13 +2139,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
             dualCanConfirm = selectedCost === secondCost && (myPlayer.hand.length - 2) >= selectedCost;
         }
     }
-    const canInteract = (!isOnline || isMyTurn) && (!isLandscapePhone || (isMyTurn && !isCpuTurn && !allCpu && !drawAnimRef.current));
-    const showActionControls = !isLandscapePhone || canInteract;
+    const canInteract = (!isOnline || isMyTurn)
+        && (!cpuConfig?.enabled || (isMyTurn && !isCpuTurn && !allCpu))
+        && (!isLandscapePhone || (isMyTurn && !drawAnimRef.current));
     const discardState = rawG.discardState;
-    const paysWithModernism = isLandscapePhone && !!discardState?.reason.includes('モダニズム');
-    const discardSelectionValue = paysWithModernism
-        ? discardState!.selectedIndices.reduce((sum, index) => sum + (myPlayer.hand[index]?.defId === CONSUMABLE_DEF_ID ? 2 : 1), 0)
-        : discardState?.selectedIndices.length ?? 0;
+    const paysWithModernism = usesModernismPayment(rawG);
+    const discardSelectionValue = discardPaymentValue(myPlayer.hand, discardState?.selectedIndices ?? [], paysWithModernism);
+    const isLearnedMatch = !!rawG.learnedMatch;
+    const localTurnLabel = G.phase === 'payday'
+        ? (isMyTurn && !isCpuTurn ? (needsCleanup ? '給料日 · 手札の整理' : '給料日 · あなたの支払い') : '給料日 · 処理待ち')
+        : isMyTurn && !isCpuTurn ? (isLearnedMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
+            : playerName(displayCurPid) + (isCpuTurn ? ' の手番 · AI' : ' のターン');
     const canConfirmDiscard = !!discardState && (paysWithModernism
         ? discardSelectionValue >= discardState.count
         : discardSelectionValue === discardState.count);
@@ -2347,7 +2359,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     {image && <img alt="" src={toAssetUrl(getResolvedWorkplaceImagePath(image, currentTheme))} />}
                                     <div>
                                         <p>{renderEffectText(previewData.effectText)}</p>
-                                        {previewData.multipleAllowed && <p>複数の労働者を配置できます。</p>}
+                                        {previewData.multipleAllowed && !previewData.effectText.includes('複数配置') && <p>複数の労働者を配置できます。</p>}
                                     </div>
                                 </div>
                             </PhoneBoardDialog>
@@ -2558,7 +2570,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                 {showCpuSettings && <CPUSettings onClose={() => setShowCpuSettings(false)} />}
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
-                {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} onClose={() => setShowLog(false)} />}
+                {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} previousReplay={previousReplay} onClose={() => setShowLog(false)} />}
                 {learnedError && <div className="learned-match-error" role="alert">学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。</div>}
                 {isLandscapePhone && showPhoneRoundReference && (
                     <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
@@ -2589,30 +2601,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                     <div className="area-opponents">
                         {/* ターン表示 */}
                         <div className="turn-bar" style={{ marginBottom: 2, fontSize: 'var(--fs-lg)' }}>
-                            {cpuConfig?.enabled && cpuConfig.cpuPlayers.includes(displayCurPid) ? <IconRobot size={"calc(var(--fs) * 1.33)"} /> : <IconPlayer size={"calc(var(--fs) * 1.33)"} />}
-                            <span title={playerName(displayCurPid)}><b style={{ color: 'var(--gold-light)' }}>{playerName(displayCurPid)}</b> のターン</span>
-                            {cpuConfig?.enabled && cpuConfig.cpuPlayers.includes(displayCurPid) && (
-                                <span style={{
-                                    marginLeft: 4, fontSize: 'var(--fs-md)', color: 'var(--teal)',
-                                    background: 'linear-gradient(135deg, var(--teal-15), rgba(96, 165, 250, 0.08))',
-                                    padding: '2px 6px', borderRadius: 4,
-                                    border: '1px solid var(--teal-15)',
-                                    display: 'inline-flex', alignItems: 'center', gap: 3,
-                                }}>
-                                    <span style={{
-                                        display: 'inline-flex', gap: 2, alignItems: 'center',
-                                    }}>
-                                        {[0, 1, 2].map(i => (
-                                            <span key={i} style={{
-                                                width: 3, height: 3, borderRadius: '50%',
-                                                background: 'var(--teal)',
-                                                animation: `cpuThinkDot 1.2s ease-in-out ${i * 0.2}s infinite`,
-                                                opacity: 0.4,
-                                            }} />
-                                        ))}
-                                    </span>
-                                    <span style={{ letterSpacing: '0.5px' }}>{isLandscapePhone ? '思考中' : 'Thinking'}</span>
-                                </span>
+                            {isLandscapePhone ? <span>{localTurnLabel}</span> : (
+                                <span>{playerName(displayCurPid)}{isCpuTurn ? ' の手番 · AI' : ' のターン'}</span>
                             )}
                         </div>
 
@@ -2636,7 +2626,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 <span title={playerName(pid)} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '11ch' }}>
                                                     {playerName(pid)}
                                                 </span>
-                                                {opponentActivityLabel && <span style={{ color: 'var(--gold-dim)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>{opponentActivityLabel}</span>}
+                                                {opponentActivityLabel && !isLandscapePhone && <span style={{ color: 'var(--gold-dim)', fontSize: 'var(--fs-sm)', whiteSpace: 'nowrap' }}>{opponentActivityLabel}</span>}
                                                 {pidNumber === G.startPlayer && <span style={{ color: 'var(--orange)', fontSize: 'var(--fs-md)' }}>★</span>}
                                             </span>
                                             {/* ステータスバッジ + NPC手札トグル */}
@@ -2647,9 +2637,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px' }}>
                                                     <IconWorker size={"calc(var(--fs) * 0.89)"} color="var(--blue)" /><b style={{ color: 'var(--blue)' }}>{p.availableWorkers}/{p.workers}</b>
                                                 </span>
-                                                {p.unpaidDebts > 0 && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {p.unpaidDebts}</b></span>}
+                                                {p.unpaidDebts > 0 && !isLandscapePhone && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {p.unpaidDebts}</b></span>}
                                                 {/* NPC手札トグルボタン（CPUプレイヤーのみ表示） */}
-                                                {isCpu && !isLandscapePhone && (
+                                                {isCpu && !isLandscapePhone && !isLearnedMatch && (
                                                     <button
                                                         onClick={() => { soundManager.playSFX('click'); setNpcHandVisible(prev => ({ ...prev, [pid]: !prev[pid] })); }}
                                                         title={isNpcHandShown ? 'NPC手札を隠す' : 'NPC手札を表示'}
@@ -2671,7 +2661,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         </div>
                                         {isLandscapePhone && (
                                             <button type="button" className="phone-opponent-details" onClick={() => setOpponentDetailsPid(pid)}>
-                                                <span>手札 {p.hand.length}</span><span>建物 {p.buildings.length} ›</span>
+                                                <span>手札 {p.hand.length}</span><span>建物 {p.buildings.length}{p.unpaidDebts > 0 && ` · 未払 ${p.unpaidDebts}`} ›</span>
                                             </button>
                                         )}
 
@@ -2775,7 +2765,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     </div>
                                 </div>
                                 {isLandscapePhone && G.phase === 'work' && canInteract && (
-                                    <span className="phone-turn-hint">光っている職場をタップ</span>
+                                    <span className="phone-turn-hint">職場をタップして配置</span>
                                 )}
                                 <div className="household-meta" style={{ display: 'flex', gap: 10, zIndex: 1 }}>
                                     <div className="household-meta-item" style={{ textAlign: 'center' }}>
@@ -2789,6 +2779,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 </div>
                             </div>
                             <div className="public-top-actions">
+                                {isLandscapePhone && soldWorkplaces.length > 0 && (
+                                    <button type="button" className="log-toggle-button phone-round-reference"
+                                        onClick={() => soldBuildingsRef.current?.scrollIntoView({ block: 'nearest' })}>
+                                        売却建物 {soldWorkplaces.length}
+                                    </button>
+                                )}
                                 {isLandscapePhone && (
                                     <button type="button" className="log-toggle-button phone-round-reference" onClick={() => setShowPhoneRoundReference(true)}>
                                         早見表
@@ -3138,7 +3134,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         <div className="workplaces-row-label sold-buildings-label" style={{ color: 'var(--green)' }}>
                                             <IconHouse size={"calc(var(--fs) * 0.89)"} color="var(--green)" /> 売却建物
                                         </div>
-                                        <div className="sold-buildings-area">
+                                        <div className="sold-buildings-area" ref={soldBuildingsRef}>
                                             <div className="sold-buildings-grid">
                                                 {soldWorkplaces.map(wp => {
                                                     const ok = G.phase === 'work' && canInteract && canPlacePublicWorkplace(G, G.players[curPid], wp);
@@ -3202,7 +3198,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                     < div className="my-hand-section" ref={handAreaRef} >
                         {isLandscapePhone && (
                             <div className="phone-field-label">手札 <span>{myPlayer.hand.length}/{myPlayer.maxHandSize}</span>
-                                <span className="phone-worker-count">残り労働者 {rawG.players[myPid].availableWorkers}/{rawG.players[myPid].workers}</span>
+                                <span className="phone-worker-count">労働者 {rawG.players[myPid].availableWorkers}/{rawG.players[myPid].workers}</span>
+                                <span className="phone-own-money">{isLearnedMatch ? 'あなた ' : ''}${myPlayer.money} · 賃金 ${humanWorkerCount(myPlayer) * wage}</span>
                             </div>
                         )}
                         {/* ワーカーコマ */}
@@ -3232,7 +3229,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                             })()}
                         </div >
 
-                        {showActionControls && needsCleanup && (
+                        {canInteract && needsCleanup && (
                             <div className="inline-info-bar" style={{ borderColor: 'var(--red)' }}>
                                 {isLandscapePhone ? (
                                     <PhoneActionPrompt title="手札の整理"
@@ -3247,12 +3244,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 )}
                                 <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
                                     disabled={cleanupPlayerState!.selectedIndices.length !== cleanupPlayerState!.excessCount}
-                                    className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    className="btn-primary" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
                                     {isLandscapePhone ? '捨てる' : '✓'}
                                 </button>
                             </div>
                         )}
-                        {showActionControls && isDiscardPhase && discardState && (
+                        {canInteract && isDiscardPhase && discardState && (
                             <div className="inline-info-bar" style={{ borderColor: 'var(--orange)' }}>
                                 {isLandscapePhone ? (
                                     <PhoneActionPrompt title={discardState.reason}
@@ -3260,7 +3257,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                         progress={`${discardSelectionValue}/${discardState.count}${paysWithModernism ? 'コスト' : '枚'}`} />
                                 ) : (
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
-                                        <span style={{ color: 'var(--red)', fontWeight: 700 }}>{discardSelectionValue}/{discardState.count}</span>枚を選択
+                                        <span style={{ color: 'var(--red)', fontWeight: 700 }}>{discardSelectionValue}/{discardState.count}</span>{paysWithModernism ? 'コスト' : '枚'}を選択
                                     </span>
                                 )}
                                 <button onClick={() => {
@@ -3270,12 +3267,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                     moves.confirmDiscard();
                                 }}
                                     disabled={!canConfirmDiscard}
-                                    className="btn-danger" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    className="btn-primary" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
                                     {isLandscapePhone ? '確定' : '✓'}
                                 </button>
                                 <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
                                     className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                    {isLandscapePhone ? '取消' : '✕'}
+                                    {isLandscapePhone ? 'やめる' : '✕'}
                                 </button>
                             </div>
                         )}
@@ -3363,18 +3360,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                     isSelected = buildSelectedCardIndex === ci;
                                                 } else {
                                                     const cost = getConstructionCost(myPlayer, c.defId, bs.costReduction);
-                                                    const paymentValue = isLandscapePhone && bs.action === 'gl_modernism_construction'
+                                                    const paymentValue = bs.action === 'gl_modernism_construction'
                                                         ? myPlayer.hand.reduce((sum, other) => sum + (other.uid === c.uid ? 0 : isConsumable(other) ? 2 : 1), 0)
                                                         : myPlayer.hand.length - 1;
                                                     canClick = paymentValue >= cost;
                                                 }
                                                 clickAction = () => { prepareDrawDetection(); moves.selectBuildCard(ci); };
-                                            } else if (showActionControls && needsCleanup) {
+                                            } else if (canInteract && needsCleanup) {
                                                 // 精算: 手札から捨てるカードを選択
                                                 isSelected = cleanupPlayerState!.selectedIndices.includes(ci);
                                                 canClick = !isLandscapePhone || isSelected || cleanupPlayerState!.selectedIndices.length < cleanupPlayerState!.excessCount;
                                                 clickAction = () => moves.toggleDiscard(ci);
-                                            } else if (showActionControls && isDiscardPhase) {
+                                            } else if (canInteract && isDiscardPhase) {
                                                 // 捨て札選択: 建設コスト支払い等
                                                 const ds = rawG.discardState!;
                                                 const excludeUids = new Set<string>();
@@ -3457,43 +3454,34 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         {isLandscapePhone && <div className="phone-field-label">自分の建物 <span>{myPlayer.buildings.length}</span></div>}
                         {/* ② 給料日インフォバー: 建物エリアの上 */}
                         {
-                            showActionControls && needsPaydaySelling && (() => {
+                            canInteract && needsPaydaySelling && (() => {
                                 const ps = G.paydayState!;
                                 const p = G.players[isOnline ? myPid : String(ps.currentPlayerIndex)];
                                 const pps = paydayPlayerState!;
-                                const selectedVPs = pps.selectedBuildingIndices.map(bi => getCardDef(p.buildings[bi].card.defId).vp);
-                                const sellTotal = selectedVPs.reduce((sum, vp) => sum + vp, 0);
-                                const totalFunds = p.money + sellTotal;
-                                const canAfford = totalFunds >= pps.totalWage;
-                                const allSellableCount = p.buildings.filter(b => !getCardDef(b.card.defId).unsellable).length;
-                                const allSellableSelected = pps.selectedBuildingIndices.length === allSellableCount;
-                                let isExcessive = false;
-                                if (selectedVPs.length > 0 && !allSellableSelected) {
-                                    const minVP = Math.min(...selectedVPs);
-                                    if ((totalFunds - minVP) >= pps.totalWage) isExcessive = true;
-                                }
-                                const canConfirm = !isExcessive && (canAfford || allSellableSelected);
+                                const { sellTotal, shortfall, excessive: isExcessive, canConfirm } = getPaydaySale(p, pps);
+                                const unpaidHint = `未払い ${shortfall}枚（終局で最大 −${shortfall * 3}VP）`;
                                 return (
                                     <div className="buildings-info-bar" style={{ borderColor: 'var(--red)' }}>
                                         {isLandscapePhone ? (
                                             <PhoneActionPrompt title="給料日"
                                                 hint={isExcessive ? '選びすぎです。売却する建物を減らしてください'
-                                                    : canAfford ? `所持 $${p.money} ＋ 売却 $${sellTotal} で支払えます`
-                                                    : allSellableSelected ? `未払い $${pps.totalWage - totalFunds} で確定できます`
-                                                    : `建物を選んで売却 · あと $${pps.totalWage - totalFunds}`}
+                                                    : shortfall === 0 ? `所持 $${p.money} ＋ 売却 $${sellTotal}`
+                                                    : canConfirm ? `不足 $${shortfall} · ${unpaidHint}`
+                                                    : `建物を選んで売却 · あと $${shortfall}`}
                                                 progress={`賃金 $${pps.totalWage}`} />
                                         ) : (
                                             <>
                                                 <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
                                                     💰 給料日 — 賃金<b style={{ color: 'var(--red)' }}>${pps.totalWage}</b> 所持<b style={{ color: 'var(--gold-light)' }}>${p.money}</b>+売却<b style={{ color: 'var(--green)' }}>${sellTotal}</b>
                                                 </span>
-                                                {isExcessive && <span style={{ fontSize: 'var(--fs-base)', color: 'var(--red)' }}>⚠ 売りすぎ</span>}
+                                                {isExcessive && <span style={{ color: 'var(--red)' }}>売りすぎです</span>}
+                                                {canConfirm && shortfall > 0 && <span>{unpaidHint}</span>}
                                             </>
                                         )}
                                         <button onClick={() => { soundManager.playSFX('click'); moves.confirmPaydaySell(); }}
                                             disabled={!canConfirm}
-                                            className="btn-danger" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                            {isLandscapePhone ? '支払い確定' : '✓'}
+                                            className="btn-primary" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
+                                            {canConfirm && shortfall > 0 ? '未払いで確定' : '支払い確定'}
                                         </button>
                                     </div>
                                 );
@@ -3501,19 +3489,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                         }
                         {/* payday: 売却不要の待機表示 */}
                         {
-                            showActionControls && isPaydayPhase && paydayPlayerState && paydayPlayerState.step === 'payday' && !needsPaydaySelling && !paydayPlayerState.confirmed && (
+                            canInteract && isPaydayPhase && paydayPlayerState && paydayPlayerState.step === 'payday' && !needsPaydaySelling && !paydayPlayerState.confirmed && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>💰 給料は自動支払い済み</span>
                                     <button onClick={() => { soundManager.playSFX('click'); moves.confirmPayday(); }}
                                         className="btn-primary" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                        {isLandscapePhone ? "✓ 確定" : "✓"}
+                                        {isLandscapePhone ? "確定" : "✓"}
                                     </button>
                                 </div>
                             )
                         }
                         {/* ⑤ 建設案内インフォバー: 建物エリアの上 */}
                         {
-                            showActionControls && isBuildPhase && (
+                            canInteract && isBuildPhase && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     {isLandscapePhone ? (
                                         <PhoneActionPrompt title="建設" hint={isPioneerBuild
@@ -3535,19 +3523,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                                 className="btn-primary"
                                                 style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}
                                             >
-                                                ✓ 確定
+                                                確定
                                             </button>
                                         )}
                                         <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
                                             className="btn-ghost" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                            ✕ キャンセル
+                                            やめる
                                         </button>
                                     </div>
                                 </div>
                             )
                         }
                         {
-                            showActionControls && isDualConstructionPhase && (
+                            canInteract && isDualConstructionPhase && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     {isLandscapePhone ? (
                                         <PhoneActionPrompt title="二胡市建設" hint="同じコストの建物を手札から選択"
@@ -3565,11 +3553,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             className="btn-primary"
                                             style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}
                                         >
-                                            ✓ 確定
+                                            確定
                                         </button>
                                         <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
                                             className="btn-ghost" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                            ✕ キャンセル
+                                            やめる
                                         </button>
                                     </div>
                                 </div>
@@ -3581,8 +3569,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                 const def = getCardDef(b.card.defId);
                                 const canActivate = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
                                 // payday売却判定
-                                const isPaydaySellable = showActionControls && needsPaydaySelling && !def.unsellable;
-                                const isPaydaySelected = showActionControls && needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
+                                const isPaydaySellable = canInteract && needsPaydaySelling && !def.unsellable;
+                                const isPaydaySelected = canInteract && needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
                                 const color = isPaydaySelected ? 'var(--red)'
                                     : (canActivate || isPaydaySellable) ? 'var(--teal-40)' : 'var(--teal-15)';
                                 return (
@@ -3617,7 +3605,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             borderColor: color,
                                             ...(isMobileTouchUi && !isLandscapePhone ? { height: myHandLayout.cardH } : {}),
                                             ...(isPaydaySelected ? { boxShadow: '0 0 12px var(--red-30)' } : {}),
-                                            ...(showActionControls && needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
+                                            ...(canInteract && needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
                                         }}
                                         title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
@@ -3636,7 +3624,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                                             </>
                                         )}
                                         {b.workerPlaced && <img src={getMeepleSrc(parseInt(myPid))} className="worker-on-building-icon" alt="配置済み" />}
-                                        {isPaydaySelected && <div style={{ color: 'var(--red)', fontSize: 'var(--fs-md)', fontWeight: 700, position: 'relative', zIndex: 1 }}>💰 売却</div>}
+                                        {isPaydaySelected && <span className="payday-sale-amount">売却 +${def.vp}</span>}
                                     </div>
                                 );
                             })}
@@ -3646,9 +3634,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig }: BoardProps<G
                     {/* 右: ステータス */}
                     < div className="my-status-panel" ref={myStatusPanelRef} >
                         <div className="my-status-badges" ref={myStatusBadgesRef}>
-                            <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
+                            {!isLandscapePhone && <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
                                 <IconMoney size={"var(--fs)"} color="var(--gold-light)" /><b style={{ color: 'var(--gold-light)' }}>${myPlayer.money}</b>
-                            </span>
+                            </span>}
                             {!isLandscapePhone && (
                                 <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
                                     <IconDeck size={"var(--fs)"} color="var(--text-secondary)" /><b style={{ color: 'var(--text-secondary)' }}>{myPlayer.hand.length}/{myPlayer.maxHandSize}</b>
@@ -3711,10 +3699,11 @@ function PhoneBoardDialog({ title, onClose, children }: { title: string; onClose
 // ============================================================
 // ゲームログモーダル
 // ============================================================
-function LogModal({ log, learnedMatch, finalScores, onClose }: {
+function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
     log: GameState['log'];
     learnedMatch?: GameState['learnedMatch'];
     finalScores?: GameState['finalScores'];
+    previousReplay?: string;
     onClose: () => void;
 }) {
     const bottomRef = useRef<HTMLDivElement>(null);
@@ -3743,6 +3732,9 @@ function LogModal({ log, learnedMatch, finalScores, onClose }: {
                                 対局ログを書き出す
                             </button>
                         )}
+                        {previousReplay && <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(previousReplay)}>
+                            前局を書き出す
+                        </button>}
                         <button onClick={() => { soundManager.playSFX('click'); onClose(); }} className="btn-ghost">閉じる</button>
                     </div>
                 </div>
@@ -4294,110 +4286,69 @@ function DiscardPileModal({ discard, onClose }: { discard: GameState['discard'];
 // ============================================================
 // ゲーム終了
 // ============================================================
-function GameOver({ G }: { G: GameState }) {
-    const [expandedPlayer, setExpandedPlayer] = useState<number | null>(null);
-    const [expandedDebt, setExpandedDebt] = useState<number | null>(null);
+function GameOver({ G, ownSeat, onRematch, onExit, previousReplay }: {
+    G: GameState;
+    ownSeat?: number;
+    onRematch?: (replay?: string) => void;
+    onExit?: () => void;
+    previousReplay?: string;
+}) {
+    const [detailSeat, setDetailSeat] = useState<number | null>(null);
     const [showFinalLog, setShowFinalLog] = useState(false);
-    const playerName = (pid: string | number) => getPlayerDisplayName(G.playerNames, pid);
+    const playerName = (pid: number) => pid === ownSeat ? 'あなた' : getPlayerDisplayName(G.playerNames, pid);
     useEffect(() => {
         soundManager.playSFX('win');
     }, []);
 
     if (!G.finalScores) return null;
+    const selected = G.finalScores.find(score => score.playerIndex === detailSeat);
     return (
-        <div className="game-bg game-result-screen" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="modal-content animate-slide-up" style={{ maxWidth: 700 }}>
-                <h1 className="trophy-glow" style={{ textAlign: 'center', fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--gold)', marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-                    <IconTrophy size={"calc(var(--fs) * 5.33)"} color="var(--gold)" /> ゲーム終了！
-                </h1>
+        <div className="game-bg game-result-screen">
+            <main className="modal-content result-panel">
+                <h1>対局結果</h1>
+                <ol className="result-standings" aria-label="最終順位">
+                    {G.finalScores.map(({ playerIndex, score }, index) => (
+                        <li key={playerIndex}>
+                            <button type="button" className="result-row" data-own-seat={playerIndex === ownSeat || undefined}
+                                onClick={() => setDetailSeat(playerIndex)}>
+                                <span>{index + 1}位</span><b>{playerName(playerIndex)}</b>
+                                <strong>{score} VP</strong><span>内訳 ›</span>
+                            </button>
+                        </li>
+                    ))}
+                </ol>
                 {G.finalScores.some((score, index, scores) => score.score === scores[index - 1]?.score) && (
-                    <p style={{ textAlign: 'center', color: 'var(--text-secondary)', marginBottom: 12 }}>
-                        同点の場合は、終局時の開始プレイヤーに手番順で近い方が上位です。
-                    </p>
+                    <p className="result-tie-note">同点は終局時の開始プレイヤーに近い順です。</p>
                 )}
-                {G.finalScores.map((s, i) => {
-                    const isExpanded = expandedPlayer === s.playerIndex;
-                    const isDebtExpanded = expandedDebt === s.playerIndex;
-                    return (
-                        <div key={s.playerIndex} className="glass-card" style={{
-                            marginBottom: 12, padding: 16,
-                            ...(i === 0 ? { borderColor: 'var(--gold-40)', boxShadow: 'var(--glow-gold)' } : {}),
-                        }}>
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                    <span style={{ fontSize: 'var(--fs-4xl)' }}>{['🥇', '🥈', '🥉'][i] || `${i + 1}位`}</span>
-                                    <span style={{ fontWeight: 700, fontSize: 'var(--fs-4xl)' }} title={playerName(s.playerIndex)}>{playerName(s.playerIndex)}</span>
-                                </div>
-                                <span style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--gold)' }}>{s.breakdown.total}VP</span>
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginTop: 12 }}>
-                                <div className="glass-card" style={{ padding: 10 }}>
-                                    <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>建物合計</div>
-                                    <div style={{ fontWeight: 700, color: 'var(--green)', fontSize: 'var(--fs-3xl)' }}>{s.breakdown.buildingVP + s.breakdown.bonusVP}VP</div>
-                                    <button onClick={() => { soundManager.playSFX('click'); setExpandedPlayer(isExpanded ? null : s.playerIndex); }} className="btn-ghost" style={{ fontSize: 'var(--fs-base)', marginTop: 4, padding: '1px 6px' }}>
-                                        {isExpanded ? '▲ 閉じる' : '▼ 内訳'}
-                                    </button>
-                                </div>
-                                <div className="glass-card" style={{ padding: 10 }}>
-                                    <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>所持金</div>
-                                    <div style={{ fontWeight: 700, color: 'var(--gold-light)', fontSize: 'var(--fs-3xl)' }}>{s.breakdown.moneyVP}VP</div>
-                                </div>
-                                <div className="glass-card" style={{ padding: 10 }}>
-                                    <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>未払い賃金</div>
-                                    <div style={{ fontWeight: 700, color: 'var(--red)', fontSize: 'var(--fs-3xl)' }}>{s.breakdown.debtVP}VP</div>
-                                    {s.breakdown.rawDebts > 0 && (
-                                        <button onClick={() => { soundManager.playSFX('click'); setExpandedDebt(isDebtExpanded ? null : s.playerIndex); }} className="btn-ghost" style={{ fontSize: 'var(--fs-base)', marginTop: 4, padding: '1px 6px' }}>
-                                            {isDebtExpanded ? '▲ 閉じる' : '▼ 内訳'}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                            {isExpanded && s.breakdown.buildingDetails && (
-                                <div className="glass-card" style={{ marginTop: 8, padding: 12 }}>
-                                    <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)', marginBottom: 6 }}>📋 建物VP内訳:</div>
-                                    {s.breakdown.buildingDetails.map((bd, bdi) => (
-                                        <div key={bdi} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                                            <span style={{ fontSize: 'var(--fs-xl2)' }}>{bd.name}</span>
-                                            <span style={{ fontSize: 'var(--fs-xl2)', color: 'var(--green)', fontWeight: 600 }}>
-                                                {bd.bonusVP > 0 ? `${bd.baseVP} + ${bd.bonusVP}` : `${bd.baseVP}`}VP
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                            {isDebtExpanded && s.breakdown.rawDebts > 0 && (
-                                <div className="glass-card" style={{ marginTop: 8, padding: 12 }}>
-                                    <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)', marginBottom: 6 }}>📋 未払い賃金内訳:</div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', fontSize: 'var(--fs-xl2)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                                        <span>未払い賃金カード</span>
-                                        <span style={{ color: 'var(--red)' }}>{s.breakdown.rawDebts}枚 × -3 = {s.breakdown.rawDebts * -3}VP</span>
-                                    </div>
-                                    {s.breakdown.hasLawOffice && s.breakdown.exemptedDebts > 0 && (
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', fontSize: 'var(--fs-xl2)', borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                                            <span>法律事務所による免除</span>
-                                            <span style={{ color: 'var(--green)' }}>+{s.breakdown.exemptedDebts * 3}VP（{s.breakdown.exemptedDebts}枚免除）</span>
-                                        </div>
-                                    )}
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', marginTop: 4, fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>
-                                        <span>合計</span>
-                                        <span style={{ color: 'var(--red)' }}>{s.breakdown.debtVP}VP</span>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
-                <div style={{ textAlign: 'center', marginTop: 16, display: 'flex', gap: 12, justifyContent: 'center' }}>
-                    <button onClick={() => { soundManager.playSFX('click'); setShowFinalLog(!showFinalLog); }} className="btn-ghost" style={{ padding: '10px 20px' }}>
-                        📜 ゲームログ
-                    </button>
-                    <button onClick={() => { soundManager.playSFX('click'); window.location.reload(); }} className="btn-primary" style={{ padding: '10px 28px', fontSize: 'var(--fs-3xl)' }}>
-                        🔄 もう一度
-                    </button>
+                <div className="result-actions">
+                    <button type="button" onClick={() => setShowFinalLog(true)} className="btn-ghost">ゲームログ</button>
+                    <button type="button" className="btn-primary" onClick={() => {
+                        if (onRematch) {
+                            onRematch(G.learnedMatch ? learnedReplayJSON(G.learnedMatch, G.finalScores) : undefined);
+                        } else {
+                            window.location.reload();
+                        }
+                    }}>{onRematch ? '同じ設定で再戦' : 'メニューへ'}</button>
+                    {onExit && <button type="button" onClick={onExit} className="btn-ghost">メニューへ</button>}
                 </div>
-                {showFinalLog && <LogModal log={G.log} learnedMatch={G.learnedMatch} finalScores={G.finalScores} onClose={() => setShowFinalLog(false)} />}
-            </div>
+            </main>
+            {selected && (
+                <PhoneBoardDialog title={playerName(selected.playerIndex) + 'の得点内訳'} onClose={() => setDetailSeat(null)}>
+                    <dl className="result-breakdown">
+                        <div><dt>建物・ボーナス計</dt><dd>{selected.breakdown.buildingVP + selected.breakdown.bonusVP} VP</dd></div>
+                        {selected.breakdown.buildingDetails?.map((building, index) => (
+                            <div key={index}><dt>{building.name}</dt><dd>{building.baseVP + building.bonusVP} VP</dd></div>
+                        ))}
+                        <div><dt>所持金</dt><dd>{selected.breakdown.moneyVP} VP</dd></div>
+                        <div><dt>未払い賃金 {selected.breakdown.rawDebts}枚</dt><dd>{selected.breakdown.debtVP} VP</dd></div>
+                        {selected.breakdown.exemptedDebts > 0 && (
+                            <div><dt>法律事務所で {selected.breakdown.exemptedDebts}枚免除</dt><dd /></div>
+                        )}
+                    </dl>
+                </PhoneBoardDialog>
+            )}
+            {showFinalLog && <LogModal log={G.log} learnedMatch={G.learnedMatch} finalScores={G.finalScores}
+                previousReplay={previousReplay} onClose={() => setShowFinalLog(false)} />}
         </div>
     );
 }
-

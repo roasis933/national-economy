@@ -70,6 +70,7 @@ export function learnedReplayJSON(record: MatchRecord, finalScores?: GameState['
     return JSON.stringify({
         format: 'national-economy-web.learned-replay.v1',
         version: 'glory', ruleset: 'r2', observationVersion: 3,
+        rulesFixes: ['modernism-construction-payment'],
         policy: LEARNED_MODEL, policySha256: LEARNED_MODEL_SHA256,
         humanSeat: 0, cpuSeats: [1, 2, 3],
         ...record,

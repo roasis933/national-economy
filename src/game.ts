@@ -25,6 +25,25 @@ function dealRandom(runtime?: DealRuntime): number {
 }
 export function isConsumable(c: Card): boolean { return c.defId === CONSUMABLE_DEF_ID; }
 
+export function usesModernismPayment(G: GameState): boolean {
+    return G.discardState?.callbackAction === 'build_cost' && G.buildState?.action === 'gl_modernism_construction';
+}
+
+export function discardPaymentValue(hand: Card[], selected: number[], modernism: boolean): number {
+    return modernism ? selected.reduce((sum, i) => sum + (hand[i]?.defId === CONSUMABLE_DEF_ID ? 2 : 1), 0) : selected.length;
+}
+
+export function getPaydaySale(player: PlayerState, payday: PaydayPlayerState) {
+    const selectedVPs = payday.selectedBuildingIndices.map(i => getCardDef(player.buildings[i].card.defId).vp);
+    const sellTotal = selectedVPs.reduce((sum, vp) => sum + vp, 0);
+    const totalFunds = player.money + sellTotal;
+    const shortfall = Math.max(0, payday.totalWage - totalFunds);
+    const excessive = selectedVPs.length > 0 && totalFunds - Math.min(...selectedVPs) >= payday.totalWage;
+    const allSelected = selectedVPs.length === player.buildings.filter(b => !getCardDef(b.card.defId).unsellable).length;
+    const canConfirm = !excessive && (shortfall === 0 || (selectedVPs.length > 0 && allSelected));
+    return { sellTotal, shortfall, excessive, canConfirm };
+}
+
 /** ログ追加ヘルパー */
 function pushLog(G: GameState, text: string) {
     G.log.push({ text, round: G.round });
@@ -560,7 +579,7 @@ function startPayday(G: GameState, _ctx: Ctx, _events: any) {
     G.phase = 'payday';
     G.cleanupState = null;
     const wage = getWagePerWorker(G.round);
-    pushLog(G, `--- 給料日（賌金$${wage}/人） ---`);
+    pushLog(G, `--- 給料日（賃金$${wage}/人） ---`);
 
     // 全プレイヤーの給料日状態を同時に初期化
     const playerStates: { [pid: string]: PaydayPlayerState } = {};
@@ -590,7 +609,7 @@ function startPayday(G: GameState, _ctx: Ctx, _events: any) {
             // 自動支払い
             p.money -= total;
             G.household += total;
-            pushLog(G, `P${i + 1}: 賌金$${total}を支払い（残金$${p.money}）`);
+            pushLog(G, `P${i + 1}: 賃金$${total}を支払い（残金$${p.money}）`);
             playerStates[String(i)] = {
                 step: 'done',
                 totalWage: total,
@@ -633,7 +652,7 @@ function startPayday(G: GameState, _ctx: Ctx, _events: any) {
                 p.money = 0;
                 const debt = total - paid;
                 p.unpaidDebts += debt;
-                pushLog(G, `P${i + 1}: 賌金$${total}不足（$${paid}のみ支払）、$${debt}が未払い（負債合計: ${p.unpaidDebts}）`);
+                pushLog(G, `P${i + 1}: 賃金$${total}不足（$${paid}のみ支払）、$${debt}が未払い（負債合計: ${p.unpaidDebts}）`);
                 playerStates[String(i)] = {
                     step: 'done',
                     totalWage: total,
@@ -1133,25 +1152,9 @@ export const NationalEconomy: Game<GameState> = {
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
 
-            // Modernism Check: Consumables count as 2
-            let currentCount = ds.selectedIndices.length;
-            if (ds.reason.includes('モダニズム')) {
-                currentCount = 0;
-                for (const i of ds.selectedIndices) {
-                    if (isConsumable(p.hand[i])) currentCount += 2;
-                    else currentCount += 1;
-                }
-                // Allow over-payment if unavoidable? N.E rules usually exact or min discard.
-                // Assuming exact match or exceed by 1 only if necessary? 
-                // For simplicity, strict check: MUST equal or be close?
-                // Actually, "Consumables count as 2" might mean we can pay 3 cost with 1 Consumable + 1 Card (Total 3). 
-                // But if cost is 3 and we select 2 Consumables (Total 4), is it allowed? 
-                // Usually yes, overpayment is allowed if minimal set. 
-                // NOT implementing complex "minimal" check for now. strict ">= cost" is safer for user progress.
-                if (currentCount < ds.count) return INVALID_MOVE;
-            } else {
-                if (currentCount !== ds.count) return INVALID_MOVE;
-            }
+            const modernism = usesModernismPayment(G);
+            const currentCount = discardPaymentValue(p.hand, ds.selectedIndices, modernism);
+            if (modernism ? currentCount < ds.count : currentCount !== ds.count) return INVALID_MOVE;
 
             if (ds.excludeCardUid) {
                 const exIdx = p.hand.findIndex(c => c.uid === ds.excludeCardUid);
@@ -1688,22 +1691,8 @@ export const NationalEconomy: Game<GameState> = {
             if (!pps || pps.confirmed || pps.step !== 'payday') return INVALID_MOVE;
             const p = G.players[pid];
 
-            const selectedVPs = pps.selectedBuildingIndices.map(bi => getCardDef(p.buildings[bi].card.defId).vp);
-            const sellTotal = selectedVPs.reduce((sum, vp) => sum + vp, 0);
-            const totalFunds = p.money + sellTotal;
-
-            const allSellableCount = p.buildings.filter(b => !getCardDef(b.card.defId).unsellable).length;
-            const allSelected = pps.selectedBuildingIndices.length === allSellableCount;
-
-            if (pps.selectedBuildingIndices.length === 0 && p.money < pps.totalWage) return INVALID_MOVE;
-
-            // 過剰売却チェック
-            if (selectedVPs.length > 0) {
-                const minVP = Math.min(...selectedVPs);
-                if ((totalFunds - minVP) >= pps.totalWage) return INVALID_MOVE;
-            }
-
-            if (totalFunds < pps.totalWage && !allSelected) return INVALID_MOVE;
+            const { canConfirm } = getPaydaySale(p, pps);
+            if (!canConfirm) return INVALID_MOVE;
 
             // 売却実行
             const sorted = [...pps.selectedBuildingIndices].sort((a, b) => b - a);
@@ -1726,18 +1715,18 @@ export const NationalEconomy: Game<GameState> = {
                 p.buildings.splice(bi, 1);
             }
 
-            // 賌金支払い
+            // 賃金支払い
             if (p.money >= pps.totalWage) {
                 p.money -= pps.totalWage;
                 G.household += pps.totalWage;
-                pushLog(G, `P${parseInt(pid) + 1}: 賌金$${pps.totalWage}を支払い（残金$${p.money}）`);
+                pushLog(G, `P${parseInt(pid) + 1}: 賃金$${pps.totalWage}を支払い（残金$${p.money}）`);
             } else {
                 const paid = p.money;
                 G.household += paid;
                 p.money = 0;
                 const debt = pps.totalWage - paid;
                 p.unpaidDebts += debt;
-                pushLog(G, `P${parseInt(pid) + 1}: 賌金$${pps.totalWage}不足（$${paid}のみ支払）、$${debt}が未払い`);
+                pushLog(G, `P${parseInt(pid) + 1}: 賃金$${pps.totalWage}不足（$${paid}のみ支払）、$${debt}が未払い`);
             }
 
             advancePaydayPlayerStep(G, pid, pps);

@@ -4285,7 +4285,7 @@ body {
 }
 
 .game-layout.phone-landscape .opponent-player-tag {
-  min-width: 0;
+  min-width: max-content;
 }
 
 .game-layout.phone-landscape .opponent-header-stats {
@@ -4306,7 +4306,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
+  min-height: 29px;
   padding: 2px 5px;
   border: 1px solid var(--glass-border);
   border-radius: 4px;
@@ -4317,6 +4317,15 @@ body {
 
 .game-layout.phone-landscape .area-public {
   overflow: hidden;
+}
+
+.game-layout.phone-landscape :is(.workplace-card.workplace-available, .hand-card.hand-card-playable, .opponent-card-active) {
+  animation: none;
+  box-shadow: none;
+}
+
+.game-layout.phone-landscape .opponent-card-inactive {
+  opacity: 1;
 }
 
 .game-layout.phone-landscape .public-top-bar .log-toggle-button {
@@ -4333,6 +4342,10 @@ body {
 
 .game-layout.phone-landscape .household-meta-value {
   font-size: 13px !important;
+}
+
+.game-layout.phone-landscape .household-total {
+  font-size: 18px !important;
 }
 
 .phone-turn-hint {
@@ -4410,6 +4423,12 @@ body {
   white-space: nowrap;
 }
 
+.phone-field-label .phone-own-money {
+  color: var(--text-primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .game-layout.phone-landscape .worker-tokens {
   grid-template-rows: repeat(5, 11px);
   align-self: center;
@@ -4476,6 +4495,10 @@ body {
   transform-origin: center top;
 }
 
+[data-theme="paper"] .phone-landscape :is(.workplace-card, .hand-card):has(> .paper-card-face-image) > .phone-card-name {
+  display: none;
+}
+
 .phone-card-cost {
   position: absolute;
   z-index: 4;
@@ -4497,8 +4520,8 @@ body {
   z-index: 5;
   top: 0;
   right: 0;
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 33px;
+  min-height: 33px;
   padding: 0;
   border: 1px solid var(--glass-border);
   border-radius: 0 3px 0 7px;
@@ -4507,6 +4530,23 @@ body {
   font-size: 15px;
   line-height: 1;
   touch-action: manipulation;
+}
+
+.payday-sale-amount {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  padding: 3px 2px;
+  color: var(--bg-primary);
+  background: var(--gold-light);
+  font-weight: 700;
+  font-size: 11px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.phone-landscape .building-card-in-field[data-selected] .phone-card-name {
+  display: none;
 }
 
 .game-layout.phone-landscape .hand-card[data-selected] {
@@ -4660,6 +4700,92 @@ body {
   padding-top: 8px;
 }
 
+.game-result-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.result-panel {
+  width: min(100%, 580px);
+  padding: 16px;
+}
+
+.result-panel h1 {
+  font-size: clamp(18px, 5dvh, 28px);
+  margin: 0 0 8px;
+}
+
+.result-standings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.result-row {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 10px;
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--glass-border);
+  cursor: pointer;
+}
+
+.result-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-row[data-own-seat] {
+  background: var(--gold-15);
+  border-inline-start: 3px solid var(--gold);
+}
+
+.result-row span:last-child, .result-tie-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.result-tie-note {
+  margin: 6px 0 0;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.result-actions button {
+  min-height: 44px;
+  padding: 6px 12px;
+}
+
+.result-breakdown div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.result-breakdown dd {
+  white-space: nowrap;
+  margin: 0;
+}
+
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .game-result-screen {
     min-height: 100dvh;
@@ -4708,10 +4834,15 @@ body {
 
 .local-ai-settings select {
   min-height: 44px;
-  padding: 6px 8px;
+  appearance: none;
+  padding: 6px 30px 6px 10px;
   border: 1px solid var(--glass-border);
   border-radius: 6px;
   background: var(--bg-primary);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 13px) center, calc(100% - 8px) center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
   color: var(--text-primary);
 }
 

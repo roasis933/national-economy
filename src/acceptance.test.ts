@@ -80,7 +80,7 @@ test('⑥ CPU全員プレイで最後まで進んでゲーム終了画面が表�
 
     await page.locator('text=ゲーム開始').click();
     await expect(page.locator(ROUND_LABEL).first()).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('text=ゲーム終了！')).toBeVisible({ timeout: 300000 });
+    await expect(page.getByRole('heading', { name: '対局結果' })).toBeVisible({ timeout: 300000 });
     await expect(page.locator('text=P1')).toBeVisible();
 
     const pageText = await page.textContent('body');
@@ -197,6 +197,16 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
 }
 
 test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局を記録する', async ({ page }) => {
+    await page.addInitScript(() => {
+        const randomValues = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = array => {
+            if (array instanceof Uint32Array && array.length === 1) {
+                array[0] = 7;
+                return array;
+            }
+            return randomValues(array);
+        };
+    });
     await openLocalSetup(page);
     await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
     await page.getByText('Glory・4人戦。P1があなた、P2〜P4が学習AIです。').waitFor();
@@ -204,10 +214,14 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
     await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
     await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
     await page.getByRole('combobox', { name: 'AIの手の選び方' }).selectOption('sample');
+    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('2000');
     const model = page.waitForResponse(response => response.url().endsWith('/ai/glory-r2-v3.json'));
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     expect((await model).ok()).toBe(true);
     await expect(page.locator('.phone-landscape .phone-opponent-details')).toHaveCount(3);
+    await expect(page.locator('.turn-bar')).toContainText('P4 の手番 · AI');
+    await expect(page.locator('.area-my-field')).toHaveAttribute('data-player-id', '0');
+    await expect(page.locator('.area-my-field .phone-own-money')).toContainText('あなた');
     await expect.poll(() => page.evaluate(() => {
         const key = localStorage.getItem('ne-learned-replay-latest');
         return key ? JSON.parse(localStorage.getItem(key) ?? '{}').selection : null;

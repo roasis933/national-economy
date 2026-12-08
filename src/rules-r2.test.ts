@@ -4,7 +4,7 @@ import { decideCPUMove } from './bots';
 import { CONSUMABLE_DEF_ID } from './cards';
 import {
     NationalEconomy, calculateScores, canPlaceOwnedWorkplace, canPlacePublicWorkplace,
-    getConstructionCost,
+    getConstructionCost, getPaydaySale,
 } from './game';
 import type { Card, GameVersion } from './types';
 
@@ -30,6 +30,49 @@ function cards(count: number, prefix: string, defId = 'farm'): Card[] {
 function building(defId: string, uid = defId) {
     return { card: { uid, defId }, workerPlaced: false };
 }
+
+describe('建設と給料日の確定', () => {
+    it.each([['build', false], ['gl_modernism_construction', true]])(
+        '建設元が %s のときだけ消費財を2コスト分にする', (action, doublesConsumables) => {
+            const { G, p, move } = makeTestEnv();
+            p.hand = [
+                { uid: 'target', defId: 'gl_modernism_construction' },
+                ...cards(2, 'goods', CONSUMABLE_DEF_ID), ...cards(2, 'other', 'gl_studio'),
+            ];
+            G.phase = 'build';
+            G.buildState = { action, costReduction: 0, drawAfterBuild: 0 };
+            move('selectBuildCard', 0);
+            move('toggleDiscard', 1);
+            move('toggleDiscard', 2);
+            if (!doublesConsumables) {
+                expect(move('confirmDiscard')).toBe(INVALID_MOVE);
+                move('toggleDiscard', 3);
+                move('toggleDiscard', 4);
+            }
+            expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+            expect(p.buildings[0].card.uid).toBe('target');
+            expect(p.hand).toHaveLength(doublesConsumables ? 2 : 0);
+        },
+    );
+
+    it('全棟を選んでいても売りすぎを拒否し、必要な1棟だけなら確定できる', () => {
+        const { G, p, move } = makeTestEnv();
+        p.money = 0;
+        p.buildings = [building('gl_village'), building('gl_steam_factory')];
+        const payday = { step: 'payday' as const, confirmed: false, needsSelling: true, totalWage: 8,
+            selectedBuildingIndices: [], selectedIndices: [], excessCount: 0 };
+        G.phase = 'payday';
+        G.paydayState = { currentPlayerIndex: 0, totalWage: 8, playerStates: { '0': payday } };
+        move('togglePaydaySell', 0);
+        move('togglePaydaySell', 1);
+        expect(getPaydaySale(p, payday)).toMatchObject({ excessive: true, canConfirm: false });
+        expect(move('confirmPaydaySell')).toBe(INVALID_MOVE);
+        move('togglePaydaySell', 0);
+        expect(getPaydaySale(p, payday)).toMatchObject({ excessive: false, canConfirm: true });
+        expect(move('confirmPaydaySell')).not.toBe(INVALID_MOVE);
+        expect(p.money).toBe(2);
+    });
+});
 
 describe('r2 の家計と配置判定', () => {
     it.each([[1, 10], [2, 5]])('カフェの配置前に残り%d人なら家計から$%dを得る', (availableWorkers, income) => {

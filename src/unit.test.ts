@@ -190,6 +190,7 @@ describe('confirmDiscard モダニズム建設のコスト換算', () => {
         ];
 
         G.phase = 'discard';
+        G.buildState = { action: 'gl_modernism_construction', costReduction: 0, drawAfterBuild: 0 };
         G.discardState = {
             count: 3, // コスト3 = 消費財1枚(2)+通常1枚(1)で3になる
             reason: 'モダニズム建設: 邸宅の建設（消費財は2コスト分）',

@@ -32,6 +32,32 @@ try {
     let checked = 0;
     const phases = new Set();
 
+    // The original research engine matches payment rules by card name. Web intentionally
+    // differs only when a card named モダニズム建設 is being built with an ordinary action.
+    for (const action of ['build', 'gl_modernism_construction']) {
+        const match = new reference.Match(7, true, 'glory', 3, 'r2');
+        const actor = match.actor;
+        const ctx = { numPlayers: 4, currentPlayer: String(actor) };
+        const G = web.createLearnedGame(7, 'argmax').setup({ ctx });
+        for (const state of [match.state, G]) {
+            state.phase = 'discard';
+            state.buildState = { action, costReduction: 0, drawAfterBuild: 0 };
+            state.players[actor].hand = ['gl_modernism_construction', '__consumable__', '__consumable__', 'gl_studio', 'gl_studio']
+                .map((defId, i) => ({ uid: `payment-${i}`, defId }));
+            state.discardState = {
+                count: 4, reason: 'モダニズム建設の建設コスト（4枚）', selectedIndices: [1, 2],
+                callbackAction: 'build_cost', callbackData: { buildCardUid: 'payment-0', drawAfterBuild: 0 },
+                excludeCardUid: 'payment-0',
+            };
+        }
+        const actual = web.learnedFrame(G, actor, ctx.currentPlayer);
+        assert.deepEqual(actual.x, match.observation().x, action);
+        assert.deepEqual(match.legal().map(({ move }) => move), [['confirmDiscard']], action);
+        assert.deepEqual(actual.candidates.map(({ move }) => move), action === 'build'
+            ? [['toggleDiscard', 3], ['toggleDiscard', 4]] : [['confirmDiscard']], action);
+    }
+    console.log('Modernism payment: same observation, ordinary build rejects the premature confirmation on Web.');
+
     for (const seed of [7, 31, 71, 193, 1201, 20261209, 5300011, 5400017]) {
         const match = new reference.Match(seed, true, 'glory', 3, 'r2');
         const game = web.createLearnedGame(seed, 'argmax');

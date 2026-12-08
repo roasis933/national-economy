@@ -421,9 +421,6 @@ function MainMenuScreen({ onLocal, onOnline, onRules, onDevGallery, theme, onCyc
                             <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '2px', marginBottom: 4, textTransform: 'uppercase' as const }}>
                                 National Economy
                             </h1>
-                            <p style={{ color: 'var(--gold)', fontSize: 'var(--fs-xl2)', letterSpacing: '4px', fontWeight: 600 }}>
-                                PROGRESS EDITION
-                            </p>
                         </>
                     )}
                 </div>
@@ -674,12 +671,12 @@ function LocalSetupScreen({ onStart, onBack }: {
                             <label>
                                 AIの手の選び方
                                 <select value={selection} onChange={event => setSelection(event.target.value as LearnedSelection)}>
-                                    <option value="argmax">最有力の手（標準）</option>
-                                    <option value="sample">確率に応じて選ぶ</option>
+                                    <option value="argmax">最有力の手を選ぶ</option>
+                                    <option value="sample">評価に応じて抽選する</option>
                                 </select>
                             </label>
                             <label>
-                                AIの待ち時間
+                                <span>AIの追加待ち時間 <strong>{cpuMoveDelay / 1000}秒</strong></span>
                                 <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
                                     onChange={event => setCpuMoveDelay(Number(event.target.value))} />
                             </label>
@@ -1379,7 +1376,7 @@ function JoinLobby({ onBack }: { onBack: () => void }) {
 // ============================================================
 export default function App() {
     const [screen, setScreen] = useState<Screen>('menu');
-    const [config, setConfig] = useState<{ numPlayers: number; version: GameVersion; cpuConfig: CPUConfig } | null>(null);
+    const [config, setConfig] = useState<{ numPlayers: number; version: GameVersion; cpuConfig: CPUConfig; previousReplay?: string } | null>(null);
 
     // テーマ切り替え（localStorage永続化・5テーマ対応）
     const [theme, setTheme] = useState<ThemeName>(() => {
@@ -1446,7 +1443,19 @@ export default function App() {
             return <JoinLobby onBack={() => setScreen('online_menu')} />;
         case 'playing': {
             if (!config) return null;
-            const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig} />;
+            const rematch = (previousReplay?: string) => {
+                const { cpuConfig } = config;
+                const learned = cpuConfig.learned;
+                if (!learned) {
+                    setConfig({ ...config });
+                    return;
+                }
+                const randomSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+                const seed = randomSeed === learned.seed ? (randomSeed + 1) >>> 0 : randomSeed;
+                setConfig({ ...config, cpuConfig: { ...cpuConfig, learned: { ...learned, seed } }, previousReplay });
+            };
+            const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig}
+                onRematch={rematch} onExit={() => setScreen('menu')} previousReplay={config.previousReplay} />;
 
             // ゲーム初期化時にversionを渡すためのラッパー
             const gameWithVersion = config.cpuConfig.learned
