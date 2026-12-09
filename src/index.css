@@ -534,6 +534,15 @@
 }
 
 /* --- ベースリセット --- */
+/* スマホでページ全体が揺れる・下に引いて再読み込みになる・ダブルタップで拡大されるのを止める。
+   手札などの横スクロール領域は、それぞれの touch-action / overscroll-behavior でそのまま動く。 */
+html,
+body {
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   padding: 0;

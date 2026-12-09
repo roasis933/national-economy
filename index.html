@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#050911" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -26,6 +26,15 @@
         } catch {
           // ストレージを使えないときは既定の紙版を表示する。
         }
+      })();
+      // iPhone の Safari は viewport の拡大禁止を無視するので、2本指の拡大をここで止める。
+      (() => {
+        const stop = (event) => event.preventDefault();
+        document.addEventListener('gesturestart', stop, { passive: false });
+        document.addEventListener('gesturechange', stop, { passive: false });
+        document.addEventListener('touchmove', (event) => {
+          if (event.touches.length > 1) event.preventDefault();
+        }, { passive: false });
       })();
     </script>
   </head>
