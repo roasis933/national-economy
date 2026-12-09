@@ -424,7 +424,8 @@ describe('効果音の判定（sfxEvents）', () => {
         next.players['0'].unpaidDebts += 1;
         next.players['0'].money -= 3;
         const plan = planSfx(snap, next);
-        expect(plan.common).toEqual(['round_start', 'debt', 'coin_pay']);
+        // 給料の支払いは「給料日」の音にまとめ、ラウンド開始はいつも最後
+        expect(plan.common).toEqual(['payday', 'debt', 'round_start']);
         expect(plan.card).toBeNull();
     });
 
@@ -436,8 +437,45 @@ describe('効果音の判定（sfxEvents）', () => {
         next.round += 1;
         next.players['0'].unpaidDebts += 1;
         const plan = planSfx(snap, next);
-        expect(plan.common).toEqual(['place', 'round_start', 'debt']);
+        expect(plan.common).toEqual(['place', 'payday', 'debt', 'round_start']);
         expect(plan.card).toBe('mine');
+    });
+
+    it('大工に置いてから建設を取り消すと「取り消し」の音（実際の手で確認）', () => {
+        const { G, callMove } = makeTestEnv(2, 'glory');
+        addCard(G, '0', 'farm');
+        expect(callMove('placeWorker', 'carpenter')).not.toBe(INVALID_MOVE);
+        expect(G.phase).toBe('build');
+        const snap = takeSfxSnapshot(G);
+        expect(callMove('cancelAction')).not.toBe(INVALID_MOVE);
+        expect(G.phase).toBe('work');
+        const plan = planSfx(snap, G);
+        expect(plan.common).toContain('cancel');
+        expect(plan.card).toBeNull();
+    });
+
+    it('自分の建物（工場・焼畑）に置くと、その建物の系統の音（実際の手で確認）', () => {
+        for (const [defId, family] of [['factory', 'factory'], ['slash_burn', 'fire']] as const) {
+            const { G, callMove } = makeTestEnv(2, 'glory');
+            const uid = `test_${defId}`;
+            G.players['0'].buildings.push({ card: { uid, defId }, workerPlaced: false });
+            addConsumable(G, '0', 3);
+            const snap = takeSfxSnapshot(G);
+            expect(callMove('placeWorkerOnBuilding', uid)).not.toBe(INVALID_MOVE);
+            const plan = planSfx(snap, G);
+            expect(plan.common[0]).toBe('place');
+            expect(plan.card).toBe(family);
+        }
+    });
+
+    it('使い終わって建物が無くなっていても、前回の記録から系統を引ける', () => {
+        const { G } = makeTestEnv(2, 'glory');
+        G.players['0'].buildings.push({ card: { uid: 'sb1', defId: 'slash_burn' }, workerPlaced: false });
+        const snap = takeSfxSnapshot(G);
+        const next = structuredClone(G);
+        next.players['0'].buildings = [];
+        next.lastPlacementEvent = { seq: (G.lastPlacementEvent?.seq ?? 0) + 1, playerId: '0', moveName: 'placeWorkerOnBuilding', targetId: 'sb1' };
+        expect(planSfx(snap, next).card).toBe('fire');
     });
 
     it('お金の増え方で硬貨1枚と数枚を使い分ける', () => {

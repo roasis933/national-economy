@@ -24,7 +24,7 @@ export interface SfxSnapshot {
 }
 
 export interface SfxPlan {
-    /** 鳴らす共通の音（大事な順、最大3つ。少しずつずらして鳴らす） */
+    /** 鳴らす共通の音（鳴らす順。少しずつずらして鳴らす） */
     common: SFXType[];
     /** 重ねるカードの音（無ければ null） */
     card: CardSfxFamily | null;
@@ -53,13 +53,17 @@ export function takeSfxSnapshot(G: GameState): SfxSnapshot {
     };
 }
 
-/** 優先順位（前ほど大事）。1回の変化で鳴らす共通の音は上位3つまで。
- *  自分が今した操作の手ごたえ（建てた・置いた）を先に鳴らす。 */
+/** 優先順位（前ほど大事、起きた順にも近い）。1回の変化で鳴らす共通の音は上位3つまで。
+ *  自分が今した操作の手ごたえ（建てた・置いた）を先に鳴らす。
+ *  ラウンド開始はこの数に含めず、いつも最後に鳴らす。 */
 const MAX_COMMON = 3;
 const PRIORITY: SFXType[] = [
-    'build', 'place', 'round_start', 'debt', 'sell', 'payday', 'marker',
+    'build', 'place', 'sell', 'payday', 'debt', 'marker',
     'coin_many', 'coin_get', 'coin_pay', 'draw', 'discard', 'cancel',
 ];
+
+/** 取り消し（cancelAction）ができる、選択中のフェーズ */
+const CANCELABLE_PHASES: GameState['phase'][] = ['build', 'discard', 'designOffice', 'dualConstruction'];
 
 export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
     const none: SfxPlan = { common: [], card: null, actor: null };
@@ -72,8 +76,11 @@ export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
     let actor: string | null = null;
     const touch = (pid: string) => { if (actor === null) actor = pid; };
 
-    if (cur.round > prev.round) found.add('round_start');
-    if (cur.phase === 'payday' && prev.phase !== 'payday') found.add('payday');
+    const roundAdvanced = cur.round > prev.round;
+    // 給料日：給料日の画面に入ったとき。全員が自動で払えて画面を通らずに次のラウンドへ進んだときも鳴らす
+    if ((cur.phase === 'payday' && prev.phase !== 'payday') || (roundAdvanced && prev.phase !== 'payday')) {
+        found.add('payday');
+    }
 
     // 労働者を置いた
     const ev = cur.lastPlacementEvent;
@@ -84,8 +91,9 @@ export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
         if (ev.moveName === 'placeWorker') {
             card = workplaceSfxFamily(cur.publicWorkplaces.find(w => w.id === ev.targetId));
         } else {
+            // 使うと無くなる建物もあるので、見つからなければ前回の記録から引く
             const slot = cur.players[ev.playerId]?.buildings.find(b => b.card.uid === ev.targetId);
-            card = cardSfxFamily(slot?.card.defId);
+            card = cardSfxFamily(slot?.card.defId ?? prev.players[ev.playerId]?.buildings.get(ev.targetId));
         }
     }
 
@@ -116,9 +124,9 @@ export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
         const dh = p.hand.length - before.hand;
         if (dh > 0) { found.add('draw'); touch(pid); }
         else if (dh < 0 && !built) { found.add('discard'); touch(pid); }
-        // 置いた労働者が戻った（取り消し）
+        // 置いた労働者が戻った（選択中の画面で取り消した）
         if (cur.round === prev.round && seq === prev.placementSeq && p.availableWorkers > before.available
-            && cur.phase === prev.phase) {
+            && CANCELABLE_PHASES.includes(prev.phase) && cur.phase === 'work') {
             found.add('cancel');
             touch(pid);
         }
@@ -127,7 +135,12 @@ export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
     // 先手が移った（ラウンドの切り替わりで移る場合も、駒を動かす音として鳴らす）
     if (cur.startPlayer !== prev.startPlayer) found.add('marker');
 
+    // 同じ出来事の重複を省く：給料の支払いは「給料日」、売却で入るお金は「レジ」で表す
+    if (found.has('payday')) found.delete('coin_pay');
+    if (found.has('sell')) { found.delete('coin_get'); found.delete('coin_many'); }
+
     const common = PRIORITY.filter(t => found.has(t)).slice(0, MAX_COMMON);
+    if (roundAdvanced) common.push('round_start');
     // カードの音は、元になった「置いた」「建てた」の音が鳴るときだけ重ねる
     if (!common.includes('place') && !common.includes('build')) card = null;
     return { common, card, actor };
