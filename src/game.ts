@@ -1123,7 +1123,7 @@ export const NationalEconomy: Game<GameState> = {
                         discardCard(G, p.hand[i]);
                         p.hand.splice(i, 1);
                     }
-                    pushLog(G, `P${parseInt(pid) + 1}縺檎ｲｾ邂励〒${pps.excessCount}譫壹ｒ謐ｨ縺ｦ縺・(謇区惆: ${p.hand.length}譫・`);
+                    pushLog(G, `P${parseInt(pid) + 1}が精算で${pps.excessCount}枚を捨てた (手札: ${p.hand.length}枚)`);
                     pps.selectedIndices = [];
                     pps.excessCount = 0;
                     pps.step = 'done';

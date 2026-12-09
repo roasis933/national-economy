@@ -22,6 +22,12 @@ export function SoundSettings({ onClose }: { onClose: () => void }) {
         setSettings(soundManager.getSettings());
     };
 
+    const handleCardSfxToggle = () => {
+        soundManager.setCardSfxEnabled(!settings.cardSfxEnabled);
+        setSettings(soundManager.getSettings());
+        soundManager.playSFX('click');
+    };
+
     const handleSfxRelease = () => {
         soundManager.playSFX('click');
     };
@@ -70,6 +76,21 @@ export function SoundSettings({ onClose }: { onClose: () => void }) {
                         disabled={settings.isMuted}
                         style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--teal)' }}
                     />
+                </div>
+
+                {/* カードごとの音 */}
+                <div style={{ marginBottom: 24, textAlign: 'left' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 'var(--fs-xl2)', color: 'var(--text-dim)', cursor: settings.isMuted ? 'default' : 'pointer' }}>
+                        <span>🃏 カードごとの音<br /><span style={{ fontSize: 'var(--fs-base)' }}>建物ごとに金づち・汽笛などを重ねる</span></span>
+                        <input
+                            type="checkbox"
+                            data-testid="card-sfx-toggle"
+                            checked={settings.cardSfxEnabled}
+                            onChange={handleCardSfxToggle}
+                            disabled={settings.isMuted}
+                            style={{ width: 22, height: 22, accentColor: 'var(--teal)', cursor: 'pointer', flexShrink: 0 }}
+                        />
+                    </label>
                 </div>
 
                 {/* BGM Track Selector */}

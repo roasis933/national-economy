@@ -1,0 +1,134 @@
+// ============================================================
+// sfxEvents.ts – ゲームの状態（G）を前回と比べて、鳴らす効果音を決める
+// 画面側だけで使う。G は読むだけで変えない。
+// ============================================================
+import type { GameState } from './types';
+import type { SFXType } from './SoundManager';
+import { cardSfxFamily, workplaceSfxFamily, type CardSfxFamily } from './sfxMap';
+
+interface PlayerSnap {
+    money: number;
+    hand: number;
+    debts: number;
+    available: number;
+    buildings: Map<string, string>; // uid → defId
+}
+
+export interface SfxSnapshot {
+    round: number;
+    phase: GameState['phase'];
+    placementSeq: number;
+    startPlayer: number;
+    soldWorkplaces: Set<string>;
+    players: Record<string, PlayerSnap>;
+}
+
+export interface SfxPlan {
+    /** 鳴らす共通の音（大事な順、最大3つ。少しずつずらして鳴らす） */
+    common: SFXType[];
+    /** 重ねるカードの音（無ければ null） */
+    card: CardSfxFamily | null;
+    /** 主に動いたプレイヤー（CPU なら小さく鳴らすため） */
+    actor: string | null;
+}
+
+export function takeSfxSnapshot(G: GameState): SfxSnapshot {
+    const players: Record<string, PlayerSnap> = {};
+    for (const [pid, p] of Object.entries(G.players)) {
+        players[pid] = {
+            money: p.money,
+            hand: p.hand.length,
+            debts: p.unpaidDebts,
+            available: p.availableWorkers,
+            buildings: new Map(p.buildings.map(b => [b.card.uid, b.card.defId])),
+        };
+    }
+    return {
+        round: G.round,
+        phase: G.phase,
+        placementSeq: G.lastPlacementEvent?.seq ?? 0,
+        startPlayer: G.startPlayer,
+        soldWorkplaces: new Set(G.publicWorkplaces.filter(w => w.fromBuilding).map(w => w.id)),
+        players,
+    };
+}
+
+/** 優先順位（前ほど大事）。1回の変化で鳴らす共通の音は上位3つまで。
+ *  自分が今した操作の手ごたえ（建てた・置いた）を先に鳴らす。 */
+const MAX_COMMON = 3;
+const PRIORITY: SFXType[] = [
+    'build', 'place', 'round_start', 'debt', 'sell', 'payday', 'marker',
+    'coin_many', 'coin_get', 'coin_pay', 'draw', 'discard', 'cancel',
+];
+
+export function planSfx(prev: SfxSnapshot | null, cur: GameState): SfxPlan {
+    const none: SfxPlan = { common: [], card: null, actor: null };
+    // 最初の表示・作り直し（再戦など）では鳴らさない
+    if (!prev || cur.round < prev.round) return none;
+    if (Object.keys(prev.players).length !== Object.keys(cur.players).length) return none;
+
+    const found = new Set<SFXType>();
+    let card: CardSfxFamily | null = null;
+    let actor: string | null = null;
+    const touch = (pid: string) => { if (actor === null) actor = pid; };
+
+    if (cur.round > prev.round) found.add('round_start');
+    if (cur.phase === 'payday' && prev.phase !== 'payday') found.add('payday');
+
+    // 労働者を置いた
+    const ev = cur.lastPlacementEvent;
+    const seq = ev?.seq ?? 0;
+    if (ev && seq > prev.placementSeq) {
+        found.add('place');
+        actor = ev.playerId;
+        if (ev.moveName === 'placeWorker') {
+            card = workplaceSfxFamily(cur.publicWorkplaces.find(w => w.id === ev.targetId));
+        } else {
+            const slot = cur.players[ev.playerId]?.buildings.find(b => b.card.uid === ev.targetId);
+            card = cardSfxFamily(slot?.card.defId);
+        }
+    }
+
+    // 売却された建物（公共職場に増えた）
+    for (const w of cur.publicWorkplaces) {
+        if (w.fromBuilding && !prev.soldWorkplaces.has(w.id)) found.add('sell');
+    }
+
+    for (const [pid, p] of Object.entries(cur.players)) {
+        const before = prev.players[pid];
+        if (!before) continue;
+        // 建てた建物（建物の音を優先して重ねる）
+        let built = false;
+        for (const b of p.buildings) {
+            if (!before.buildings.has(b.card.uid)) {
+                built = true;
+                found.add('build');
+                touch(pid);
+                const fam = cardSfxFamily(b.card.defId);
+                if (fam) card = fam;
+            }
+        }
+        if (p.unpaidDebts > before.debts) { found.add('debt'); touch(pid); }
+        const dm = p.money - before.money;
+        if (dm >= 10) { found.add('coin_many'); touch(pid); }
+        else if (dm > 0) { found.add('coin_get'); touch(pid); }
+        else if (dm < 0) { found.add('coin_pay'); touch(pid); }
+        const dh = p.hand.length - before.hand;
+        if (dh > 0) { found.add('draw'); touch(pid); }
+        else if (dh < 0 && !built) { found.add('discard'); touch(pid); }
+        // 置いた労働者が戻った（取り消し）
+        if (cur.round === prev.round && seq === prev.placementSeq && p.availableWorkers > before.available
+            && cur.phase === prev.phase) {
+            found.add('cancel');
+            touch(pid);
+        }
+    }
+
+    // 先手が移った（ラウンドの切り替わりで移る場合も、駒を動かす音として鳴らす）
+    if (cur.startPlayer !== prev.startPlayer) found.add('marker');
+
+    const common = PRIORITY.filter(t => found.has(t)).slice(0, MAX_COMMON);
+    // カードの音は、元になった「置いた」「建てた」の音が鳴るときだけ重ねる
+    if (!common.includes('place') && !common.includes('build')) card = null;
+    return { common, card, actor };
+}

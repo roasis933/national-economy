@@ -3,11 +3,13 @@
 // 個々のmove関数・ゲームロジックの最小単位での動作を検証する
 // ============================================================
 import { describe, it, expect, beforeEach } from 'vitest';
-import { NationalEconomy } from './game';
+import { NationalEconomy, getRoundWorkplaceInfo } from './game';
 import type { GameState } from './types';
-import { CONSUMABLE_DEF_ID, getCardDef } from './cards';
+import { CONSUMABLE_DEF_ID, getCardDef, getDeckDefs } from './cards';
 import { INVALID_MOVE } from 'boardgame.io/core';
 import { resolveGuestAssignment } from './p2pSession';
+import { cardSfxFamily, workplaceSfxFamily } from './sfxMap';
+import { planSfx, takeSfxSnapshot } from './sfxEvents';
 
 /** テスト用のゲーム状態を作成するヘルパー */
 function makeTestEnv(numPlayers = 2, version: 'base' | 'glory' = 'glory') {
@@ -338,5 +340,114 @@ describe('resolveGuestAssignment', () => {
         expect(result.pid).toBeNull();
         expect(result.sessionToken).toBe('unknown-session');
         expect(result.replacedConnection).toBeNull();
+    });
+});
+
+// ============================================================
+// カードごとの効果音の対応表に漏れがないか
+// ============================================================
+describe('効果音の対応表（sfxMap）', () => {
+    it('基本・栄光の全カードに音の系統が付いている', () => {
+        const missing: string[] = [];
+        for (const version of ['base', 'glory'] as const) {
+            for (const def of getDeckDefs(version)) {
+                if (!cardSfxFamily(def.id)) missing.push(`${def.id}(${def.name})`);
+            }
+        }
+        expect(missing).toEqual([]);
+    });
+
+    it('全ての公共職場（最初からある職場・ラウンド職場・売却された建物）に音の系統が付いている', () => {
+        const missing: string[] = [];
+        for (const version of ['base', 'glory'] as const) {
+            const { G } = makeTestEnv(4, version);
+            for (const wp of G.publicWorkplaces) {
+                if (!workplaceSfxFamily(wp)) missing.push(wp.id);
+            }
+        }
+        for (let round = 1; round <= 9; round++) {
+            const info = getRoundWorkplaceInfo(round);
+            if (info && !workplaceSfxFamily({ id: info.id })) missing.push(info.id);
+        }
+        expect(missing).toEqual([]);
+        expect(workplaceSfxFamily({ id: 'sold_x', fromBuildingDefId: 'railroad' })).toBe('rail');
+        expect(workplaceSfxFamily({ id: 'carpenter_3 ' })).toBe('build');
+    });
+
+    it('消費財と伏せたカードには音を付けない', () => {
+        expect(cardSfxFamily(CONSUMABLE_DEF_ID)).toBeNull();
+        expect(cardSfxFamily('HIDDEN')).toBeNull();
+    });
+});
+
+// ============================================================
+// 状態の変化から効果音を決める処理（sfxEvents）
+// ============================================================
+describe('効果音の判定（sfxEvents）', () => {
+    it('最初の表示では鳴らさない', () => {
+        const { G } = makeTestEnv(2, 'glory');
+        expect(planSfx(null, G).common).toEqual([]);
+        const snap = takeSfxSnapshot(G);
+        expect(planSfx(snap, G).common).toEqual([]);
+    });
+
+    it('鉱山に労働者を置くと「コマを置く」＋つるはしの音、カードを引く音も鳴る', () => {
+        const { G, callMove } = makeTestEnv(2, 'glory');
+        const snap = takeSfxSnapshot(structuredClone(G));
+        const result = callMove('placeWorker', 'mine');
+        expect(result).not.toBe(INVALID_MOVE);
+        const plan = planSfx(snap, G);
+        expect(plan.common).toEqual(['place', 'draw']);
+        expect(plan.card).toBe('mine');
+        expect(plan.actor).toBe('0');
+    });
+
+    it('建物が増えると「カードを置く」＋その建物の系統の音', () => {
+        const { G } = makeTestEnv(2, 'glory');
+        const snap = takeSfxSnapshot(G);
+        const next = structuredClone(G);
+        const card = next.players['1'].hand.shift() ?? { uid: 'x1', defId: 'railroad' };
+        card.defId = 'railroad';
+        next.players['1'].buildings.push({ card, workerPlaced: false });
+        const plan = planSfx(snap, next);
+        expect(plan.common[0]).toBe('build');
+        expect(plan.common).not.toContain('discard');
+        expect(plan.card).toBe('rail');
+        expect(plan.actor).toBe('1');
+    });
+
+    it('ラウンドが進むとラウンド開始、未払いが増えると未払いの音が最優先', () => {
+        const { G } = makeTestEnv(2, 'glory');
+        const snap = takeSfxSnapshot(G);
+        const next = structuredClone(G);
+        next.round += 1;
+        next.players['0'].unpaidDebts += 1;
+        next.players['0'].money -= 3;
+        const plan = planSfx(snap, next);
+        expect(plan.common).toEqual(['round_start', 'debt', 'coin_pay']);
+        expect(plan.card).toBeNull();
+    });
+
+    it('最後の労働者を置いて給料日・次のラウンドまで一気に進んでも、置いた音とその職場の音を先に鳴らす', () => {
+        const { G, callMove } = makeTestEnv(2, 'glory');
+        const snap = takeSfxSnapshot(G);
+        expect(callMove('placeWorker', 'mine')).not.toBe(INVALID_MOVE);
+        const next = structuredClone(G);
+        next.round += 1;
+        next.players['0'].unpaidDebts += 1;
+        const plan = planSfx(snap, next);
+        expect(plan.common).toEqual(['place', 'round_start', 'debt']);
+        expect(plan.card).toBe('mine');
+    });
+
+    it('お金の増え方で硬貨1枚と数枚を使い分ける', () => {
+        const { G } = makeTestEnv(2, 'glory');
+        const snap = takeSfxSnapshot(G);
+        const small = structuredClone(G); small.players['0'].money += 2;
+        const big = structuredClone(G); big.players['0'].money += 12;
+        const pay = structuredClone(G); pay.players['0'].money -= 2;
+        expect(planSfx(snap, small).common).toEqual(['coin_get']);
+        expect(planSfx(snap, big).common).toEqual(['coin_many']);
+        expect(planSfx(snap, pay).common).toEqual(['coin_pay']);
     });
 });

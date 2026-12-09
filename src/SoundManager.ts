@@ -1,21 +1,43 @@
 // ============================================================
 // SoundManager.ts  –  音声管理ユーティリティ
 // ============================================================
+import { CARD_SFX_FAMILIES, type CardSfxFamily } from './sfxMap';
 
 /** Viteのベースパスを取得（GitHub Pages対応） */
 const BASE = import.meta.env.BASE_URL || '/';
 
-/** 効果音の種類 */
+/** 効果音の種類（共通の音）。ファイルは public/audio/sfx/<名前>.mp3 */
 export type SFXType =
-    'click' | 'place' | 'build' | 'payday' | 'win' | 'discard' |
-    'draw' | 'coin_get' | 'coin_pay' | 'marker' | 'error' | 'cancel' |
-    'round_start' | 'sell' | 'debt' | 'build_heavy' | 'click_heavy';
+    'click' | 'draw' | 'discard' | 'build' | 'cancel' | 'place' | 'marker' |
+    'coin_get' | 'coin_many' | 'coin_pay' | 'payday' | 'sell' | 'debt' | 'error' |
+    'round_start' | 'win';
 
 const SFX_TYPES: SFXType[] = [
-    'click', 'place', 'build', 'payday', 'win', 'discard',
-    'draw', 'coin_get', 'coin_pay', 'marker', 'error', 'cancel',
-    'round_start', 'sell', 'debt', 'build_heavy', 'click_heavy',
+    'click', 'draw', 'discard', 'build', 'cancel', 'place', 'marker',
+    'coin_get', 'coin_many', 'coin_pay', 'payday', 'sell', 'debt', 'error',
+    'round_start', 'win',
 ];
+
+/** 鳴らせる音の名前（共通の音＋カードの系統の音 card_<系統>） */
+type SoundName = SFXType | `card_${CardSfxFamily}`;
+
+const ALL_SOUNDS: SoundName[] = [
+    ...SFX_TYPES,
+    ...CARD_SFX_FAMILIES.map(f => `card_${f}` as const),
+];
+
+export interface PlayOptions {
+    /** 何秒後に鳴らすか（AudioContext の時刻で指定するので、ずれない） */
+    delay?: number;
+    /** 効果音の音量設定に掛ける倍率（CPU の手番は小さめ、など） */
+    volume?: number;
+    /** 同じ音をこの間隔（ミリ秒）より短く続けて鳴らさない */
+    minGapMs?: number;
+}
+
+/** 確認用：実際に鳴らそうとした音の記録（最新200件）。ブラウザのテストから window.__neSfxLog で読める */
+export interface SfxLogEntry { name: SoundName; at: number; delay: number; volume: number }
+const SFX_LOG_MAX = 200;
 
 /**
  * iPhone（iOS 16.4+ の Safari）で、このページの音を「環境音」として扱わせる。
@@ -35,7 +57,10 @@ class SoundManager {
     private bgm: HTMLAudioElement | null = null;
     /** 効果音用。HTMLAudioElement と違い、iPhone で再生のたびに音声を奪わない */
     private audioCtx: AudioContext | null = null;
-    private sfxBuffers = new Map<SFXType, Promise<AudioBuffer | null>>();
+    private sfxBuffers = new Map<SoundName, Promise<AudioBuffer | null>>();
+    /** 同じ音を短時間に何度も鳴らさないための、最後に鳴らした時刻 */
+    private lastPlayed = new Map<SoundName, number>();
+    private cardSfxEnabled: boolean = true;
     private sfxVolume: number = 0.5;
     private bgmVolume: number = 0.12;
     private cpuMoveDelay: number = 500; // デフォルト 0.5秒
@@ -51,6 +76,9 @@ class SoundManager {
 
         const savedBgmVol = localStorage.getItem('ne_bgm_vol');
         if (savedBgmVol !== null) this.bgmVolume = parseFloat(savedBgmVol);
+
+        const savedCardSfx = localStorage.getItem('ne_card_sfx');
+        if (savedCardSfx !== null) this.cardSfxEnabled = savedCardSfx === 'true';
 
         const savedCpuDelay = localStorage.getItem('ne_cpu_delay');
         if (savedCpuDelay !== null) this.cpuMoveDelay = parseInt(savedCpuDelay);
@@ -74,7 +102,7 @@ class SoundManager {
             } catch {
                 return null;
             }
-            SFX_TYPES.forEach(type => this.loadSFX(type));
+            ALL_SOUNDS.forEach(name => this.loadSFX(name));
         }
         if (this.audioCtx.state !== 'running') {
             this.audioCtx.resume().catch(() => { /* 次のタッチで再試行 */ });
@@ -83,11 +111,11 @@ class SoundManager {
     }
 
     /** 効果音ファイルを一度だけ読み込み、使い回す */
-    private loadSFX(type: SFXType): Promise<AudioBuffer | null> {
+    private loadSFX(type: SoundName): Promise<AudioBuffer | null> {
         let pending = this.sfxBuffers.get(type);
         if (!pending) {
             const ctx = this.audioCtx!;
-            pending = fetch(`${BASE}audio/sfx_${type}.mp3`)
+            pending = fetch(`${BASE}audio/sfx/${type}.mp3`)
                 .then(res => {
                     if (!res.ok) throw new Error(`HTTP ${res.status}`);
                     return res.arrayBuffer();
@@ -278,26 +306,54 @@ class SoundManager {
     }
 
     /** 効果音の再生 */
-    playSFX(type: SFXType) {
+    playSFX(type: SFXType, options?: PlayOptions) {
+        this.play(type, options);
+    }
+
+    /** カードの系統ごとの音。設定で「カードごとの音」がオフなら鳴らさない */
+    playCardSFX(family: CardSfxFamily, options?: PlayOptions) {
+        if (!this.cardSfxEnabled) return;
+        this.play(`card_${family}`, options);
+    }
+
+    private play(name: SoundName, options: PlayOptions = {}) {
+        const delay = Math.max(0, options.delay ?? 0);
+        const volume = Math.max(0, options.volume ?? 1);
+        // 間引き：同じ音が短い間隔で重なると、音が割れたようにうるさくなる
+        const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) + delay * 1000;
+        const minGap = options.minGapMs ?? 40;
+        const last = this.lastPlayed.get(name);
+        if (last !== undefined && now - last < minGap) return;
+        this.lastPlayed.set(name, now);
+        this.recordPlay({ name, at: Math.round(now), delay, volume });
+
         if (this.isMuted || this.sfxVolume <= 0) return;
 
         const ctx = this.unlockAudio();
         if (!ctx) return; // Web Audio が無い環境では鳴らさない（音声を奪わないことを優先）
 
-        this.loadSFX(type).then(buffer => {
+        this.loadSFX(name).then(buffer => {
             if (this.isMuted) return;
             if (!buffer) {
-                this.playFallbackBeep(ctx, type);
+                if (!name.startsWith('card_')) this.playFallbackBeep(ctx, name as SFXType);
                 return;
             }
             const source = ctx.createBufferSource();
             const gain = ctx.createGain();
             source.buffer = buffer;
-            gain.gain.value = this.sfxVolume;
+            gain.gain.value = this.sfxVolume * volume;
             source.connect(gain);
             gain.connect(ctx.destination);
-            source.start();
+            source.start(ctx.currentTime + delay);
         });
+    }
+
+    private recordPlay(entry: SfxLogEntry) {
+        if (typeof window === 'undefined') return;
+        const w = window as unknown as { __neSfxLog?: SfxLogEntry[] };
+        const log = w.__neSfxLog ?? (w.__neSfxLog = []);
+        log.push(entry);
+        if (log.length > SFX_LOG_MAX) log.splice(0, log.length - SFX_LOG_MAX);
     }
 
     /** 音声ファイルがない場合の仮の音（Web Audio API） */
@@ -319,19 +375,16 @@ class SoundManager {
                 case 'payday': freq = 660; duration = 0.2; break;
                 case 'win': freq = 554; duration = 0.5; break;
                 case 'discard': freq = 110; duration = 0.1; break;
-
-                // 新しいSEのフォールバック
                 case 'draw': freq = 1200; duration = 0.05; break;
-                case 'coin_get': freq = 1500; duration = 0.1; break; // 高音
-                case 'coin_pay': freq = 1000; duration = 0.2; break; // 少し低い
-                case 'marker': freq = 400; duration = 0.05; break; // コツン
-                case 'error': freq = 150; duration = 0.3; break; // ブッ
-                case 'cancel': freq = 600; duration = 0.05; break; // ピッ
-                case 'round_start': freq = 440; duration = 0.5; break; // ピー
-                case 'sell': freq = 1200; duration = 0.3; break; // レジ
-                case 'debt': freq = 100; duration = 0.5; break; // ガーン
-                case 'build_heavy': freq = 180; duration = 0.8; break; // 重い音
-                case 'click_heavy': freq = 700; duration = 0.1; break;
+                case 'coin_get': freq = 1500; duration = 0.1; break;
+                case 'coin_many': freq = 1500; duration = 0.2; break;
+                case 'coin_pay': freq = 1000; duration = 0.2; break;
+                case 'marker': freq = 400; duration = 0.05; break;
+                case 'error': freq = 150; duration = 0.3; break;
+                case 'cancel': freq = 600; duration = 0.05; break;
+                case 'round_start': freq = 440; duration = 0.5; break;
+                case 'sell': freq = 1200; duration = 0.3; break;
+                case 'debt': freq = 100; duration = 0.5; break;
             }
 
             osc.frequency.setValueAtTime(freq, ctx.currentTime);
@@ -368,6 +421,12 @@ class SoundManager {
         }
     }
 
+    /** 「カードごとの音」のオン/オフ */
+    setCardSfxEnabled(enabled: boolean) {
+        this.cardSfxEnabled = enabled;
+        localStorage.setItem('ne_card_sfx', String(enabled));
+    }
+
     /** CPU思考遅延の設定 */
     setCPUMoveDelay(ms: number) {
         this.cpuMoveDelay = ms;
@@ -379,6 +438,7 @@ class SoundManager {
             isMuted: this.isMuted,
             bgmVolume: this.bgmVolume,
             sfxVolume: this.sfxVolume,
+            cardSfxEnabled: this.cardSfxEnabled,
             cpuMoveDelay: this.cpuMoveDelay
         };
     }

@@ -12,6 +12,7 @@ import { decideCPUMove } from './bots';
 import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, saveLearnedReplay } from './learnedMatch';
 import type { CPUConfig } from './App';
 import { soundManager } from './SoundManager';
+import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
 import { SoundSettings } from './SoundSettings';
 import { CPUSettings } from './CPUSettings';
 import { useAnimations } from './components/AnimationLayer';
@@ -765,7 +766,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         if (!realMyPlayer || realMyPlayer.availableWorkers <= 0) return;
         // ドラッグ中は無視（ドラッグ操作と競合しないように）
         if (workerDragRef.current) return;
-        soundManager.playSFX('click');
+        const targetWp = rawG.publicWorkplaces.find(w => w.id === wpId);
+        if (targetWp && !canPlacePublicWorkplace(rawG, realMyPlayer, targetWp)) {
+            // 置けない職場を押した：くぐもった木のノック（長押しで説明を見ている間は鳴らさない）。
+            // 処理の流れは今までどおり（置けるかどうかの最終判断はゲーム側に任せる）
+            if (!previewDataRef.current) soundManager.playSFX('error');
+        } else {
+            soundManager.playSFX('click');
+        }
         prepareDrawDetection();
         moves.placeWorker(wpId);
     };
@@ -952,40 +960,34 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
 
 
-    // ====== オーディオ管理 (BGM & Log Watcher) ======
+    // ====== オーディオ管理 (BGM & 効果音) ======
     useEffect(() => {
         soundManager.playBGM();
     }, []);
 
-    const lastLogLen = useRef(G.log.length);
+    // 効果音：ゲームの状態を前回と比べて、何が起きたかで鳴らす（ログの文字は見ない）
+    // 共通の音（コマを置く・カードを置く・硬貨など）＋そのカードの系統の音を少し遅らせて小さめに重ねる。
+    // CPU や相手の手番の音は小さめにし、短い間隔で重なりすぎないように間引く。
+    const sfxSnapshotRef = useRef<SfxSnapshot | null>(null);
     useEffect(() => {
-        if (G.log.length > lastLogLen.current) {
-            // 最新のログを取得してSFXを再生
-            const entry = G.log[G.log.length - 1];
-            const text = entry.text;
-
-            if (text.includes('=== Round')) soundManager.playSFX('round_start');
-            else if (text.includes('給料日')) soundManager.playSFX('payday'); // 給料日開始
-            else if (text.includes('未払い')) soundManager.playSFX('debt');
-            else if (text.includes('売却')) soundManager.playSFX('sell');
-            else if (text.includes('建設')) {
-                if (text.includes('自動車工場') || text.includes('製鉄所') || text.includes('ゼネコン') || text.includes('二胡市')) {
-                    soundManager.playSFX('build_heavy');
-                } else {
-                    soundManager.playSFX('build');
-                }
-            }
-            else if (text.includes('引く')) soundManager.playSFX('draw');
-            else if (text.includes('家計')) soundManager.playSFX('coin_get');
-            else if (text.includes('支払い')) soundManager.playSFX('coin_pay');
-            else if (text.includes('スタートプレイヤー')) soundManager.playSFX('marker');
-            else if (text.includes('配置')) soundManager.playSFX('place');
-            else if (text.includes('捨て')) soundManager.playSFX('discard');
-            else if (text.includes('キャンセル')) soundManager.playSFX('cancel');
-
-            lastLogLen.current = G.log.length;
+        const plan = planSfx(sfxSnapshotRef.current, rawG);
+        sfxSnapshotRef.current = takeSfxSnapshot(rawG);
+        if (plan.common.length === 0) return;
+        const remote = plan.actor !== null && (
+            !!(cpuConfig?.enabled && cpuConfig.cpuPlayers.includes(plan.actor))
+            || (isOnline && plan.actor !== myPid)
+        );
+        const volume = remote ? 0.6 : 1;
+        const minGapMs = remote ? 150 : 40;
+        plan.common.forEach((type, i) => {
+            soundManager.playSFX(type, { delay: i * 0.14, volume, minGapMs });
+        });
+        if (plan.card) {
+            soundManager.playCardSFX(plan.card, { delay: 0.08, volume: volume * 0.8, minGapMs: remote ? 300 : 80 });
         }
-    }, [G.log]);
+        // rawG が変わったときだけ比べる（myPid などの変化では鳴らさない）
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rawG]);
 
     // ====== ラウンド変化検知 → フリップ → 移動 → アナウンス ======
     useEffect(() => {
@@ -1778,7 +1780,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                             const ey = targetRect.top + targetRect.height / 2 - 16;
 
                             // 持ち上げ時にclick SE
-                            soundManager.playSFX('click');
+                            soundManager.playSFX('click', { volume: 0.6, minGapMs: 150 }); // CPU の操作は小さめ
 
                             // Web Animations API: GPUアクセラレーションで滑らか60FPS
                             const anim = meeple.animate([
@@ -1815,7 +1817,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         }
                     } else {
                         // その他のアクション: 即座実行
-                        soundManager.playSFX('click');
+                        soundManager.playSFX('click', { volume: 0.6, minGapMs: 150 });
                         moveFn(...action.args);
                     }
                 }
