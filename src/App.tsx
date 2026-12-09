@@ -19,13 +19,14 @@ import {
     resolveGuestAssignment,
 } from './p2pSession';
 import { soundManager } from './SoundManager';
-import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad, IconGlobe, IconWrench, IconHome, IconLink, IconDice, IconRocket, IconClipboard, IconGear, IconWave, IconCheck } from './components/Icons';
+import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad, IconGlobe, IconDeck, IconHome, IconLink, IconDice, IconRocket, IconClipboard, IconGear, IconWave, IconCheck } from './components/Icons';
 import { FullscreenToggleButton } from './components/FullscreenToggleButton';
-import { DevCardGallery } from './DevCardGallery';
+import { CardGallery } from './CardGallery';
 import { resolveInitialTheme, THEME_STORAGE_KEY } from './themeUtils';
 import { matchesLandscapePhoneUi } from './browserPlatform';
 import { createLearnedGame, downloadLearnedReplay, latestLearnedReplay, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
 import type { Net } from './learnedPolicy';
+import './frontDesk.css';
 
 // ============================================================
 // 型定義
@@ -40,7 +41,7 @@ export type CPUConfig = {
     learned?: { net: Net; seed: number; selection: LearnedSelection };
 };
 
-type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'dev_gallery' | 'rules';
+type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
 
 type LobbyPlayerInfo = {
     pid: string;
@@ -374,97 +375,52 @@ function StartNotification({ playerName, startPlayerName, onDismiss }: { playerN
 export type ThemeName = 'default' | 'paper' | 'steampunk' | 'japanese' | 'watercolor';
 
 /** テーマ表示情報 */
-const THEME_INFO: Record<ThemeName, { label: string; icon: string }> = {
-    paper: { label: '紙版', icon: '📄' },
-    default: { label: 'Classic', icon: '🏭' },
-    steampunk: { label: 'Steampunk', icon: '⚙️' },
-    japanese: { label: '和風', icon: '🏯' },
-    watercolor: { label: '水彩', icon: '🎨' },
+const THEME_LABELS: Record<ThemeName, string> = {
+    paper: '紙版', default: '標準', steampunk: 'スチームパンク', japanese: '和風', watercolor: '水彩',
 };
 const THEME_ORDER: ThemeName[] = ['paper', 'default', 'steampunk', 'japanese', 'watercolor'];
 
-function MainMenuScreen({ onLocal, onOnline, onRules, onDevGallery, theme, onCycleTheme }: {
+function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, onCycleTheme }: {
     onLocal: () => void;
     onOnline: () => void;
     onRules: () => void;
-    onDevGallery: () => void;
+    onGallery: () => void;
     theme: ThemeName;
     onCycleTheme: () => void;
 }) {
-    const isSteampunk = theme === 'steampunk';
-    // テーマ別ロゴ画像マッピング（専用ロゴがあるテーマ）
-    const THEME_LOGO: Partial<Record<ThemeName, string>> = {
-        steampunk: 'logo.png',
-        japanese: 'japanese_logo.png',
-        watercolor: 'watercolor_logo.png',
+    const open = (screen: () => void) => {
+        soundManager.playSFX('click');
+        screen();
     };
-    const logoFile = THEME_LOGO[theme];
-    const themeInfo = THEME_INFO[theme];
     return (
-        <div className="game-bg home-screen" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, padding: 0 }}>
+        <main className="front-desk home-screen">
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
-
-            {/* ロゴエリア: 画面上部より（黄金比付近） */}
-            <div className="animate-slide-up home-brand" style={{ flex: '1 1 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <div style={{ textAlign: 'center', marginTop: 'calc(var(--fs) * -4)' }}>
-                    {logoFile ? (
-                        <div style={{
-                            width: 'calc(var(--fs) * 28)', maxWidth: 420,
-                            aspectRatio: '1', margin: '0 auto',
-                            backgroundImage: `url(${import.meta.env.BASE_URL}${logoFile})`,
-                            backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center',
-                        }} />
-                    ) : (
-                        <>
-                            <div style={{ marginBottom: 16 }}>
-                                <LogoFactory size={"calc(var(--fs) * 8.89)"} color="var(--gold)" />
-                            </div>
-                            <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '2px', marginBottom: 4, textTransform: 'uppercase' as const }}>
-                                National Economy
-                            </h1>
-                        </>
-                    )}
+            <div className="home-layout">
+                <div className="home-intro">
+                    <h1>ナショナル<span>エコノミー</span></h1>
+                    <nav className="home-actions" aria-label="メインメニュー">
+                        <button type="button" onClick={() => open(onLocal)} className="menu-item menu-item-primary">
+                            <IconGamepad size={22} /><span>ローカル対戦</span>
+                        </button>
+                        <button type="button" onClick={() => open(onOnline)} className="menu-item menu-item-secondary">
+                            <IconGlobe size={22} /><span>オンライン対戦</span>
+                        </button>
+                        <div className="home-reference">
+                            <button type="button" onClick={() => open(onGallery)}><IconDeck size={18} />カード一覧</button>
+                            <button type="button" onClick={() => open(onRules)}><IconClipboard size={18} />ゲーム説明</button>
+                        </div>
+                    </nav>
+                </div>
+                <div className="home-cards" aria-hidden="true">
+                    {['rural_village', 'steam_factory', 'game_cafe'].map(card => (
+                        <img key={card} src={`${import.meta.env.BASE_URL}cards/paper_png/glory/${card}.png`} alt="" draggable={false} />
+                    ))}
                 </div>
             </div>
-
-            {/* メニューエリア: 画面下部 */}
-            <nav className="animate-slide-up home-actions" aria-label="メインメニュー" style={{ display: 'flex', flexDirection: 'column' as const, alignItems: 'center' }}>
-                <button onClick={() => { soundManager.playSFX('click'); onLocal(); }} className="menu-item menu-item-primary">
-                    <span className="menu-icon"><IconGamepad size={'1.2em'} /></span>
-                    <span className="menu-label">ローカル対戦</span>
-                </button>
-
-                <button onClick={() => { soundManager.playSFX('click'); onOnline(); }} className="menu-item menu-item-secondary">
-                    <span className="menu-icon"><IconGlobe size={'1.2em'} /></span>
-                    <span className="menu-label">オンライン対戦</span>
-                </button>
-
-                <button onClick={() => { soundManager.playSFX('click'); onRules(); }} className="menu-item menu-item-secondary">
-                    <span className="menu-icon"><IconClipboard size={'1.2em'} /></span>
-                    <span className="menu-label">ゲーム説明</span>
-                </button>
-
-                <button onClick={() => { soundManager.playSFX('click'); onDevGallery(); }} className="menu-item menu-item-dev">
-                    <span className="menu-icon"><IconWrench size={'1.2em'} /></span>
-                    <span className="menu-label">カードギャラリー</span>
-                </button>
-            </nav>
-
-            {/* フッター: 画面最下部に控えめに */}
-            <div className="home-theme" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-                <button onClick={() => { soundManager.playSFX('click'); onCycleTheme(); }} style={{
-                    background: 'none', border: 'none',
-                    color: 'var(--text-dim)', cursor: 'pointer',
-                    display: 'inline-flex', alignItems: 'center', gap: 6,
-                    fontSize: 'var(--fs-xl)', fontWeight: 500, transition: 'color 0.2s',
-                    opacity: 0.5,
-                }}>
-                    {themeInfo.icon} {themeInfo.label}
-                </button>
-                <span style={{ color: 'var(--text-dim)', opacity: 0.2, fontSize: 'var(--fs-lg)' }}>•</span>
-                <span style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-lg)', opacity: 0.35 }}>v9.0</span>
-            </div>
-        </div>
+            <footer className="home-theme">
+                <button type="button" onClick={() => open(onCycleTheme)}>盤面テーマ <span>{THEME_LABELS[theme]}</span></button>
+            </footer>
+        </main>
     );
 }
 
@@ -1434,11 +1390,11 @@ export default function App() {
     // 画面ルーティング
     switch (screen) {
         case 'menu':
-            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onDevGallery={() => setScreen('dev_gallery')} theme={matchesLandscapePhoneUi() ? 'paper' : theme} onCycleTheme={cycleTheme} />;
+            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onGallery={() => setScreen('card_gallery')} theme={matchesLandscapePhoneUi() ? 'paper' : theme} onCycleTheme={cycleTheme} />;
         case 'rules':
             return <RulesScreen onBack={() => setScreen('menu')} />;
-        case 'dev_gallery':
-            return <DevCardGallery onBack={() => setScreen('menu')} />;
+        case 'card_gallery':
+            return <CardGallery onBack={() => setScreen('menu')} />;
         case 'local_setup':
             return <LocalSetupScreen onStart={handleStartLocal} onBack={() => setScreen('menu')} />;
         case 'online_menu':

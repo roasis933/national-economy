@@ -238,3 +238,24 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
         return key ? JSON.parse(localStorage.getItem(key) ?? '{}').selection : null;
     })).toBe('sample');
 });
+
+test('@landscape-phone カード一覧で絞り込み、詳細を閉じても検索が残る', async ({ page }) => {
+    await page.goto(BASE_URL);
+    await page.getByRole('button', { name: 'カード一覧', exact: true }).tap();
+    await page.getByRole('button', { name: 'グローリー', exact: true }).tap();
+    const search = page.getByRole('searchbox', { name: 'カードを検索' });
+    await search.fill('蒸気工場');
+    const result = page.getByRole('button', { name: '蒸気工場', exact: true });
+    await expect(result).toBeVisible();
+    await result.tap();
+    const details = page.getByRole('dialog', { name: '蒸気工場' });
+    await expect(details).toContainText('基本コスト');
+    await expect(details).toContainText('建物カード4枚引く');
+    await details.getByRole('button', { name: '閉じる', exact: true }).tap();
+    await expect(details).not.toBeVisible();
+    await expect(search).toHaveValue('蒸気工場');
+    await page.getByRole('button', { name: 'テキスト表示', exact: true }).tap();
+    await expect(page.locator('.gallery-grid')).toContainText('建物カード4枚引く');
+    await page.getByRole('button', { name: 'タイトルへ', exact: true }).tap();
+    await expect(page.getByRole('button', { name: 'ローカル対戦', exact: true })).toBeVisible();
+});

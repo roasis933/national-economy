@@ -4469,50 +4469,13 @@ body {
   font-size: 13px;
 }
 
-.home-screen, .local-setup-screen {
+.local-setup-screen {
   height: 100dvh;
 }
 
-.home-screen {
-  overflow: auto;
-}
-
-.home-actions {
-  padding-bottom: clamp(12px, 4dvh, 40px);
-}
-
-.home-theme {
-  padding-bottom: max(env(safe-area-inset-bottom), 12px);
-}
-
 @media (orientation: landscape) and (max-height: 500px) {
-  .home-screen {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr);
-    align-items: center;
-    gap: clamp(12px, 5vw, 56px);
-    padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)) !important;
-  }
-
-  .home-brand > div {
-    margin-top: 0 !important;
-  }
-
-  .home-brand svg {
-    width: clamp(56px, 22dvh, 100px);
-    height: clamp(56px, 22dvh, 100px);
-  }
-
-  .home-actions {
-    padding: 16px 0 0;
-  }
-
-  .home-actions .menu-item, .local-setup-actions button {
+  .local-setup-actions button {
     min-height: 44px;
-  }
-
-  .home-theme {
-    display: none !important;
   }
 
   .local-setup-title, .local-setup-actions {
