@@ -169,30 +169,41 @@ test('@phone phone touch ui is applied on iPhone 12', async ({ page }) => {
 for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }]) {
     test(`@landscape-phone 横持ちで手札・職場・詳細を操作できる (${viewport.width}×${viewport.height})`, async ({ page }) => {
         await page.setViewportSize(viewport);
+        await page.addInitScript(() => { Math.random = () => 0.01; });
         await openLocalSetup(page);
         await page.getByRole('button', { name: '4', exact: true }).tap();
         await page.getByRole('button', { name: /Glory/ }).tap();
         await page.getByRole('button', { name: 'ON', exact: true }).tap();
         await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
         await expect(page.locator('.game-layout.phone-landscape')).toBeVisible();
-        await expect(page.locator('.phone-opponent-details')).toHaveCount(3);
+        await expect(page.locator('.ph-opp')).toHaveCount(3);
+        await expect(page.locator('.ph-topbar .ph-shovel')).toBeVisible();
         const handCard = page.locator('.hand-fan .hand-card').first();
         const handBounds = await handCard.boundingBox();
         expect(handBounds).not.toBeNull();
-        expect(handBounds!.y + handBounds!.height).toBeLessThanOrEqual(viewport.height);
+        expect(handBounds!.y).toBeLessThan(viewport.height - 24);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
 
         const quarry = page.locator('[data-workplace-id="quarry"]');
-        await quarry.getByRole('button', { name: '採石場の詳細' }).tap();
+        await quarry.tap();
         await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('スタートプレイヤー');
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
         await expect(quarry).toHaveClass(/workplace-available/);
 
-        await page.getByRole('button', { name: '早見表', exact: true }).tap();
+        await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+        await page.getByRole('button', { name: 'ラウンドと職場の早見表', exact: true }).tap();
         await expect(page.getByRole('dialog', { name: 'ラウンド職場早見表' })).toBeVisible();
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
-        await quarry.tap({ position: { x: 12, y: 36 } });
-        await expect(quarry).not.toHaveClass(/workplace-available/);
+        await quarry.tap();
+        await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
+        await expect(quarry.locator('.ph-hanko')).toBeVisible();
+        await quarry.tap();
+        await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('使用中です');
+        await page.getByRole('button', { name: '閉じる', exact: true }).tap();
+        await page.locator('[data-workplace-id="mine"]').tap();
+        await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
+        await expect(page.locator('[data-workplace-id="mine"] .ph-chip')).toBeVisible();
+        await expect(page.locator('[data-workplace-id="mine"] .ph-hanko')).toHaveCount(0);
     });
 }
 
@@ -218,10 +229,10 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
     const model = page.waitForResponse(response => response.url().endsWith('/ai/glory-r2-v3.json'));
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     expect((await model).ok()).toBe(true);
-    await expect(page.locator('.phone-landscape .phone-opponent-details')).toHaveCount(3);
-    await expect(page.locator('.turn-bar')).toContainText('P4 の手番 · AI');
+    await expect(page.locator('.phone-landscape .ph-opp')).toHaveCount(3);
+    await expect(page.locator('.ph-turn')).toContainText('P4 の手番 · AI');
     await expect(page.locator('.area-my-field')).toHaveAttribute('data-player-id', '0');
-    await expect(page.locator('.area-my-field .phone-own-money')).toContainText('あなた');
+    await expect(page.locator('.ph-topbar[data-player-id="0"] .ph-money')).toBeVisible();
     await expect.poll(() => page.evaluate(() => {
         const key = localStorage.getItem('ne-learned-replay-latest');
         return key ? JSON.parse(localStorage.getItem(key) ?? '{}').selection : null;

@@ -16,6 +16,9 @@
       (() => {
         const root = document.documentElement;
         root.dataset.theme = 'paper';
+        // スマホ横向きは、テーマに関係なく専用の見た目で遊ぶ（React 側と同じ判定）
+        const phoneLandscape = matchMedia('(pointer: coarse)').matches && matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
+        if (phoneLandscape) return;
         try {
           const saved = localStorage.getItem('ne-theme');
           if (saved === 'default' && localStorage.getItem('ne-theme-default-migrated') === '1') {

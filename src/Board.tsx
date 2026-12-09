@@ -28,6 +28,7 @@ import {
     getThemedCardImagePathForCard,
     getResolvedWorkplaceImagePath,
     isPaperTheme,
+    resolveInitialTheme,
 } from './themeUtils';
 import type { ThemedCardImageRef } from './themeUtils';
 import {
@@ -41,6 +42,8 @@ import {
     matchesLandscapePhoneUi,
 } from './browserPlatform';
 import './cpu-anim.css';
+import './phone.css';
+import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, Hanko, seatColor } from './phone/PhoneIcons';
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
 import {
     IconMoney, IconWorker, IconHouse, IconDeck, IconDiscard, IconLog,
@@ -475,6 +478,29 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const [isLandscapePhone, setIsLandscapePhone] = useState(matchesLandscapePhoneUi);
     const [opponentDetailsPid, setOpponentDetailsPid] = useState<string | null>(null);
     const [showPhoneRoundReference, setShowPhoneRoundReference] = useState(false);
+    // スマホ横向き：カードを押したときの詳しい表示と、メニュー
+    const [phoneSheet, setPhoneSheet] = useState<
+        | { kind: 'workplace'; wpId: string }
+        | { kind: 'building'; uid: string }
+        | { kind: 'card'; card: ThemedCardImageRef }
+        | null
+    >(null);
+    const [showPhoneMenu, setShowPhoneMenu] = useState(false);
+    const [showPhoneBuildings, setShowPhoneBuildings] = useState(false);
+    const [showDebtCards, setShowDebtCards] = useState(false);
+    // スマホ横向きは、選んだテーマに関係なく専用の見た目（紙版の絵）にする。向きが変わったら付け替えて描き直す
+    const [, forceThemeRender] = useState(0);
+    useLayoutEffect(() => {
+        const root = document.documentElement;
+        let want: string = 'paper';
+        if (!isLandscapePhone) {
+            try { want = resolveInitialTheme(localStorage); } catch { want = 'paper'; }
+        }
+        const current = root.dataset.theme ?? 'default';
+        if (current === want) return;
+        if (want === 'default') delete root.dataset.theme; else root.dataset.theme = want;
+        forceThemeRender(n => n + 1);
+    }, [isLandscapePhone]);
     const [hoverInteractionsEnabled, setHoverInteractionsEnabled] = useState(canUseHoverInteractions);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [isFullscreenSupported, setIsFullscreenSupported] = useState(false);
@@ -777,6 +803,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         prepareDrawDetection();
         moves.placeWorker(wpId);
     };
+    // スマホ横向きでは、職場を押すとまず大きく表示し、そこから「ここに置く」で置く
+    const handleWorkplaceTap = (wpId: string) => {
+        if (isLandscapePhone) {
+            soundManager.playSFX('click');
+            setPhoneSheet({ kind: 'workplace', wpId });
+            return;
+        }
+        handleWorkplaceClickPlace(wpId);
+    };
     const [showLog, setShowLog] = useState(false);
     const [learnedError, setLearnedError] = useState(false);
     useEffect(() => {
@@ -831,7 +866,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
     // レンダー中にドロー発生を同期検出して、drawAnimRefを即設定
     // （useEffect/useLayoutEffectではレンダー後のため、最初のレンダーでdisplayCurPidが正しく凍結されない問題を回避）
-    if (lastMoveRef.current && !drawAnimRef.current) {
+    if (lastMoveRef.current && !drawAnimRef.current && !isLandscapePhone) {
         const { pid: movePid, handCount: beforeHand } = lastMoveRef.current;
         const movePlayer = rawG.players[movePid];
         if (movePlayer) {
@@ -1017,7 +1052,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     setRoundAnnounce(rawG.round);
                     const announceTimer = setTimeout(() => {
                         setRoundAnnounce((prev) => (prev === rawG.round ? null : prev));
-                    }, TIMING.ANNOUNCE_SHOW_MS);
+                    }, isLandscapePhone ? 600 : TIMING.ANNOUNCE_SHOW_MS);
                     return {
                         moveTimer: null as ReturnType<typeof setTimeout> | null,
                         announceTimer,
@@ -1337,6 +1372,22 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         const officeCards = handDiff === 0 && rawG.phase === 'designOffice' ? rawG.designOfficeState?.revealedCards : undefined;
         const drawnCards = handDiff > 0 ? player.hand.slice(-handDiff) : officeCards ?? [];
 
+        if (isLandscapePhone) {
+            lastMoveRef.current = null;
+            drawAnimRef.current = false;
+            setDrawAnimSlots(0);
+            if (drawnCards.length && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                const uids = new Set(drawnCards.map(card => card.uid));
+                handAreaRef.current?.querySelectorAll<HTMLElement>('[data-hand-uid]').forEach(card => {
+                    if (!uids.has(card.dataset.handUid ?? '')) return;
+                    card.animate([{ translate: '0 25px', opacity: 0.2 }, { translate: '0 0', opacity: 1 }], {
+                        duration: 300, easing: 'ease-out',
+                    });
+                });
+            }
+            return;
+        }
+
         if (drawnCards.length > 0) {
             // 手札または設計事務所にカードが追加された
             drawAnimRef.current = true;
@@ -1541,7 +1592,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         }
         if (!startRect || !targetRect) return false;
 
-        await triggerMeepleFlight(startRect, targetRect, getMeepleSrc(parseInt(pid)));
+        await triggerMeepleFlight(startRect, targetRect, getMeepleSrc(parseInt(pid)), { duration: 220 });
         triggerRipple(
             targetRect.left + targetRect.width / 2,
             targetRect.top + targetRect.height / 2,
@@ -1793,7 +1844,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     filter: 'drop-shadow(0 6px 16px rgba(0,0,0,0.5)) drop-shadow(0 0 12px var(--teal-40))',
                                 },
                             ], {
-                                duration: 600,
+                                duration: 220,
                                 easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
                                 fill: 'forwards',
                             });
@@ -1993,7 +2044,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     }, [isDrawAnimating, paperPreloadTargets.upcoming, paperTheme]);
     const playerName = (pid: string | number) => getPlayerDisplayName(G.playerNames, pid);
     const playerChipLabel = (pid: string | number) => shortenPlayerDisplayName(playerName(pid), 8);
-    const renderWorkerChip = (pid: number, key: React.Key) => (
+    const renderWorkerChip = (pid: number, key: React.Key) => isLandscapePhone ? (
+        <span key={key} className="ph-chip" title={playerName(pid)}><Meeple color={seatColor(pid)} size={24} /></span>
+    ) : (
         <span key={key} className="worker-chip" title={playerName(pid)}>
             <img src={getMeepleSrc(pid)} className="worker-chip-icon" alt="" />
             {playerChipLabel(pid)}
@@ -2094,7 +2147,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     }
 
     // 設計事務所モーダル（rawGで判定: ドロー1_下完了後に表示するためアニメーション中は非表示）
-    if (rawG.phase === 'designOffice' && rawG.designOfficeState && !drawAnimRef.current && isMyTurn) return <DesignOfficeUI G={rawG} moves={moves} onBeforeSelect={() => prepareDrawDetection(0, true)} />;
+    const choosingDesignCard = rawG.phase === 'designOffice' && rawG.designOfficeState && !drawAnimRef.current && isMyTurn;
+    if (choosingDesignCard && !isLandscapePhone) return <DesignOfficeUI G={rawG} moves={moves} onBeforeSelect={() => prepareDrawDetection(0, true)} />;
 
     // 対戦相手は、自分の次手番プレイヤーから順に循環順で並べる
     const myPidNumber = Number(myPid);
@@ -2276,36 +2330,207 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
             '--mobile-hand-area-width': `${mobileHandAreaWidthPercent}%`,
         } as React.CSSProperties)
         : undefined;
-    const renderPhoneCardDetails = (name: string, description: PreviewData, showBuildCost = false) => {
-        if (!isLandscapePhone) return null;
-        const cost = description.type === 'card' && showBuildCost && description.card.defId !== CONSUMABLE_DEF_ID
-            ? (isPioneerBuild ? 0 : getConstructionCost(myPlayer, description.card.defId, buildState?.costReduction ?? 0))
-            : null;
+    const renderPhoneWorkplaceDetails = (wp: Workplace): React.ReactNode => {
+        // 1人しか置けない職場に人がいるあいだは「使用中」の印を押したままにする（何人でも置ける職場には押さない）
+        if (!isLandscapePhone || wp.multipleAllowed || wp.workers.length === 0) return null;
+        return <Hanko />;
+    };
+    // ====== スマホ横向き：押したときの詳しい表示（職場・自分の建物・カード） ======
+    const phoneWhyCannotPlace = (wp: Workplace | null): string | null => {
+        const me = rawG.players[myPid];
+        if (curPid !== myPid || isCpuTurn) return 'あなたの番ではありません';
+        if (rawG.phase !== 'work') return 'いまは労働者を置く時間ではありません';
+        if (!canInteract) return '少し待ってください';
+        if (!me || me.availableWorkers <= 0) return '置ける労働者が残っていません';
+        if (!wp) return null;
+        if (!wp.multipleAllowed && wp.workers.length > 0) return '使用中です';
+        const sell = wp.specialEffect?.match(/^sell_(\d+)_(\d+)$/);
+        if (sell) {
+            const need = Number(sell[1]);
+            const amount = Number(sell[2]);
+            if (me.hand.length < need) return `手札があと${need - me.hand.length}枚必要です`;
+            if (rawG.household < amount) return `家計のお金が足りません（家計 $${rawG.household}）`;
+        }
+        if (wp.specialEffect === 'build') return '建てられる建物が手札にありません';
+        return 'いまは条件を満たしていません';
+    };
+    const renderPhoneSheet = () => {
+        if (!isLandscapePhone || !phoneSheet) return null;
+        const close = () => setPhoneSheet(null);
+        let art: React.ReactNode = null;
+        let title = '';
+        let body: React.ReactNode = null;
+        let status: string | null = null;
+        let place: (() => void) | null = null;
+        if (phoneSheet.kind === 'workplace') {
+            const wp = (rawG.publicWorkplaces as Workplace[]).find(w => w.id === phoneSheet.wpId) ?? null;
+            if (!wp) return null;
+            const soldCard = wp.fromBuildingDefId ? getSoldWorkplaceDisplayCard(wp) : null;
+            art = soldCard ? <CardBgImage card={soldCard} /> : <WorkplaceBgImage wpId={wp.id} />;
+            title = wp.name;
+            body = <p>{renderEffectText(soldCard ? getCardDef(wp.fromBuildingDefId!).effectText : wp.effectText)}</p>;
+            const ok = rawG.phase === 'work' && canInteract && curPid === myPid
+                && (rawG.players[myPid]?.availableWorkers ?? 0) > 0
+                && canPlacePublicWorkplace(rawG, rawG.players[myPid], wp);
+            const who = wp.workers.map(w => playerName(w)).join('・');
+            status = ok
+                ? (wp.multipleAllowed ? '何人でも置けます' : '空いています')
+                : phoneWhyCannotPlace(wp);
+            if (who) status = `${status ?? ''}${status ? ' ・ ' : ''}置いている人：${who}`;
+            if (ok) place = () => { close(); handleWorkplaceClickPlace(wp.id); };
+        } else if (phoneSheet.kind === 'building') {
+            const b = myPlayer.buildings.find(x => x.card.uid === phoneSheet.uid);
+            if (!b) return null;
+            const def = getCardDef(b.card.defId);
+            art = <CardBgImage card={getDisplayCardRef(b.card)} />;
+            title = def.name;
+            body = <><p className="ph-sheet-stats">得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p><p>{renderEffectText(def.effectText)}</p></>;
+            const ok = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
+            status = b.workerPlaced ? '使用中です' : ok ? 'ここに置けます'
+                : phoneWhyCannotPlace(null) ?? 'この建物の配置条件を満たしていません';
+            if (ok) place = () => {
+                close();
+                if (drawAnimRef.current) return;
+                soundManager.playSFX('click');
+                prepareDrawDetection();
+                moves.placeWorkerOnBuilding(b.card.uid);
+            };
+        } else {
+            const card = phoneSheet.card;
+            const isCons = card.defId === CONSUMABLE_DEF_ID;
+            art = <CardBgImage card={card} />;
+            title = cName(card.defId);
+            if (isCons) {
+                body = <p>売ったり、建物を建てるときの支払いに使います。</p>;
+            } else {
+                const def = getCardDef(card.defId);
+                body = <><p className="ph-sheet-stats">建てる費用 {def.cost}枚 ・ 得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p><p>{renderEffectText(def.effectText)}</p></>;
+            }
+        }
         return (
-            <>
-                {cost !== null && <span className="phone-card-cost" title={`建設コスト ${cost}枚`}>{cost}</span>}
-                <span className="phone-card-name">{name}</span>
-                <button
-                    type="button"
-                    className="phone-card-details"
-                    aria-label={`${name}の詳細`}
-                    onPointerDown={event => event.stopPropagation()}
-                    onClick={event => {
-                        event.stopPropagation();
-                        setPreviewData(description);
-                    }}
-                >ⓘ</button>
-            </>
+            <div className="ph-sheet-backdrop" onClick={close}>
+                <div className="ph-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+                    <div className="ph-sheet-art">{art}</div>
+                    <div className="ph-sheet-text">
+                        <h2>{title}</h2>
+                        <div className="ph-sheet-body">{body}</div>
+                        {status && <p className={`ph-sheet-status${place ? '' : ' muted'}`}>{status}</p>}
+                        <div className="ph-sheet-buttons">
+                            {place && <button type="button" className="ph-btn ph-btn-primary" onClick={place}>ここに置く</button>}
+                            <button type="button" className="ph-btn" onClick={close}>閉じる</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
         );
     };
-    const renderPhoneWorkplaceDetails = (wp: Workplace) => {
-        if (!isLandscapePhone) return null;
-        const soldCard = wp.fromBuildingDefId ? getSoldWorkplaceDisplayCard(wp) : null;
-        return renderPhoneCardDetails(wp.name, soldCard
-            ? { type: 'card', card: soldCard }
-            : { type: 'workplace', wpId: wp.id, name: wp.name, effectText: wp.effectText, multipleAllowed: wp.multipleAllowed });
+    // ====== スマホ横向き：相手の建物をまとめて見る画面 ======
+    const renderPhoneOpponentSheet = () => {
+        if (!isLandscapePhone || opponentDetailsPid === null) return null;
+        const p = G.players[opponentDetailsPid];
+        if (!p) return null;
+        const humans = humanWorkerCount(p);
+        return (
+            <div className="ph-sheet-backdrop" onClick={() => setOpponentDetailsPid(null)}>
+                <div className="ph-opp-sheet" role="dialog" aria-modal="true" aria-label={`${playerName(opponentDetailsPid)}の建物`} onClick={e => e.stopPropagation()}>
+                    <header className="ph-opp-sheet-head">
+                        <Meeple color={seatColor(opponentDetailsPid)} size={22} />
+                        <h2>{playerName(opponentDetailsPid)}</h2>
+                        {Number(opponentDetailsPid) === G.startPlayer && <Shovel size={24} />}
+                        <span className="ph-money">${p.money}</span>
+                        <span className="ph-stat"><Meeple color={seatColor(opponentDetailsPid)} size={13} />労働者 {humans}</span>
+                        {p.robotWorkers > 0 && <span className="ph-stat"><Robot size={13} />機械人形 {p.robotWorkers}</span>}
+                        <span className="ph-stat"><HandIcon />手札 {p.hand.length}</span>
+                        <span className="ph-stat"><VpCard size={16} />勝利点 {p.vpTokens}</span>
+                        {p.unpaidDebts > 0 && <span className="ph-stat ph-debt"><DebtCard size={16} />未払い {p.unpaidDebts}</span>}
+                    </header>
+                    <div className="ph-opp-sheet-label">建物 <b>{p.buildings.length}</b></div>
+                    <div className="ph-opp-sheet-cards">
+                        {p.buildings.length === 0 && <p className="ph-empty">まだ建物はありません</p>}
+                        {p.buildings.map(b => (
+                            <button type="button" key={b.card.uid} className="ph-opp-sheet-card"
+                                onClick={() => setPhoneSheet({ kind: 'card', card: getDisplayCardRef(b.card) })}>
+                                <CardBgImage card={getDisplayCardRef(b.card)} />
+                                {b.workerPlaced && <span className="ph-on-card"><Meeple color={seatColor(opponentDetailsPid)} size={22} /></span>}
+                            </button>
+                        ))}
+                    </div>
+                    <footer className="ph-opp-sheet-foot">
+                        <button type="button" className="ph-btn" onClick={() => setOpponentDetailsPid(null)}>閉じる</button>
+                        <div className="ph-tabs">
+                            {opponents.map(pid => (
+                                <button type="button" key={pid} className={`ph-tab${pid === opponentDetailsPid ? ' on' : ''}`}
+                                    onClick={() => setOpponentDetailsPid(pid)}>
+                                    <Meeple color={seatColor(pid)} size={13} />{playerName(pid)}
+                                </button>
+                            ))}
+                        </div>
+                    </footer>
+                </div>
+            </div>
+        );
     };
-
+    // ====== スマホ横向き：メニュー ======
+    const renderPhoneMenu = () => {
+        if (!isLandscapePhone || !showPhoneMenu) return null;
+        const item = (label: string, run: () => void) => (
+            <button type="button" className="ph-menu-item" onClick={() => { soundManager.playSFX('click'); setShowPhoneMenu(false); run(); }}>{label}</button>
+        );
+        return (
+            <div className="ph-sheet-backdrop" onClick={() => setShowPhoneMenu(false)}>
+                <div className="ph-menu" role="dialog" aria-modal="true" aria-label="メニュー" onClick={e => e.stopPropagation()}>
+                    {item('対戦の記録', () => setShowLog(true))}
+                    {item('ラウンドと職場の早見表', () => setShowPhoneRoundReference(true))}
+                    {item(`捨て札を見る（${G.discard.length}枚）`, () => setShowDiscard(true))}
+                    {item('音の設定', () => setShowSettings(true))}
+                    {cpuConfig?.enabled && item('CPUの設定', () => setShowCpuSettings(true))}
+                    {(isFullscreenSupported || showFullscreenFallback) && item(isFullscreen ? '全画面をやめる' : '全画面で遊ぶ', () => toggleFullscreen())}
+                    <button type="button" className="ph-menu-item ph-menu-close" onClick={() => setShowPhoneMenu(false)}>閉じる</button>
+                </div>
+            </div>
+        );
+    };
+    // ====== スマホ横向き：上の帯 ======
+    const renderPhoneTopBar = () => {
+        if (!isLandscapePhone) return null;
+        const me = rawG.players[myPid];
+        const humans = humanWorkerCount(me);
+        const robots = me.robotWorkers;
+        const avail = me.availableWorkers;
+        // 使える労働者は、人間を先に数える（表示だけの目安）
+        const availHumans = Math.min(humans, avail);
+        const availRobots = Math.max(0, avail - availHumans);
+        return (
+            <div className="ph-topbar" data-player-id={myPid}>
+                <div className="ph-topbar-left">
+                    <span className="ph-num">第{G.round}<i>ラウンド</i></span>
+                    <span className="ph-sep" />
+                    <span className="ph-lab">賃金</span><span className="ph-num">${wage}<i> / 人</i></span>
+                    <span className="ph-sep" />
+                    <span className="ph-lab">家計</span><span className="ph-num">${G.household}</span>
+                </div>
+                <div className={`ph-turn${isMyTurn && !isCpuTurn ? ' mine' : ''}`}>{isMyTurn && !isCpuTurn && G.phase === 'work' ? 'あなたの番' : localTurnLabel}</div>
+                <div className="ph-topbar-right" data-player-origin={myPid}>
+                    <Coin size={16} /><span className="ph-money">${myPlayer.money}</span>
+                    <span className="ph-sep" />
+                    <span className="ph-workers">
+                        {Array.from({ length: humans }).map((_, i) => <Meeple key={`h${i}`} color={seatColor(myPid)} size={13} dim={i >= availHumans} />)}
+                        {Array.from({ length: robots }).map((_, i) => <Robot key={`r${i}`} size={13} dim={i >= availRobots} />)}
+                    </span>
+                    <span className="ph-sep" />
+                    <span className="ph-lab">勝利点</span><VpCard size={17} /><span className="ph-vp">{myPlayer.vpTokens}</span>
+                    {myPlayer.unpaidDebts > 0 && <button type="button" className="ph-debt-button ph-debt"
+                        aria-label={`未払い賃金カード ${myPlayer.unpaidDebts}枚`} onClick={() => setShowDebtCards(true)}>
+                        <DebtCard size={17} />未払い {myPlayer.unpaidDebts}
+                    </button>}
+                    {G.startPlayer === myPidNumber && <Shovel size={20} />}
+                </div>
+                <button type="button" className="ph-menu-button" aria-label="メニュー" onClick={() => { soundManager.playSFX('click'); setShowPhoneMenu(true); }}>
+                    <span /><span /><span />
+                </button>
+            </div>
+        );
+    };
     return (
         <div className={boardLayoutClassName} ref={boardLayoutRef}>
             {showReloadWarningHint && !isLandscapePhone && (
@@ -2522,7 +2747,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
             {showDiscard && <DiscardPileModal discard={G.discard} onClose={() => setShowDiscard(false)} />}
             <div className={gameScalerClassName} style={gameScalerStyle}>
                 {/* ラウンドアナウンスオーバーレイ */}
-                {roundAnnounce !== null && (
+                {!isLandscapePhone && roundAnnounce !== null && (
                     <div className="round-announce-overlay" key={`round-${roundAnnounce}`}>
                         <div className="round-announce-text">Round {roundAnnounce}</div>
                     </div>
@@ -2579,23 +2804,35 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />
                     </PhoneBoardDialog>
                 )}
-                {isLandscapePhone && opponentDetailsPid !== null && (
-                    <PhoneBoardDialog title={`${playerName(opponentDetailsPid)}の建物`} onClose={() => setOpponentDetailsPid(null)}>
-                        {G.players[opponentDetailsPid].buildings.length === 0 && <p>建設済みの建物はありません。</p>}
-                        {G.players[opponentDetailsPid].buildings.map(({ card, workerPlaced }) => {
-                            const def = getCardDef(card.defId);
-                            return (
-                                <div key={card.uid} className="phone-opponent-building">
-                                    <b>{def.name} · {def.vp}VP{workerPlaced ? ' · 配置済み' : ''}</b>
-                                    <p>{renderEffectText(def.effectText)}</p>
-                                </div>
-                            );
-                        })}
+                {renderPhoneOpponentSheet()}
+                {renderPhoneSheet()}
+                {renderPhoneMenu()}
+                {choosingDesignCard && isLandscapePhone && (
+                    <DesignOfficeUI G={rawG} moves={moves} onBeforeSelect={() => prepareDrawDetection(0, true)} inline />
+                )}
+                {isLandscapePhone && showDebtCards && (
+                    <PhoneBoardDialog title="未払い賃金カード" onClose={() => setShowDebtCards(false)}>
+                        <p>所持 {myPlayer.unpaidDebts}枚</p>
+                        <p>対局終了時に1枚につき3点減点されます。法律事務所があれば最大5枚が免除されます。</p>
+                    </PhoneBoardDialog>
+                )}
+                {isLandscapePhone && showPhoneBuildings && (
+                    <PhoneBoardDialog title="自分の建物" onClose={() => setShowPhoneBuildings(false)}>
+                        <div className="ph-building-list">
+                            {myPlayer.buildings.map(b => (
+                                <button type="button" key={b.card.uid}
+                                    onClick={() => { setShowPhoneBuildings(false); setPhoneSheet({ kind: 'building', uid: b.card.uid }); }}>
+                                    <CardBgImage card={getDisplayCardRef(b.card)} />
+                                    <span>{getCardDef(b.card.defId).name}</span>
+                                </button>
+                            ))}
+                        </div>
                     </PhoneBoardDialog>
                 )}
 
                 {/* 建設キャンセルバーはインフォバーに移動（項目5） */}
 
+                {renderPhoneTopBar()}
                 {/* ====== メインエリア: 左列(相手)+右列(公共の場) ====== */}
                 <div className="game-main-area">
 
@@ -2619,6 +2856,44 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 const opponentActivityLabel = getOpponentActivityLabel(pid);
                                 const opponentHandLayout = getOpponentHandLayout(pid, p.hand.length);
                                 const opponentBuildingLayout = getOpponentBuildingLayout(pid, p.buildings.length);
+                                if (isLandscapePhone) {
+                                    // 1人2行：上に人数・機械人形・手札・勝利点・所持金、下に建物（3枚まで並べ、4枚目からは3枚目の後ろに重ねる）
+                                    const humans = humanWorkerCount(p);
+                                    const shown = p.buildings.slice(0, 3);
+                                    const stacked = p.buildings.slice(3);
+                                    return (
+                                        <button type="button" key={pid} data-player-id={pid}
+                                            className={`ph-opp${active ? ' active' : ''}`}
+                                            aria-label={`${playerName(pid)}の情報`}
+                                            onClick={() => { soundManager.playSFX('click'); setOpponentDetailsPid(pid); }}>
+                                            <span className="ph-opp-row">
+                                                <span className="ph-opp-cell ph-opp-workers" data-player-origin={pid}><Meeple color={seatColor(pid)} size={14} />{humans}</span>
+                                                <span className={`ph-opp-cell${p.robotWorkers ? '' : ' zero'}`}><Robot size={11} />{p.robotWorkers}</span>
+                                                <span className="ph-opp-cell"><HandIcon />{p.hand.length}</span>
+                                                <span className={`ph-opp-cell${p.vpTokens ? '' : ' zero'}`}><VpCard size={13} />{p.vpTokens}</span>
+                                                {p.unpaidDebts > 0 && <span className="ph-opp-cell ph-debt"><DebtCard size={13} />{p.unpaidDebts}</span>}
+                                                <span className="ph-money">${p.money}</span>
+                                            </span>
+                                            <span className="ph-opp-cards">
+                                                {stacked.slice(-2).map((b, si) => (
+                                                    <span key={b.card.uid} className="ph-opp-card stacked" data-building-uid={b.card.uid}
+                                                        style={{ left: `calc(var(--ph-opp-step) * 2 + ${(si + 1) * 2}px)` }}>
+                                                        <CardBgImage card={getDisplayCardRef(b.card)} />
+                                                    </span>
+                                                ))}
+                                                {shown.map((b, bi) => (
+                                                    <span key={b.card.uid} className="ph-opp-card" data-building-uid={b.card.uid}
+                                                        style={{ left: `calc(var(--ph-opp-step) * ${bi})` }}>
+                                                        <CardBgImage card={getDisplayCardRef(b.card)} />
+                                                        {b.workerPlaced && <span className="ph-on-card"><Meeple color={seatColor(pid)} size={14} /></span>}
+                                                    </span>
+                                                ))}
+                                                {stacked.length > 0 && <span className="ph-more">+{stacked.length}</span>}
+                                                {pidNumber === G.startPlayer && <span className="ph-opp-shovel"><Shovel size={26} /></span>}
+                                            </span>
+                                        </button>
+                                    );
+                                }
                                 // CPUミープル飛行アニメーション用: opponent-cardにプレイヤーIDを付与
                                 return (
                                     <div key={pid} data-player-id={pid} className={`opponent-card ${active ? 'opponent-card-active' : 'opponent-card-inactive'}`}>
@@ -2921,6 +3196,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     ))}
                                     <div className="deck-count-popup">枚数: {G.deck.length}</div>
                                 </div>
+                                {isLandscapePhone && <div className="ph-deck-label">山札 <b>{G.deck.length}</b></div>}
                                 {/* 捨て札 */}
                                 <div className={`deck-card deck-discard ${deckDepthClass(G.discard.length)}`}
                                     onClick={() => { soundManager.playSFX('click'); setShowDiscard(true); }}
@@ -2953,10 +3229,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                         }}>{G.discard.length}</div>
                                     )}
                                 </div>
+                                {isLandscapePhone && <div className="ph-deck-label">捨て札 <b>{G.discard.length}</b></div>}
                             </div>
 
                             {/* 職場エリア: 初期配置 + ラウンド追加 + 売却建物 */}
-                            <div className="workplaces-area">
+                            <div className="workplaces-area" style={isLandscapePhone ? ({
+                                // 職場が14枚を超えたら1段の枚数を増やしてカードを少し小さくする（8枚→9枚）
+                                ['--ph-cols' as string]: Math.max(7, Math.ceil(publicWorkplaces.length / 2)),
+                                ['--ph-visible-cols' as string]: Math.min(9, Math.max(7, Math.ceil(publicWorkplaces.length / 2))),
+                            } as React.CSSProperties) : undefined}>
                                 <div className="workplaces-layout">
                                     {/* 初期配置エリア: 4列×2行グリッド */}
                                     <div className="initial-workplaces-grid">
@@ -2971,7 +3252,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 return (
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
-                                                        onClick={() => handleWorkplaceClickPlace(wp.id)}
+                                                        onClick={() => handleWorkplaceTap(wp.id)}
                                                         onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2000 + col); }}
                                                         onPointerUp={() => { if (!workerDragRender) endPreview(); }}
                                                         onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
@@ -3006,7 +3287,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 return (
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
-                                                        onClick={() => handleWorkplaceClickPlace(wp.id)}
+                                                        onClick={() => handleWorkplaceTap(wp.id)}
                                                         onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2100 + col); }}
                                                         onPointerUp={() => { if (!workerDragRender) endPreview(); }}
                                                         onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
@@ -3055,7 +3336,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                     key={wp.id}
                                                     ref={(el) => { roundWorkplaceRefs.current[wp.addedAtRound] = el; }}
                                                     data-workplace-id={wp.id}
-                                                    onClick={() => handleWorkplaceClickPlace(wp.id)}
+                                                    data-round-enter={isLandscapePhone && wp.addedAtRound === roundAnnounce || undefined}
+                                                    onClick={() => handleWorkplaceTap(wp.id)}
                                                     onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2200 + wp.addedAtRound); }}
                                                     onPointerUp={() => { if (!workerDragRender) endPreview(); }}
                                                     onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
@@ -3144,7 +3426,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                     return (
                                                         <div key={wp.id}
                                                             data-workplace-id={wp.id}
-                                                            onClick={() => handleWorkplaceClickPlace(wp.id)}
+                                                            onClick={() => handleWorkplaceTap(wp.id)}
                                                             onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2300 + soldWorkplaces.indexOf(wp)); }}
                                                             onPointerUp={() => { if (!workerDragRender) endPreview(); }}
                                                             onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
@@ -3199,13 +3481,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     {/* 左: ワーカーコマ + 手札 */}
                     < div className="my-hand-section" ref={handAreaRef} >
                         {isLandscapePhone && (
-                            <div className="phone-field-label">手札 <span>{myPlayer.hand.length}/{myPlayer.maxHandSize}</span>
-                                <span className="phone-worker-count">労働者 {rawG.players[myPid].availableWorkers}/{rawG.players[myPid].workers}</span>
-                                <span className="phone-own-money">{isLearnedMatch ? 'あなた ' : ''}${myPlayer.money} · 賃金 ${humanWorkerCount(myPlayer) * wage}</span>
-                            </div>
+                            <div className="ph-field-label">手札 <b>{myPlayer.hand.length}</b>/{myPlayer.maxHandSize}</div>
                         )}
                         {/* ワーカーコマ */}
-                        <div className="worker-tokens" >
+                        {!isLandscapePhone && <div className="worker-tokens" >
                             {/* ワーカーの使用済み状態はドローアニメーション凍結の影響を受けないよう、
                                 常にrawG（最新ステート）を参照する */}
                             {(() => {
@@ -3229,8 +3508,22 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     );
                                 });
                             })()}
-                        </div >
+                        </div >}
 
+                        {canInteract && G.phase === 'choice_village' && (
+                            <div className="inline-info-bar" role="group" aria-label="農村">
+                                <PhoneActionPrompt title="農村" hint="どちらかを選びます" />
+                                <button type="button" className="btn-primary" onClick={() => {
+                                    prepareDrawDetection();
+                                    moves.selectVillageOption('draw_consumable');
+                                }}>消費財を2枚引く</button>
+                                <button type="button" className="btn-ghost" disabled={myPlayer.hand.filter(isConsumable).length < 2}
+                                    onClick={() => {
+                                        prepareDrawDetection(2);
+                                        moves.selectVillageOption('draw_building');
+                                    }}>消費財2枚 → 建物3枚</button>
+                            </div>
+                        )}
                         {canInteract && needsCleanup && (
                             <div className="inline-info-bar" style={{ borderColor: 'var(--red)' }}>
                                 {isLandscapePhone ? (
@@ -3302,8 +3595,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 // ドロー時は追加後の枚数で先行計算→既存カードが滑らかに左へ寄る
                                 const paddingLeft = isLandscapePhone ? undefined : myHandLayout.paddingLeft;
 
+                                // スマホ横向き：手札は重ねて扇形。入る幅に合わせて重なりを深くする（左上のコストは必ず見える幅を残す）
+                                // カードの高さは、手札の場所の高さに合わせる（画面の下に少しはみ出してよい）
+                                const phoneHandH = Math.max(96, Math.min(172, containerSize.h + 16));
+                                const phoneHandW = Math.round(phoneHandH * 57 / 88);
+                                const phoneStep = visibleCards.length <= 1 ? phoneHandW
+                                    : Math.max(24, Math.min(66, (containerSize.w - phoneHandW - 4) / (visibleCards.length - 1)));
+                                const phoneCardStyle = (ci: number): React.CSSProperties => isLandscapePhone ? ({
+                                    marginLeft: ci === 0 ? 0 : phoneStep - phoneHandW,
+                                    ['--d' as string]: Math.max(-4, Math.min(4, ci - (visibleCards.length - 1) / 2)),
+                                } as React.CSSProperties) : {};
                                 return (
-                                    <div className="hand-fan" style={{
+                                    <div className={`hand-fan${isLandscapePhone && phoneHandW + phoneStep * Math.max(0, visibleCards.length - 1) > containerSize.w ? ' ph-hand-overflow' : ''}`} style={{
+                                        ...(isLandscapePhone ? ({ ['--ph-hand-h' as string]: `${phoneHandH}px` } as React.CSSProperties) : {}),
                                         paddingLeft,
                                         transition: drawAnimRef.current ? 'padding-left 0.4s cubic-bezier(0.4, 0, 0.2, 1)' : 'none'
                                     }}>
@@ -3328,7 +3632,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                             if (isHidden(c)) {
                                                 return (
                                                     <div key={`hidden-${ci}`} className="hand-card hand-card-hidden"
-                                                        style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle }}>
+                                                        style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: ci + 1, ...(isMobileTouchUi && !isLandscapePhone ? { height: 'var(--mobile-self-card-height)' } : {}), ...phoneCardStyle(ci), ...drawStyle }}>
                                                         <div style={{ fontWeight: 700, fontSize: 'var(--fs-3xl)', color: 'var(--text-dim)', textAlign: 'center', marginTop: 'auto', marginBottom: 'auto' }}>🂠</div>
                                                     </div>
                                                 );
@@ -3404,17 +3708,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 : null;
 
                                             return (
-                                                <div key={c.uid}
-                                                    onClick={() => { if (canClick && clickAction && !previewData) { soundManager.playSFX('click'); clickAction(); } }}
+                                                <div key={c.uid} data-hand-uid={c.uid}
+                                                    onClick={() => {
+                                                        if (canClick && clickAction && !previewData) { soundManager.playSFX('click'); clickAction(); return; }
+                                                        if (isLandscapePhone) { soundManager.playSFX('click'); setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) }); }
+                                                    }}
                                                     onPointerDown={() => { if (!isCons) startCardPreview(c, ci, 'above-hand'); }}
                                                     onPointerUp={endPreview}
                                                     onPointerLeave={() => { endPreview(); endHoverPreview(); }}
                                                     onPointerEnter={(e) => { if (!isCons) startHoverCardPreviewWithMode(c, ci, e, 'above-hand'); }}
                                                     data-selected={isSelected || undefined}
                                                     className={`hand-card ${isCons ? 'hand-card-consumable' : ''} ${canClick || isDragBuildHighlight ? 'hand-card-playable' : ''} ${workerDragRender?.hoveredUid?.startsWith('carpenter') && !isDragBuildHighlight && !isCons ? 'hand-card-drag-dimmed' : ''} ${pressingCardIdxRef.current === ci ? 'hand-card-pressing' : ''}`}
-                                                    style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: ci + 1, ...(isMobileTouchUi ? { height: 'var(--mobile-self-card-height)' } : {}), ...drawStyle, ...selectedStyle }}>
+                                                    style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: isLandscapePhone && isSelected ? 40 : ci + 1, ...(isMobileTouchUi && !isLandscapePhone ? { height: 'var(--mobile-self-card-height)' } : {}), ...phoneCardStyle(ci), ...drawStyle, ...(isLandscapePhone ? (isExcluded ? { opacity: 0.6 } : {}) : selectedStyle) }}>
                                                     <CardBgImage card={getDisplayCardRef(c)} />
-                                                    {renderPhoneCardDetails(cName(c.defId), { type: 'card', card: getDisplayCardRef(c) }, true)}
                                                     {!paperTheme && !isLandscapePhone && (
                                                         <>
                                                             <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: isCons ? 'var(--text-secondary)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
@@ -3453,7 +3759,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
                     {/* 中: 自分の建物 */}
                     < div className="my-buildings-section" >
-                        {isLandscapePhone && <div className="phone-field-label">自分の建物 <span>{myPlayer.buildings.length}</span></div>}
+                        {isLandscapePhone && <div className="ph-field-label">自分の建物 <b>{myPlayer.buildings.length}</b>
+                            {myPlayer.buildings.length >= 8 && <button type="button" className="ph-building-list-button"
+                                onClick={() => setShowPhoneBuildings(true)}>一覧</button>}
+                        </div>}
                         {/* ② 給料日インフォバー: 建物エリアの上 */}
                         {
                             canInteract && needsPaydaySelling && (() => {
@@ -3566,7 +3875,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                             )
                         }
 
-                        <div className="my-buildings-scroll">
+                        <div className="my-buildings-scroll" style={isLandscapePhone ? ({
+                            // 自分の建物：3枚までは並べ、それ以上は左上の絵とコストが見える幅で重ねる
+                            ['--ph-bstep' as string]: `${myPlayer.buildings.length <= 4 ? 56 : Math.max(36, (232 - 52) / (myPlayer.buildings.length - 1))}px`,
+                        } as React.CSSProperties) : undefined}>
                             {myPlayer.buildings.map((b, bi) => {
                                 const def = getCardDef(b.card.defId);
                                 const canActivate = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
@@ -3576,11 +3888,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 const color = isPaydaySelected ? 'var(--red)'
                                     : (canActivate || isPaydaySellable) ? 'var(--teal-40)' : 'var(--teal-15)';
                                 return (
-                                    <div key={`${b.card.defId}-${bi}`}
+                                    <div key={b.card.uid}
                                         data-building-uid={b.card.uid}
                                         data-worker-placement={canActivate || undefined}
                                         data-selected={isPaydaySelected || undefined}
                                         onClick={(e) => {
+                                            if (isLandscapePhone && !isPaydaySellable) {
+                                                soundManager.playSFX('click');
+                                                setPhoneSheet({ kind: 'building', uid: b.card.uid });
+                                                return;
+                                            }
                                             // CLICK_PLACE_WORKERフラグ有効時: クリックでワーカーを配置
                                             if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
                                                 handlePlaceWorkerOnBuilding(b.card.uid, e);
@@ -3611,7 +3928,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                         }}
                                         title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
-                                        {renderPhoneCardDetails(def.name, { type: 'card', card: getDisplayCardRef(b.card) })}
                                         {!paperTheme && !isLandscapePhone && (
                                             <>
                                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: b.workerPlaced ? 'var(--text-dim)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
@@ -3625,7 +3941,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 {def.effectText && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-dim)', marginTop: 'auto', lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{def.effectText}</div>}
                                             </>
                                         )}
-                                        {b.workerPlaced && <img src={getMeepleSrc(parseInt(myPid))} className="worker-on-building-icon" alt="配置済み" />}
+                                        {b.workerPlaced && (isLandscapePhone
+                                            ? <><span className="ph-on-card"><Meeple color={seatColor(myPid)} size={22} /></span><Hanko /></>
+                                            : <img src={getMeepleSrc(parseInt(myPid))} className="worker-on-building-icon" alt="配置済み" />)}
                                         {isPaydaySelected && <span className="payday-sale-amount">売却 +${def.vp}</span>}
                                     </div>
                                 );
@@ -3761,7 +4079,7 @@ function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
 // ============================================================
 // 設計事務所 5枚選択UI
 // ============================================================
-function DesignOfficeUI({ G, moves, onBeforeSelect }: { G: GameState; moves: any; onBeforeSelect?: () => void }) {
+function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameState; moves: any; onBeforeSelect?: () => void; inline?: boolean }) {
     const dos = G.designOfficeState!;
     const currentTheme = getCurrentTheme();
     const paperTheme = currentTheme === 'paper';
@@ -3803,7 +4121,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect }: { G: GameState; moves: any
     }, []);
 
     return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div className={inline ? 'phone-design-office' : 'game-bg'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
             {/* 長押しプレビューオーバーレイ */}
             {previewCard && (() => {
                 const pDef = getCardDef(previewCard.defId);
@@ -3842,7 +4160,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect }: { G: GameState; moves: any
                     <b style={{ color: 'var(--gold)' }}>1枚</b>を選んで確定してください。残りは捨て札になります。
                 </p>
                 {/* カード5枚1行グリッド */}
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 16, padding: '0 8px 10px' }}>
+                <div className="design-office-cards" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 16, padding: '0 8px 10px' }}>
                     {dos.revealedCards.map((c, ci) => {
                         const isCons = isConsumable(c);
                         const def = isCons ? null : getCardDef(c.defId);
@@ -3904,7 +4222,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect }: { G: GameState; moves: any
                         disabled={selectedIdx === null}
                         className="btn-primary"
                         style={{ fontSize: 'var(--fs-xl)', padding: '4px 16px', lineHeight: 1 }}>
-                        ✓
+                        確定
                     </button>
                 </div>
             </div>
@@ -4304,6 +4622,8 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay }: {
 
     if (!G.finalScores) return null;
     const selected = G.finalScores.find(score => score.playerIndex === detailSeat);
+    const vpCards = selected ? G.players[String(selected.playerIndex)].vpTokens : 0;
+    const vpCardPoints = selected?.breakdown.buildingDetails?.find(item => item.name === 'VPトークン')?.bonusVP ?? 0;
     return (
         <div className="game-bg game-result-screen">
             <main className="modal-content result-panel">
@@ -4337,11 +4657,12 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay }: {
             {selected && (
                 <PhoneBoardDialog title={playerName(selected.playerIndex) + 'の得点内訳'} onClose={() => setDetailSeat(null)}>
                     <dl className="result-breakdown">
-                        <div><dt>建物・ボーナス計</dt><dd>{selected.breakdown.buildingVP + selected.breakdown.bonusVP} VP</dd></div>
-                        {selected.breakdown.buildingDetails?.map((building, index) => (
+                        <div><dt>建物・その他ボーナス計</dt><dd>{selected.breakdown.buildingVP + selected.breakdown.bonusVP - vpCardPoints} VP</dd></div>
+                        {selected.breakdown.buildingDetails?.filter(building => building.name !== 'VPトークン').map((building, index) => (
                             <div key={index}><dt>{building.name}</dt><dd>{building.baseVP + building.bonusVP} VP</dd></div>
                         ))}
                         <div><dt>所持金</dt><dd>{selected.breakdown.moneyVP} VP</dd></div>
+                        {G.version === 'glory' && <div><dt>勝利点カード {vpCards}枚</dt><dd>{vpCardPoints} VP</dd></div>}
                         <div><dt>未払い賃金 {selected.breakdown.rawDebts}枚</dt><dd>{selected.breakdown.debtVP} VP</dd></div>
                         {selected.breakdown.exemptedDebts > 0 && (
                             <div><dt>法律事務所で {selected.breakdown.exemptedDebts}枚免除</dt><dd /></div>

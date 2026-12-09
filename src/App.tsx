@@ -23,6 +23,7 @@ import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad
 import { FullscreenToggleButton } from './components/FullscreenToggleButton';
 import { DevCardGallery } from './DevCardGallery';
 import { resolveInitialTheme, THEME_STORAGE_KEY } from './themeUtils';
+import { matchesLandscapePhoneUi } from './browserPlatform';
 import { createLearnedGame, downloadLearnedReplay, latestLearnedReplay, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
 import type { Net } from './learnedPolicy';
 
@@ -400,11 +401,11 @@ function MainMenuScreen({ onLocal, onOnline, onRules, onDevGallery, theme, onCyc
     const logoFile = THEME_LOGO[theme];
     const themeInfo = THEME_INFO[theme];
     return (
-        <div className="game-bg" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, height: '100vh', padding: 0, overflow: 'hidden' }}>
+        <div className="game-bg home-screen" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, padding: 0 }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
 
             {/* ロゴエリア: 画面上部より（黄金比付近） */}
-            <div className="animate-slide-up" style={{ flex: '1 1 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div className="animate-slide-up home-brand" style={{ flex: '1 1 0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <div style={{ textAlign: 'center', marginTop: 'calc(var(--fs) * -4)' }}>
                     {logoFile ? (
                         <div style={{
@@ -427,7 +428,7 @@ function MainMenuScreen({ onLocal, onOnline, onRules, onDevGallery, theme, onCyc
             </div>
 
             {/* メニューエリア: 画面下部 */}
-            <nav className="animate-slide-up" style={{ paddingBottom: 'calc(var(--fs) * 8)', display: 'flex', flexDirection: 'column' as const, alignItems: 'center' }}>
+            <nav className="animate-slide-up home-actions" aria-label="メインメニュー" style={{ display: 'flex', flexDirection: 'column' as const, alignItems: 'center' }}>
                 <button onClick={() => { soundManager.playSFX('click'); onLocal(); }} className="menu-item menu-item-primary">
                     <span className="menu-icon"><IconGamepad size={'1.2em'} /></span>
                     <span className="menu-label">ローカル対戦</span>
@@ -450,7 +451,7 @@ function MainMenuScreen({ onLocal, onOnline, onRules, onDevGallery, theme, onCyc
             </nav>
 
             {/* フッター: 画面最下部に控えめに */}
-            <div style={{ position: 'absolute', bottom: 'calc(var(--fs) * 1.5)', left: 0, right: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
+            <div className="home-theme" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
                 <button onClick={() => { soundManager.playSFX('click'); onCycleTheme(); }} style={{
                     background: 'none', border: 'none',
                     color: 'var(--text-dim)', cursor: 'pointer',
@@ -647,10 +648,10 @@ function LocalSetupScreen({ onStart, onBack }: {
     };
 
     return (
-        <div className="game-bg" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, height: '100vh', overflow: 'auto' }}>
+        <div className="game-bg local-setup-screen" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, overflow: 'auto' }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
             {/* 上部: 戻るボタン + タイトル */}
-            <div className="animate-slide-up" style={{ textAlign: 'center', paddingTop: 'calc(var(--fs) * 3)', paddingBottom: 'calc(var(--fs) * 1.5)' }}>
+            <div className="animate-slide-up local-setup-title" style={{ textAlign: 'center', paddingTop: 'calc(var(--fs) * 3)', paddingBottom: 'calc(var(--fs) * 1.5)' }}>
                 <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                     <IconGamepad size={'1em'} /> ローカル対戦
                 </h1>
@@ -696,7 +697,7 @@ function LocalSetupScreen({ onStart, onBack }: {
             </div>
 
             {/* 下部: ゲーム開始 + 戻る */}
-            <div className="animate-slide-up" style={{ padding: 'calc(var(--fs) * 2) 16px calc(var(--fs) * 3)', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8 }}>
+            <div className="animate-slide-up local-setup-actions" style={{ padding: 'calc(var(--fs) * 2) 16px calc(var(--fs) * 3)', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8 }}>
                 {startError && opponent === 'learned' && <p role="alert">{startError}</p>}
                 <button onClick={handleStart} disabled={loading} className="menu-item menu-item-primary" style={{ maxWidth: 460 }}>
                     <span className="menu-icon"><IconRocket size={'1.2em'} /></span>
@@ -1382,13 +1383,16 @@ export default function App() {
     const [theme, setTheme] = useState<ThemeName>(() => {
         return resolveInitialTheme(localStorage);
     });
+    // スマホ横向きは、選んだテーマに関係なく専用の見た目（紙版の絵）で遊ぶ。
+    // 向きが変わったときの切り替えは Board 側で行う（ここで state を持つと、対戦中に App が描き直されて対戦が最初からになるため）
     useLayoutEffect(() => {
-        const titleBackgroundAsset = getThemeBackgroundAsset(theme, 'title');
-        const gameBackgroundAsset = getThemeBackgroundAsset(theme, 'game');
-        if (theme === 'default') {
+        const appliedTheme: ThemeName = matchesLandscapePhoneUi() ? 'paper' : theme;
+        const titleBackgroundAsset = getThemeBackgroundAsset(appliedTheme, 'title');
+        const gameBackgroundAsset = getThemeBackgroundAsset(appliedTheme, 'game');
+        if (appliedTheme === 'default') {
             delete document.documentElement.dataset.theme;
         } else {
-            document.documentElement.dataset.theme = theme;
+            document.documentElement.dataset.theme = appliedTheme;
         }
         if (titleBackgroundAsset) {
             document.documentElement.style.setProperty('--theme-title-bg-image', `url('${import.meta.env.BASE_URL}${titleBackgroundAsset}')`);
@@ -1400,6 +1404,8 @@ export default function App() {
         } else {
             document.documentElement.style.removeProperty('--theme-game-bg-image');
         }
+    }, [theme]);
+    useEffect(() => {
         localStorage.setItem(THEME_STORAGE_KEY, theme);
     }, [theme]);
     // テーマをサイクル式で切り替え（default → steampunk → japanese → fantasy → watercolor → default ...）
@@ -1428,7 +1434,7 @@ export default function App() {
     // 画面ルーティング
     switch (screen) {
         case 'menu':
-            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onDevGallery={() => setScreen('dev_gallery')} theme={theme} onCycleTheme={cycleTheme} />;
+            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onDevGallery={() => setScreen('dev_gallery')} theme={matchesLandscapePhoneUi() ? 'paper' : theme} onCycleTheme={cycleTheme} />;
         case 'rules':
             return <RulesScreen onBack={() => setScreen('menu')} />;
         case 'dev_gallery':

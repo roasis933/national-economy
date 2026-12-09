@@ -1,0 +1,1138 @@
+/* ============================================================
+   スマホ横向きの画面（テーマに関係なくこの見た目）
+   - 上の帯：ラウンド・賃金・家計・あなたの番・所持金・人形・勝利点・メニュー
+   - 左の列：山札と捨て札／中央：職場（1段7枚×2段）／右の列：相手（1人2行）
+   - 左下：扇形の手札、その右に自分の建物
+   古いテーマの指定に負けないよう、セレクタの先頭を .phone-landscape を重ねて強くしている。
+   ============================================================ */
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape {
+  --ph-bg-1: #363b41;
+  --ph-bg-2: #2a2e33;
+  --ph-bg-3: #1c1f22;
+  --ph-text: #ECE6DA;
+  --ph-sub: #A39C90;
+  --ph-gold: #D9B95C;
+  --ph-gold-soft: #E9D9A6;
+  --ph-red: #C8402F;
+  --ph-hair: rgba(236, 230, 218, 0.14);
+  --ph-safe-l: max(env(safe-area-inset-left), 12px);
+  --ph-safe-r: max(env(safe-area-inset-right), 12px);
+  --ph-top-h: 26px;
+  --ph-deck-w: 64px;
+  --ph-opp-w: 138px;
+  --ph-gap: 6px;
+  --ph-bld-h: min(80px, 21dvh);
+  --ph-bld-w: calc(var(--ph-bld-h) * 57 / 88);
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(120% 140% at 50% 30%, var(--ph-bg-1) 0%, var(--ph-bg-2) 55%, var(--ph-bg-3) 100%);
+  color: var(--ph-text);
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+}
+
+/* ---------- 骨組み：グリッドに直接並べる（入れ物は display: contents で透かす） ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .game-scaler {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--ph-deck-w) minmax(0, 1fr) var(--ph-opp-w);
+  grid-template-rows: var(--ph-top-h) auto minmax(0, 1fr);
+  column-gap: var(--ph-gap);
+  row-gap: 4px;
+  padding: max(2px, env(safe-area-inset-top)) var(--ph-safe-r) env(safe-area-inset-bottom) var(--ph-safe-l);
+  transform: none;
+  width: auto;
+  height: auto;
+  max-width: none;
+  gap: 4px var(--ph-gap);
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.game-main-area, .area-public, .public-cards-area, .workplaces-layout, .initial-workplaces-grid, .round-workplaces-grid, .sold-buildings-grid) {
+  display: contents;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.game-header, .turn-bar, .public-top-bar, .my-status-panel, .workplace-empty, .sold-buildings-label, .round-reference-mini-mobile, .phone-field-label) {
+  display: none !important;
+}
+
+/* 売却建物の入れ物は透かして、職場と同じ並びに入れる */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .sold-buildings-area,
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area > div:has(> .sold-buildings-area) {
+  display: contents;
+}
+
+/* ---------- 上の帯 ---------- */
+.ph-topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--ph-sub);
+  white-space: nowrap;
+}
+
+.ph-topbar-left,
+.ph-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ph-topbar-right {
+  margin-left: auto;
+}
+
+.ph-num {
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ph-text);
+}
+
+.ph-num i {
+  font-style: normal;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 400;
+  font-size: 10px;
+  color: var(--ph-sub);
+}
+
+.ph-lab {
+  font-size: 10.5px;
+  color: var(--ph-sub);
+}
+
+.ph-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--ph-hair);
+}
+
+.ph-turn {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ph-sub);
+  letter-spacing: 0.04em;
+  padding-left: 8px;
+}
+
+.ph-turn.mine {
+  color: var(--ph-gold);
+}
+
+.ph-money {
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 900;
+  font-size: 17px;
+  color: #F2E8D4;
+}
+
+.ph-vp {
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ph-gold-soft);
+}
+
+.ph-debt {
+  color: #E26A55 !important;
+}
+
+.ph-workers {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.ph-meeple {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ph-menu-button {
+  flex-shrink: 0;
+  width: 36px;
+  height: 26px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid var(--ph-hair);
+  border-radius: 4px;
+  background: transparent;
+  position: relative;
+}
+
+.ph-menu-button::before {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
+}
+
+.ph-menu-button span {
+  display: block;
+  width: 14px;
+  height: 1.5px;
+  background: var(--ph-text);
+  border-radius: 1px;
+}
+
+/* ---------- 左の列：山札・捨て札 ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 4px;
+  width: var(--ph-deck-w);
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column .deck-round {
+  display: none;
+}
+
+/* 消費財の山は見せない（限りなく配られるため）。カードを引く演出の出発点としてだけ、画面の下の外に置く */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column .deck-consumable {
+  position: fixed;
+  left: 30%;
+  bottom: -140px;
+  width: 60px;
+  height: 92px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column :is(.deck-building, .deck-discard) {
+  width: 56px;
+  height: 86px;
+  min-height: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  border-radius: 3px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column .deck-discard {
+  margin-top: 6px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-column .deck-discard > div[style*="top: 2px"] {
+  display: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .deck-count-popup {
+  display: none;
+}
+
+.ph-deck-label {
+  font-size: 10px;
+  color: var(--ph-sub);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ph-deck-label b {
+  font-family: 'Noto Serif JP', serif;
+  font-size: 12.5px;
+  color: var(--ph-text);
+}
+
+/* ---------- 中央：職場 ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--ph-cols, 7), minmax(calc((100% - 4px * (var(--ph-visible-cols, 7) - 1)) / var(--ph-visible-cols, 7)), 1fr));
+  grid-auto-rows: auto;
+  gap: 6px 4px;
+  align-content: start;
+  overflow-x: auto;
+  padding: 0 0 3px;
+  min-width: 0;
+  scrollbar-width: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area :is(.workplace-card, .building-card-in-field) {
+  position: relative;
+  width: 100%;
+  max-width: 18dvh;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 57 / 88;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: #151514;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  overflow: visible !important;
+  animation: none !important;
+  transform: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area [data-round-enter] {
+  animation: ph-round-enter 600ms ease-out both !important;
+}
+
+@keyframes ph-round-enter {
+  from { transform: perspective(300px) rotateY(-80deg); opacity: .25; }
+  to { transform: none; opacity: 1; }
+}
+
+/* 置ける職場：カードの下に金の細い線 */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area :is(.workplace-available, .hand-card-playable)::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: -3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ph-gold);
+}
+
+/* 置けない職場：暗く沈める */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area :is(.game-card-disabled, .building-card-in-field:not(.hand-card-playable)) > :is(.paper-card-face-image, img) {
+  filter: brightness(0.62) saturate(0.75);
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.workplace-card, .hand-card) > .paper-card-face-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 3px;
+}
+
+/* 職場の上の人形 */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplace-card > div:has(> .ph-chip),
+.game-layout.phone-landscape.phone-landscape.phone-landscape .building-card-in-field > div:has(> .ph-chip) {
+  position: absolute !important;
+  top: 8%;
+  left: 0;
+  right: 0;
+  margin: 0 !important;
+  display: flex;
+  justify-content: center;
+  gap: 0 !important;
+  flex-wrap: wrap;
+  z-index: 3 !important;
+  pointer-events: none;
+}
+
+.ph-chip {
+  display: inline-block;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.8));
+}
+
+.ph-chip + .ph-chip {
+  margin-left: -8px;
+}
+
+.ph-on-card {
+  position: absolute;
+  top: 8%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  z-index: 3;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.8));
+  pointer-events: none;
+}
+
+/* 使用中の朱の角印 */
+.ph-hanko {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  z-index: 4;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  padding: 0 5px;
+  border: 2px solid #b8372a;
+  border-radius: 4px;
+  color: #b8372a;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 900;
+  font-size: 14px;
+  line-height: 1.25;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  opacity: 0.9;
+  pointer-events: none;
+  mix-blend-mode: normal;
+  text-shadow: 0 0 1px rgba(184, 55, 42, 0.4);
+}
+
+/* ---------- 右の列：相手 ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .area-opponents {
+  grid-column: 3;
+  grid-row: 2 / 4;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .opponents-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  height: auto;
+  overflow: visible;
+}
+
+.ph-opp {
+  --ph-opp-cw: 45px;
+  --ph-opp-step: 46px;
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0 0 8px 0;
+  margin: 0 0 6px;
+  border: none;
+  border-bottom: 1px solid var(--ph-hair);
+  border-radius: 0;
+  background: none;
+  color: var(--ph-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ph-opp:last-child {
+  border-bottom: none;
+}
+
+.ph-opp.active::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 2px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--ph-gold);
+}
+
+.ph-opp-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  font-size: 11px;
+  color: var(--ph-sub);
+}
+
+.ph-opp-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 22px;
+}
+
+.ph-opp-cell.zero {
+  opacity: 0.4;
+}
+
+.ph-opp-workers {
+  min-width: 25px;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--ph-text);
+}
+
+.ph-opp-row .ph-money {
+  margin-left: auto;
+  font-size: 15px;
+}
+
+.ph-opp-cards {
+  position: relative;
+  display: block;
+  height: calc(var(--ph-opp-cw) * 88 / 57);
+  margin-top: 2px;
+}
+
+.ph-opp-card {
+  position: absolute;
+  top: 0;
+  width: var(--ph-opp-cw);
+  height: calc(var(--ph-opp-cw) * 88 / 57);
+  border-radius: 3px;
+  overflow: hidden;
+  background: #151514;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+}
+
+.ph-opp-card.stacked {
+  z-index: 1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.ph-opp-card > .paper-card-face-image,
+.ph-opp-card > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ph-opp-card .ph-on-card {
+  top: 4%;
+}
+
+.ph-more {
+  position: absolute;
+  left: calc(var(--ph-opp-step) * 2 + var(--ph-opp-cw) - 24px);
+  bottom: 3px;
+  z-index: 6;
+  padding: 0 6px;
+  border: 1px solid rgba(217, 185, 92, 0.55);
+  border-radius: 10px;
+  background: rgba(21, 21, 20, 0.92);
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 17px;
+  color: #F2ECE0;
+}
+
+.ph-opp-shovel {
+  position: absolute;
+  left: -10px;
+  top: -10px;
+  z-index: 9;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+}
+
+/* ---------- 左下：手札と自分の建物 ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .area-my-field {
+  grid-column: 2;
+  grid-row: 3;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-hand-section {
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-section {
+  position: static;
+  flex: 0 0 auto;
+  max-width: min(236px, 44%);
+  min-width: 0;
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+}
+
+.ph-field-label {
+  height: 16px;
+  font-size: 10px;
+  color: var(--ph-sub);
+  white-space: nowrap;
+}
+
+.ph-field-label b {
+  font-family: 'Noto Serif JP', serif;
+  font-size: 12.5px;
+  color: var(--ph-text);
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.hand-fan-container, .my-hand-section, .my-buildings-section, .my-buildings-scroll, .hand-fan) {
+  border: none !important;
+  background: none !important;
+  box-shadow: none !important;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan-container {
+  position: relative;
+  width: 100%;
+  height: calc(100% - 16px);
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  padding: 2px 0 0;
+  overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan .hand-card {
+  position: relative;
+  flex: 0 0 auto;
+  height: var(--ph-hand-h, 139px);
+  width: calc(var(--ph-hand-h, 139px) * 57 / 88);
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: #151514;
+  box-shadow: -3px 6px 12px rgba(0, 0, 0, 0.6);
+  transform-origin: 50% 100%;
+  transform: rotate(calc(var(--d, 0) * 1.8deg)) translateY(calc(var(--d, 0) * var(--d, 0) * 1.5px));
+  transition: transform 0.18s ease, margin-left 0.25s ease;
+  animation: none !important;
+  outline: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan .hand-card[data-selected] {
+  transform: translateY(-38px);
+  outline: 1.5px solid var(--ph-gold);
+  outline-offset: 1px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan.ph-hand-overflow {
+  overflow-x: auto;
+  padding-top: 16px;
+  touch-action: pan-x;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .ph-hand-overflow .hand-card[data-selected] {
+  transform: translateY(-14px);
+}
+
+/* 選べる手札（建設・支払いなど）は、カードの上に金の細い線 */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan .hand-card.hand-card-playable::before {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: -4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ph-gold);
+  z-index: 5;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan .hand-card > div:not(.paper-card-face-image) {
+  display: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0;
+  padding: 3px 2px 5px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  height: auto;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--ph-bld-w);
+  height: var(--ph-bld-h);
+  min-width: 0;
+  min-height: 0;
+  margin: 0 0 0 calc(var(--ph-bstep, 56px) - var(--ph-bld-w));
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: #151514;
+  box-shadow: -3px 3px 6px rgba(0, 0, 0, 0.55);
+  overflow: visible;
+  animation: ph-building-enter 220ms ease-out both !important;
+}
+
+@keyframes ph-building-enter {
+  from { translate: 0 10px; opacity: .35; }
+  to { translate: 0 0; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-layout.phone-landscape.phone-landscape.phone-landscape :is(.workplaces-area [data-round-enter], .my-buildings-scroll .building-card-in-field) {
+    animation: none !important;
+  }
+}
+
+.ph-debt-button, .ph-building-list-button {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ph-building-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 10px;
+}
+
+.ph-building-list button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.ph-building-list .paper-card-face-image {
+  position: static;
+  width: 72px;
+  aspect-ratio: 57 / 88;
+  object-fit: contain;
+}
+
+.phone-design-office {
+  position: fixed;
+  inset: 0;
+  z-index: 10003;
+  background: rgba(12, 13, 14, .8);
+}
+
+.phone-design-office .modal-content {
+  max-height: calc(100dvh - 22px);
+  padding: 12px;
+}
+
+.phone-design-office .design-office-cards .hand-card {
+  height: min(125px, 34dvh) !important;
+  animation: none;
+}
+
+.phone-design-office .btn-primary {
+  min-height: 44px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field:first-child {
+  margin-left: 0;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field[data-selected] {
+  outline: 2px solid #E26A55;
+  outline-offset: 1px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field.hand-card-playable::after {
+  content: '';
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ph-gold);
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field > div:not(.paper-card-face-image) {
+  display: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .ph-hanko {
+  font-size: 11px;
+  padding: 0 3px;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .payday-sale-amount {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #b8372a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- 操作が必要なときの案内（手札の上） ---------- */
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.inline-info-bar, .buildings-info-bar) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 2px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 6px 4px 12px;
+  border: 1px solid rgba(217, 185, 92, 0.55) !important;
+  border-radius: 4px;
+  background: rgba(24, 26, 29, 0.96);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  color: var(--ph-text);
+  animation: none !important;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.inline-info-bar, .buildings-info-bar) button {
+  min-height: 36px;
+  min-width: 64px;
+  padding: 0 14px !important;
+  border-radius: 3px;
+  font-size: 13px !important;
+  font-weight: 700;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.inline-info-bar, .buildings-info-bar) .btn-primary {
+  background: var(--ph-gold);
+  border: 1px solid var(--ph-gold);
+  color: #1c1f22;
+  box-shadow: none;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.inline-info-bar, .buildings-info-bar) .btn-primary:disabled {
+  opacity: 0.4;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.inline-info-bar, .buildings-info-bar) .btn-ghost {
+  background: transparent;
+  border: 1px solid rgba(163, 156, 144, 0.55);
+  color: var(--ph-text);
+}
+
+.phone-action-prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.phone-action-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.phone-action-copy b {
+  font-family: 'Noto Serif JP', serif;
+  font-size: 14px;
+  color: var(--ph-gold);
+}
+
+.phone-action-copy span {
+  font-size: 12px;
+  color: var(--ph-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.phone-action-progress {
+  margin-left: auto;
+  font-family: 'Noto Serif JP', serif;
+  font-size: 14px;
+  color: var(--ph-text);
+  white-space: nowrap;
+}
+
+/* 何もしていないのに光り続ける演出は止める */
+.game-layout.phone-landscape.phone-landscape.phone-landscape :is(.workplace-available, .hand-card-playable, .opponent-card-active, .worker-available-pulse) {
+  animation: none !important;
+  box-shadow: none;
+}
+
+/* ---------- 押したときの詳しい表示・相手の画面・メニュー ---------- */
+.ph-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px max(env(safe-area-inset-right), 12px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 12px);
+  background: rgba(12, 13, 14, 0.86);
+  color: #ECE6DA;
+  font-family: 'Noto Sans JP', system-ui, sans-serif;
+}
+
+.ph-sheet {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: 640px;
+  width: 100%;
+}
+
+.ph-sheet-art {
+  position: relative;
+  flex: 0 0 auto;
+  height: min(280px, calc(100dvh - 40px));
+  aspect-ratio: 57 / 88;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #151514;
+  box-shadow: 0 10px 30px #000;
+}
+
+.ph-sheet-art > :is(.paper-card-face-image, img) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ph-sheet-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ph-sheet-text h2 {
+  margin: 0 0 8px;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 900;
+  font-size: 24px;
+  color: #F2ECE0;
+}
+
+.ph-sheet-body p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.ph-sheet-stats {
+  color: #E9D9A6;
+}
+
+.ph-sheet-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #ECE6DA;
+}
+
+.ph-sheet-status.muted {
+  color: #E8A08F;
+}
+
+.ph-sheet-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.ph-btn {
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 18px;
+  border: 1px solid rgba(163, 156, 144, 0.55);
+  border-radius: 3px;
+  background: transparent;
+  color: #ECE6DA;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.ph-btn-primary {
+  border-color: #D9B95C;
+  background: #D9B95C;
+  color: #1c1f22;
+  font-weight: 700;
+}
+
+.ph-opp-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+}
+
+.ph-opp-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ph-opp-sheet-head h2 {
+  margin: 0;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 900;
+  font-size: 22px;
+}
+
+.ph-opp-sheet-head .ph-money {
+  margin-left: auto;
+  font-size: 20px;
+}
+
+.ph-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: #A39C90;
+}
+
+.ph-opp-sheet-label {
+  margin: 8px 0 4px;
+  font-size: 11px;
+  color: #A39C90;
+}
+
+.ph-opp-sheet-label b {
+  font-family: 'Noto Serif JP', serif;
+  font-size: 13px;
+  color: #ECE6DA;
+}
+
+.ph-opp-sheet-cards {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 10px;
+  scrollbar-width: thin;
+}
+
+.ph-opp-sheet-card {
+  position: relative;
+  flex: 0 0 auto;
+  height: min(160px, calc(100dvh - 150px));
+  aspect-ratio: 57 / 88;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #151514;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.7);
+}
+
+.ph-opp-sheet-card > :is(.paper-card-face-image, img) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.ph-empty {
+  color: #A39C90;
+  font-size: 13px;
+}
+
+.ph-opp-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.ph-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.ph-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(163, 156, 144, 0.4);
+  border-radius: 3px;
+  background: transparent;
+  color: #A39C90;
+  font-family: 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.ph-tab.on {
+  border-color: #D9B95C;
+  background: #D9B95C;
+  color: #1c1f22;
+}
+
+.ph-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(180px, 1fr));
+  gap: 8px;
+  width: min(460px, 100%);
+}
+
+.ph-menu-item {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid rgba(236, 230, 218, 0.18);
+  border-radius: 4px;
+  background: rgba(42, 46, 51, 0.9);
+  color: #ECE6DA;
+  font-size: 14px;
+  font-family: inherit;
+  text-align: left;
+}
+
+.ph-menu-close {
+  grid-column: 1 / -1;
+  text-align: center;
+  background: transparent;
+}
+
+/* 古い ⓘ ダイアログ（早見表）の見た目もそろえる */
+.phone-landscape ~ * .phone-board-dialog,
+.phone-board-dialog {
+  background: #24282c;
+  border: 1px solid rgba(236, 230, 218, 0.14);
+}
