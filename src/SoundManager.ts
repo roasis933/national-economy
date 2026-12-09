@@ -11,8 +11,31 @@ export type SFXType =
     'draw' | 'coin_get' | 'coin_pay' | 'marker' | 'error' | 'cancel' |
     'round_start' | 'sell' | 'debt' | 'build_heavy' | 'click_heavy';
 
+const SFX_TYPES: SFXType[] = [
+    'click', 'place', 'build', 'payday', 'win', 'discard',
+    'draw', 'coin_get', 'coin_pay', 'marker', 'error', 'cancel',
+    'round_start', 'sell', 'debt', 'build_heavy', 'click_heavy',
+];
+
+/**
+ * iPhone（iOS 16.4+ の Safari）で、このページの音を「環境音」として扱わせる。
+ * これがないと、音を鳴らした瞬間に、ほかのアプリで聴いている曲が止まる。
+ * 対応していないブラウザでは何もしない。
+ */
+function applyAmbientAudioSession() {
+    try {
+        const session = (navigator as any).audioSession;
+        if (session && session.type !== 'ambient') session.type = 'ambient';
+    } catch {
+        // 設定できなくてもゲームは続ける
+    }
+}
+
 class SoundManager {
     private bgm: HTMLAudioElement | null = null;
+    /** 効果音用。HTMLAudioElement と違い、iPhone で再生のたびに音声を奪わない */
+    private audioCtx: AudioContext | null = null;
+    private sfxBuffers = new Map<SFXType, Promise<AudioBuffer | null>>();
     private sfxVolume: number = 0.5;
     private bgmVolume: number = 0.12;
     private cpuMoveDelay: number = 500; // デフォルト 0.5秒
@@ -31,6 +54,49 @@ class SoundManager {
 
         const savedCpuDelay = localStorage.getItem('ne_cpu_delay');
         if (savedCpuDelay !== null) this.cpuMoveDelay = parseInt(savedCpuDelay);
+
+        applyAmbientAudioSession();
+        // iPhone では、音の再生を始められるのは画面に触れた直後だけ。
+        // 最初のタッチで効果音の準備を始め、止まった音声（電話の着信後など）も再開する。
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pointerdown', () => this.unlockAudio(), { capture: true });
+        }
+    }
+
+    /** 効果音用の AudioContext を用意し、止まっていれば再開する */
+    private unlockAudio(): AudioContext | null {
+        applyAmbientAudioSession();
+        if (!this.audioCtx) {
+            const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+            if (!Ctor) return null;
+            try {
+                this.audioCtx = new Ctor();
+            } catch {
+                return null;
+            }
+            SFX_TYPES.forEach(type => this.loadSFX(type));
+        }
+        if (this.audioCtx.state !== 'running') {
+            this.audioCtx.resume().catch(() => { /* 次のタッチで再試行 */ });
+        }
+        return this.audioCtx;
+    }
+
+    /** 効果音ファイルを一度だけ読み込み、使い回す */
+    private loadSFX(type: SFXType): Promise<AudioBuffer | null> {
+        let pending = this.sfxBuffers.get(type);
+        if (!pending) {
+            const ctx = this.audioCtx!;
+            pending = fetch(`${BASE}audio/sfx_${type}.mp3`)
+                .then(res => {
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res.arrayBuffer();
+                })
+                .then(data => ctx.decodeAudioData(data))
+                .catch(() => null);
+            this.sfxBuffers.set(type, pending);
+        }
+        return pending;
     }
 
     /** BGMトラック定義 */
@@ -213,23 +279,30 @@ class SoundManager {
 
     /** 効果音の再生 */
     playSFX(type: SFXType) {
-        if (this.isMuted) return;
+        if (this.isMuted || this.sfxVolume <= 0) return;
 
-        // パスを決定（Viteのベースパスを使用）
-        const src = `${BASE}audio/sfx_${type}.mp3`;
-        const audio = new Audio(src);
-        audio.volume = this.sfxVolume;
-        audio.play().catch(e => {
-            // ファイルがない場合はエラーを無視（またはシンセサイザー音で代用）
-            // console.warn(`SFX file not found: ${src}`);
-            this.playFallbackBeep(type);
+        const ctx = this.unlockAudio();
+        if (!ctx) return; // Web Audio が無い環境では鳴らさない（音声を奪わないことを優先）
+
+        this.loadSFX(type).then(buffer => {
+            if (this.isMuted) return;
+            if (!buffer) {
+                this.playFallbackBeep(ctx, type);
+                return;
+            }
+            const source = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            source.buffer = buffer;
+            gain.gain.value = this.sfxVolume;
+            source.connect(gain);
+            gain.connect(ctx.destination);
+            source.start();
         });
     }
 
     /** 音声ファイルがない場合の仮の音（Web Audio API） */
-    private playFallbackBeep(type: SFXType) {
+    private playFallbackBeep(ctx: AudioContext, type: SFXType) {
         try {
-            const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
 
