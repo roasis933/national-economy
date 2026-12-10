@@ -148,6 +148,7 @@ export interface GameState {
     learnedMatch?: {
         seed: number;
         selection: 'argmax' | 'sample';
+        searchSeed?: number;
         actions: { round: number; player: string; move: string; args: (string | number)[] }[];
     };
     version: GameVersion;

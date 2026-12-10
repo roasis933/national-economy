@@ -2,29 +2,21 @@ import type { Game } from 'boardgame.io';
 import { INVALID_MOVE } from 'boardgame.io/core';
 import { NationalEconomy } from './game';
 import { learnedFrame } from './learnedObservation';
-import { decide, loadNet, samplerRng, type Net, type NetSpec } from './learnedPolicy';
+import { decide, loadNet, samplerRng, type Net } from './learnedPolicy';
+import { fetchLearnedSpec, LEARNED_MODEL, LEARNED_MODEL_SHA256 } from './learnedModel';
+import { LEARNED_SEARCH_REVISION } from './learnedSearchProtocol';
 import type { GameState } from './types';
 
 type MatchRecord = NonNullable<GameState['learnedMatch']>;
 export type LearnedSelection = MatchRecord['selection'];
-export const LEARNED_MODEL = 'home-p4-16-v3-ft-lr1e4/policy-800.pt';
-export const LEARNED_MODEL_SHA256 = '017bfc557e8a081da16b5b6d6c6e012fa805ab183abb4b4927e4bea0dc5d65d5';
+export { LEARNED_MODEL, LEARNED_MODEL_SHA256 } from './learnedModel';
 const REPLAY_KEY = 'ne-learned-replay-';
 const LATEST_REPLAY_KEY = REPLAY_KEY + 'latest';
 
 let policyRequest: Promise<Net> | undefined;
 
 export function loadLearnedPolicy(): Promise<Net> {
-    policyRequest ??= fetch(`${import.meta.env.BASE_URL}ai/glory-r2-v3.json`)
-        .then(async response => {
-            if (!response.ok) throw new Error('学習AIのファイルを読み込めませんでした');
-            const spec: NetSpec & { name: string; obs_version: number; ruleset: string; sha256: string } = await response.json();
-            if (spec.name !== LEARNED_MODEL || spec.sha256 !== LEARNED_MODEL_SHA256 ||
-                spec.obs_version !== 3 || spec.ruleset !== 'r2' || spec.width !== 64) {
-                throw new Error('学習AIのファイルが対戦設定と一致しません');
-            }
-            return loadNet(spec);
-        })
+    policyRequest ??= fetchLearnedSpec().then(loadNet)
         .catch(error => {
             policyRequest = undefined;
             throw error;
@@ -32,25 +24,27 @@ export function loadLearnedPolicy(): Promise<Net> {
     return policyRequest;
 }
 
-export function chooseLearnedMove(net: Net, G: GameState, actor: string, currentPlayer: string) {
+export function chooseLearnedMove(net: Net, G: GameState, actor: string, currentPlayer: string,
+    frame = learnedFrame(G, Number(actor), currentPlayer)) {
     const record = G.learnedMatch;
     if (!record) throw new Error('学習AIの対戦記録がありません');
-    const { x, a, candidates } = learnedFrame(G, Number(actor), currentPlayer);
+    const { x, a, candidates } = frame;
     if (net.inputSize !== x.length) throw new Error('学習AIの入力サイズが一致しません');
     const rng = record.selection === 'sample' ? samplerRng(record.seed, record.actions.length) : null;
     const [moveName, arg] = candidates[decide(net, x, a, rng).index].move;
     return { moveName, args: arg === undefined ? [] : [arg] };
 }
 
-export function createLearnedGame(seed: number, selection: LearnedSelection): Game<GameState> {
+export function createLearnedGame(seed: number, selection: LearnedSelection, searchSeed?: number): Game<GameState> {
     const moves = Object.fromEntries(Object.entries(NationalEconomy.moves!)
         .filter(([name]) => !name.startsWith('debug_'))
         .map(([name, move]) => [name, ((context, ...args) => {
             const { G, ctx, playerID } = context;
             const round = G.round;
+            const player = playerID ?? ctx.currentPlayer;
             const result = move(context, ...args);
             if (result !== INVALID_MOVE) {
-                G.learnedMatch!.actions.push({ round, player: playerID ?? ctx.currentPlayer, move: name, args });
+                G.learnedMatch!.actions.push({ round, player, move: name, args });
             }
             return result;
         }) satisfies NonNullable<Game<GameState>['moves']>[string]]));
@@ -59,7 +53,7 @@ export function createLearnedGame(seed: number, selection: LearnedSelection): Ga
         ...NationalEconomy,
         setup(api) {
             const G = NationalEconomy.setup!(api, { version: 'glory', dealSeed: seed });
-            G.learnedMatch = { seed, selection, actions: [] };
+            G.learnedMatch = { seed, selection, searchSeed, actions: [] };
             return G;
         },
         moves,
@@ -74,6 +68,7 @@ export function learnedReplayJSON(record: MatchRecord, finalScores?: GameState['
         policy: LEARNED_MODEL, policySha256: LEARNED_MODEL_SHA256,
         humanSeat: 0, cpuSeats: [1, 2, 3],
         ...record,
+        ...(record.searchSeed === undefined ? {} : { searchRevision: LEARNED_SEARCH_REVISION }),
         finalScores: finalScores?.map(({ playerIndex, score }) => ({ playerIndex, score })),
     }, null, 2);
 }

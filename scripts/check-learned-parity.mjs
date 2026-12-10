@@ -1,36 +1,87 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, unlink, rmdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { stagePinnedSearch } from './import-learned-search.mjs';
 
 // Compile both implementations into temporary files outside either checkout.
 const research = path.resolve(process.argv[2] ?? '../glory-rl');
 const temp = await mkdtemp(path.join(tmpdir(), 'ne-learned-parity-'));
-const outputs = [];
 async function bundle(name, modules) {
     const outfile = path.join(temp, name + '.cjs');
-    outputs.push(outfile);
     await build({
         stdin: {
             contents: modules.map(file => `export * from ${JSON.stringify(file)};`).join('\n'),
             resolveDir: process.cwd(),
         },
         bundle: true, platform: 'node', format: 'cjs', outfile, logLevel: 'error',
+        nodePaths: [path.resolve('node_modules')],
         define: { __PROF__: 'false' },
     });
     return (await import(pathToFileURL(outfile).href)).default;
 }
 
 try {
-    const reference = await bundle('reference', [path.join(research, 'environment.ts'), path.join(research, 'policy.ts')]);
+    const pinned = path.join(temp, 'pinned');
+    await stagePinnedSearch(pinned, research, process.cwd());
+    const reference = await bundle('reference', ['environment.ts', 'policy.ts', 'search.ts'].map(file => path.join(pinned, file)));
     const web = await bundle('web', ['./src/learnedMatch.ts', './src/learnedObservation.ts', './src/learnedPolicy.ts']);
+    const browser = await bundle('browser', ['./src/runLearnedSearch.ts', './src/learnedSearchEngine.mjs']);
     const spec = JSON.parse(await readFile(new URL('../public/ai/glory-r2-v3.json', import.meta.url), 'utf8'));
     const referenceNet = reference.loadNet(spec);
     const webNet = web.loadNet(spec);
+    const searchNet = browser.loadNet(spec);
+    const searchSeed = 549103;
     let checked = 0;
+    let checkedAfterReshuffle = false;
     const phases = new Set();
+
+    function request(G, actor, currentPlayer) {
+        const { x, a, candidates } = web.learnedFrame(G, actor, currentPlayer);
+        const { seed, actions } = G.learnedMatch;
+        return { seed, searchSeed, position: actions.length, actions,
+            expected: { actor, round: G.round, dealRuntime: G.dealRuntime, x, a, moves: candidates.map(({ move }) => move) } };
+    }
+
+    // Undo a payment selection and cancel a real Web construction. The board returns to the
+    // original decision, so the pinned engine can search that same position without replay support.
+    {
+        const seed = 7;
+        const match = new reference.Match(seed, true, 'glory', 3, 'r2');
+        const game = web.createLearnedGame(seed, 'argmax', searchSeed);
+        const ctx = { numPlayers: 4, currentPlayer: String(match.actor), playOrderPos: match.actor };
+        const G = game.setup({ ctx });
+        const execute = (move, ...args) => assert.notEqual(typeof game.moves[move]({ G, ctx, events: {}, playerID: ctx.currentPlayer }, ...args), 'string', move);
+        const carpenter = G.publicWorkplaces.find(workplace => workplace.specialEffect === 'build');
+        execute('placeWorker', carpenter.id);
+        const [, card] = web.learnedFrame(G, match.actor, ctx.currentPlayer).candidates[0].move;
+        execute('selectBuildCard', card);
+        assert.equal(G.phase, 'discard');
+        const [, payment] = web.learnedFrame(G, match.actor, ctx.currentPlayer).candidates[0].move;
+        execute('toggleDiscard', payment);
+        execute('toggleDiscard', payment);
+        execute('cancelAction');
+        assert.equal(G.phase, 'work');
+        const job = request(G, match.actor, ctx.currentPlayer);
+        const expected = reference.searchDecide(match, referenceNet, browser.SEARCH_OPTIONS, browser.searchRuntime(searchSeed, job.position));
+        assert.equal(expected.searched, true);
+        assert.deepEqual(browser.runLearnedSearch(job, searchNet), expected, 'human undo/cancel search parity');
+        assert.equal(browser.runLearnedSearch({ ...job, expected: { ...job.expected,
+            dealRuntime: { ...job.expected.dealRuntime, uid: job.expected.dealRuntime.uid + 1 } } }, searchNet), null, 'drift rejects search');
+
+        const altered = new browser.Match(seed, false, 'glory', 3, 'r2');
+        altered.state.deck.reverse();
+        altered.runtime.rng ^= 0xff15aa;
+        const hiddenSeats = [0, 1, 2, 3].filter(seat => seat !== match.actor);
+        const first = altered.state.players[hiddenSeats[0]];
+        const second = altered.state.players[hiddenSeats[1]];
+        [first.hand, second.hand] = [second.hand, first.hand];
+        assert.deepEqual(browser.searchDecide(altered, searchNet, browser.SEARCH_OPTIONS, browser.searchRuntime(searchSeed, job.position)),
+            expected, 'search independent of actual hidden hand, deck order and RNG');
+        console.log(`Search after human undo/cancel: matching move and gains (${expected.rollouts} rollouts).`);
+    }
 
     // The original research engine matches payment rules by card name. Web intentionally
     // differs only when a card named モダニズム建設 is being built with an ordinary action.
@@ -55,6 +106,11 @@ try {
         assert.deepEqual(match.legal().map(({ move }) => move), [['confirmDiscard']], action);
         assert.deepEqual(actual.candidates.map(({ move }) => move), action === 'build'
             ? [['toggleDiscard', 3], ['toggleDiscard', 4]] : [['confirmDiscard']], action);
+
+        const replay = new browser.Match(7, false, 'glory', 3, 'r2');
+        Object.assign(replay.state, structuredClone(match.state));
+        if (action === 'build') assert.throws(() => replay.replayAcceptedMove(['confirmDiscard']), /probe and commit disagreed/);
+        else assert.doesNotThrow(() => replay.replayAcceptedMove(['confirmDiscard']));
     }
     console.log('Modernism payment: same observation, ordinary build rejects the premature confirmation on Web.');
 
@@ -63,12 +119,14 @@ try {
         const game = web.createLearnedGame(seed, 'argmax');
         const ctx = { numPlayers: 4, currentPlayer: '0', playOrderPos: 0 };
         const G = game.setup({ ctx });
+        const initialDealRng = G.dealRuntime.rng;
         ctx.currentPlayer = String(G.startPlayer);
         const events = { endTurn({ next } = {}) {
             ctx.currentPlayer = next ?? String((Number(ctx.currentPlayer) + 1) % 4);
             ctx.playOrderPos = Number(ctx.currentPlayer);
         } };
         const testedPrivacy = new Set();
+        const searchedRounds = new Set();
         let steps = 0;
         while (!match.done) {
             const actor = match.actor;
@@ -79,6 +137,21 @@ try {
             assert.deepEqual(actual.x, expected.x, 'observation: ' + at);
             assert.deepEqual(actual.a, expected.a, 'features: ' + at);
             assert.deepEqual(actual.candidates.map(candidate => candidate.move), match.legal().map(candidate => candidate.move), 'moves: ' + at);
+            if (seed === 71 && [3, 8].includes(G.round) && G.phase === 'work' && actual.a.length > 1 && !searchedRounds.has(G.round)) {
+                const job = request(G, actor, ctx.currentPlayer);
+                const expectedSearch = reference.searchDecide(match, referenceNet, browser.SEARCH_OPTIONS, browser.searchRuntime(searchSeed, steps));
+                assert.deepEqual(browser.runLearnedSearch(job, searchNet), expectedSearch, 'search move and gains: ' + at);
+                searchedRounds.add(G.round);
+                console.log(`Search round ${G.round}: matching move and gains (${expectedSearch.rollouts} rollouts).`);
+            }
+            if (!checkedAfterReshuffle && G.dealRuntime.rng !== initialDealRng && G.phase === 'work' && actual.a.length > 1) {
+                const job = request(G, actor, ctx.currentPlayer);
+                const expectedSearch = reference.searchDecide(match, referenceNet, browser.SEARCH_OPTIONS, browser.searchRuntime(searchSeed, steps));
+                assert.equal(expectedSearch.searched, true, 'search must run after reshuffle: ' + at);
+                assert.deepEqual(browser.runLearnedSearch(job, searchNet), expectedSearch, 'search after reshuffle: ' + at);
+                checkedAfterReshuffle = true;
+                console.log(`Search after reshuffle (${at}): matching move and gains.`);
+            }
             for (const sampling of [false, true]) {
                 const expectedRng = sampling ? reference.samplerRng(seed, steps) : null;
                 const actualRng = sampling ? web.samplerRng(seed, steps) : null;
@@ -115,6 +188,7 @@ try {
         }
         assert.equal(G.phase, 'gameEnd');
         assert.equal(G.round, 9);
+        if (seed === 71) assert.deepEqual([...searchedRounds], [3, 8]);
         const referenceResult = match.result();
         for (const [rank, { playerIndex, score }] of G.finalScores.entries()) {
             assert.equal(score, referenceResult.points[playerIndex]);
@@ -134,8 +208,8 @@ try {
         checked += steps;
         console.log(`seed=${seed}: 9 rounds, ${steps} matching decisions`);
     }
+    assert.ok(checkedAfterReshuffle, 'no search tested after reshuffle');
     console.log(`Parity passed: ${checked} decisions across ${phases.size} phases (${[...phases].join(', ')}).`);
 } finally {
-    await Promise.all(outputs.map(file => unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; })));
-    await rmdir(temp);
+    await rm(temp, { recursive: true, force: true });
 }

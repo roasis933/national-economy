@@ -259,3 +259,105 @@ test('@landscape-phone カード一覧で絞り込み、詳細を閉じても検
     await page.getByRole('button', { name: 'タイトルへ', exact: true }).tap();
     await expect(page.getByRole('button', { name: 'ローカル対戦', exact: true })).toBeVisible();
 });
+
+for (const [workerMode, description] of [['working', 'Workerで'], ['unavailable', 'Workerが起動しなくても'], ['timeout', 'Workerが応答しなくても']] as const) {
+    test(`@landscape-phone 探索あり戦で${description}対戦が進む`, async ({ page }) => {
+        await page.addInitScript(workerMode => {
+            const randomValues = crypto.getRandomValues.bind(crypto);
+            let seedCall = 0;
+            crypto.getRandomValues = array => {
+                if (array instanceof Uint32Array && array.length === 1) {
+                    array[0] = seedCall++ === 0 ? 7 : 549103;
+                    return array;
+                }
+                return randomValues(array);
+            };
+            if (workerMode === 'timeout') {
+                const setTimeout = window.setTimeout.bind(window);
+                window.setTimeout = (callback, ms, ...args) => setTimeout(callback, ms === 12_000 ? 100 : ms, ...args);
+            }
+            const NativeWorker = window.Worker;
+            window.Worker = class extends NativeWorker {
+                constructor(url: URL | string, options?: WorkerOptions) {
+                    const isSearch = String(url).includes('learnedSearchWorker');
+                    if (isSearch && workerMode === 'unavailable') throw new Error('Test: search worker unavailable');
+                    super(url, options);
+                    if (isSearch && workerMode === 'timeout') {
+                        this.postMessage = () => {};
+                        const terminate = this.terminate.bind(this);
+                        this.terminate = () => {
+                            document.documentElement.dataset.searchReply = 'terminated';
+                            terminate();
+                        };
+                    }
+                    if (isSearch) this.addEventListener('message', ({ data }) => {
+                        document.documentElement.dataset.searchReply = 'index' in data ? 'ok' : data.error;
+                    });
+                }
+            };
+        }, workerMode);
+        await openLocalSetup(page);
+        await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
+        const mode = page.getByRole('combobox', { name: '探索モード' });
+        await expect(mode).toHaveValue('fast');
+        await mode.selectOption('search');
+        await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
+        await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+        if (workerMode !== 'unavailable') {
+            await expect(page.locator('html')).toHaveAttribute('data-search-reply', workerMode === 'timeout' ? 'terminated' : 'ok', { timeout: 15_000 });
+        }
+        await expect.poll(() => page.evaluate(() => {
+            const key = localStorage.getItem('ne-learned-replay-latest');
+            const replay = key && JSON.parse(localStorage.getItem(key) ?? '{}');
+            return replay?.actions?.length > 0 ? replay.searchSeed : null;
+        }), { timeout: 15_000 }).toBe(549103);
+        await expect(page.locator('.learned-match-error')).toHaveCount(0);
+    });
+}
+
+test('@landscape-phone 探索で選んだ配置はCPU設定を閉じてから確定する', async ({ page }) => {
+    await page.addInitScript(() => {
+        const fillRandomValues = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = array => {
+            if (array instanceof Uint32Array && array.length === 1) {
+                array[0] = 7;
+                return array;
+            }
+            return fillRandomValues(array);
+        };
+        const NativeWorker = window.Worker;
+        window.Worker = class extends NativeWorker {
+            constructor(url: URL | string, options?: WorkerOptions) {
+                super(url, options);
+                if (String(url).includes('learnedSearchWorker')) this.postMessage = request => {
+                    const index = request.expected.moves.findIndex((move: string[]) => move[1] === 'quarry');
+                    setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { position: request.position, index } })), 0);
+                };
+            }
+        };
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+            if (typeof options === 'object' && options.duration === 220 && this instanceof HTMLImageElement && this.parentElement === document.body) {
+                document.documentElement.dataset.cpuFlight = 'started';
+                return animate.call(this, frames, { ...options, duration: 1_500 });
+            }
+            return animate.call(this, frames, options);
+        };
+    });
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: '学習AIと対戦', exact: true }).tap();
+    await page.getByRole('combobox', { name: '探索モード' }).selectOption('search');
+    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    await expect(page.locator('html')).toHaveAttribute('data-cpu-flight', 'started');
+    await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+    await page.getByRole('button', { name: 'CPUの設定', exact: true }).tap();
+    const firstMove = () => page.evaluate(() => {
+        const key = localStorage.getItem('ne-learned-replay-latest');
+        return key ? JSON.parse(localStorage.getItem(key) ?? '{}').actions?.[0]?.args?.[0] ?? null : null;
+    });
+    await page.waitForTimeout(1_550); // Longer than the controlled, interrupted flight.
+    expect(await firstMove()).toBeNull();
+    await page.getByRole('button', { name: '保存して閉じる', exact: true }).tap();
+    await expect.poll(firstMove).toBe('quarry'); // The unchanged policy chooses school for this deal.
+});

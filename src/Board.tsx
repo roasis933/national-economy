@@ -10,6 +10,8 @@ import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
 import { decideCPUMove } from './bots';
 import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, saveLearnedReplay } from './learnedMatch';
+import { learnedFrame } from './learnedObservation';
+import { createLearnedSearchClient } from './learnedSearchClient';
 import type { CPUConfig } from './App';
 import { soundManager } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
@@ -814,6 +816,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     };
     const [showLog, setShowLog] = useState(false);
     const [learnedError, setLearnedError] = useState(false);
+    const [searchPosition, setSearchPosition] = useState<number | null>(null);
+    const searchClient = useRef<ReturnType<typeof createLearnedSearchClient> | null>(null);
+    const currentLearnedMatch = useRef(rawG.learnedMatch);
+    currentLearnedMatch.current = rawG.learnedMatch;
+    useEffect(() => () => searchClient.current?.dispose(), []);
     useEffect(() => {
         if (rawG.learnedMatch) saveLearnedReplay(rawG.learnedMatch, rawG.finalScores);
     }, [rawG.learnedMatch, rawG.finalScores]);
@@ -1742,10 +1749,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const cpuMoveSignatureRef = useRef<string>('');
     // フォールバック: signatureが一定時間変わらない場合にリセットするためのタイマー
     const cpuStuckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // CPUミープル飛行完了待ちタイマー（cleanup用）
-    const cpuAnimTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!cpuConfig?.enabled || learnedError) return;
         if (G.phase === 'gameEnd') return;
         if (showCpuSettings) return; // 設定中は停止
@@ -1781,15 +1785,44 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
         // SoundManagerから常に最新の設定を取得（cpuConfig.moveDelayは無視）
         const delay = soundManager.getSettings().cpuMoveDelay;
-        const timer = setTimeout(() => {
+        const search = new AbortController();
+        let cancelPlacement: (() => void) | undefined;
+        let searchStarted = false;
+        const timer = setTimeout(async () => {
             // タイマー発火時にも再チェック（P2Pのみ）
             if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
 
             let action;
             try {
-                action = cpuConfig.learned
-                    ? chooseLearnedMove(cpuConfig.learned.net, G, activePid, curPid)
-                    : decideCPUMove(G, activePid, cpuConfig.difficulty);
+                const learned = cpuConfig.learned;
+                if (learned) {
+                    const frame = learnedFrame(G, Number(activePid), curPid);
+                    action = chooseLearnedMove(learned.net, G, activePid, curPid, frame);
+                    const record = G.learnedMatch;
+                    if (record?.searchSeed !== undefined && G.dealRuntime && G.phase === 'work' && frame.candidates.length > 1) {
+                        const position = record.actions.length;
+                        searchStarted = true;
+                        setSearchPosition(position);
+                        searchClient.current ??= createLearnedSearchClient();
+                        const index = await searchClient.current.decide({
+                            position, seed: record.seed, searchSeed: record.searchSeed, actions: record.actions,
+                            expected: {
+                                round: G.round, actor: Number(activePid), dealRuntime: G.dealRuntime,
+                                x: frame.x, a: frame.a, moves: frame.candidates.map(candidate => candidate.move),
+                            },
+                        }, search.signal);
+                        if (search.signal.aborted || currentLearnedMatch.current?.seed !== record.seed ||
+                            currentLearnedMatch.current.actions.length !== position) return;
+                        setSearchPosition(null);
+                        const chosen = index === undefined ? undefined : frame.candidates[index];
+                        if (chosen) {
+                            const [moveName, arg] = chosen.move;
+                            action = { moveName, args: arg === undefined ? [] : [arg] };
+                        }
+                    }
+                } else {
+                    action = decideCPUMove(G, activePid, cpuConfig.difficulty);
+                }
             } catch (error) {
                 if (!cpuConfig.learned) throw error;
                 console.error(error);
@@ -1849,7 +1882,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 fill: 'forwards',
                             });
 
+                            cancelPlacement = () => {
+                                anim.onfinish = null;
+                                anim.cancel();
+                                meeple.remove();
+                                cpuAnimInProgressRef.current = false;
+                                if (cpuMoveSignatureRef.current === sig) cpuMoveSignatureRef.current = '';
+                            };
                             anim.onfinish = () => {
+                                if (search.signal.aborted) return;
+                                cancelPlacement = undefined;
                                 // 着地: リップル + move実行
                                 const rippleColor = action.moveName === 'placeWorker'
                                     ? 'var(--teal-60)'
@@ -1883,6 +1925,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
         return () => {
             clearTimeout(timer);
+            search.abort();
+            cancelPlacement?.();
+            if (searchStarted) setSearchPosition(null);
             if (cpuStuckTimerRef.current) clearTimeout(cpuStuckTimerRef.current);
         };
     }, [G, curPid, cpuConfig, moves, showCpuSettings, playerID, drawAnimTick, learnedError]);
@@ -2202,10 +2247,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const paysWithModernism = usesModernismPayment(rawG);
     const discardSelectionValue = discardPaymentValue(myPlayer.hand, discardState?.selectedIndices ?? [], paysWithModernism);
     const isLearnedMatch = !!rawG.learnedMatch;
+    const searching = isCpuTurn && searchPosition !== null && searchPosition === rawG.learnedMatch?.actions.length;
     const localTurnLabel = G.phase === 'payday'
         ? (isMyTurn && !isCpuTurn ? (needsCleanup ? '給料日 · 手札の整理' : '給料日 · あなたの支払い') : '給料日 · 処理待ち')
         : isMyTurn && !isCpuTurn ? (isLearnedMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
-            : playerName(displayCurPid) + (isCpuTurn ? ' の手番 · AI' : ' のターン');
+            : playerName(displayCurPid) + (searching ? ' · 探索中' : isCpuTurn ? ' の手番 · AI' : ' のターン');
     const canConfirmDiscard = !!discardState && (paysWithModernism
         ? discardSelectionValue >= discardState.count
         : discardSelectionValue === discardState.count);
@@ -2841,7 +2887,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         {/* ターン表示 */}
                         <div className="turn-bar" style={{ marginBottom: 2, fontSize: 'var(--fs-lg)' }}>
                             {isLandscapePhone ? <span>{localTurnLabel}</span> : (
-                                <span>{playerName(displayCurPid)}{isCpuTurn ? ' の手番 · AI' : ' のターン'}</span>
+                                <span>{playerName(displayCurPid)}{searching ? ' · 探索中' : isCpuTurn ? ' の手番 · AI' : ' のターン'}</span>
                             )}
                         </div>
 

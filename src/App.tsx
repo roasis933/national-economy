@@ -38,7 +38,7 @@ export type CPUConfig = {
     cpuPlayers: string[];
     difficulty: AIDifficulty;
     moveDelay: number;
-    learned?: { net: Net; seed: number; selection: LearnedSelection };
+    learned?: { net: Net; seed: number; selection: LearnedSelection; searchSeed?: number };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
@@ -561,6 +561,7 @@ function LocalSetupScreen({ onStart, onBack }: {
     const [cpuPlayerFlags, setCpuPlayerFlags] = useState<boolean[]>([true, true, true, true]);
     const [opponent, setOpponent] = useState<'standard' | 'learned'>('standard');
     const [selection, setSelection] = useState<LearnedSelection>('argmax');
+    const [searchEnabled, setSearchEnabled] = useState(false);
     const [loading, setLoading] = useState(false);
     const [startError, setStartError] = useState('');
     const savedReplay = opponent === 'learned' ? latestLearnedReplay() : null;
@@ -574,10 +575,11 @@ function LocalSetupScreen({ onStart, onBack }: {
             try {
                 const net = await loadLearnedPolicy();
                 const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+                const searchSeed = searchEnabled ? crypto.getRandomValues(new Uint32Array(1))[0] : undefined;
                 soundManager.setCPUMoveDelay(cpuMoveDelay);
                 onStart(4, 'glory', {
                     enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: 'heuristic',
-                    moveDelay: cpuMoveDelay, learned: { net, seed, selection },
+                    moveDelay: cpuMoveDelay, learned: { net, seed, selection: searchEnabled ? 'argmax' : selection, searchSeed },
                 });
             } catch {
                 setStartError('学習AIを読み込めませんでした。もう一度お試しください。');
@@ -626,12 +628,20 @@ function LocalSetupScreen({ onStart, onBack }: {
                         <div className="local-ai-settings">
                             <p>Glory・4人戦。P1があなた、P2〜P4が学習AIです。</p>
                             <label>
+                                探索モード
+                                <select value={searchEnabled ? 'search' : 'fast'} disabled={loading}
+                                    onChange={event => setSearchEnabled(event.target.value === 'search')}>
+                                    <option value="fast">探索なし（速い）</option>
+                                    <option value="search">探索あり（強い）</option>
+                                </select>
+                            </label>
+                            {searchEnabled ? <p>労働者を置く前に先を読みます。手番によって数秒かかります。</p> : <label>
                                 AIの手の選び方
                                 <select value={selection} onChange={event => setSelection(event.target.value as LearnedSelection)}>
                                     <option value="argmax">最有力の手を選ぶ</option>
                                     <option value="sample">評価に応じて抽選する</option>
                                 </select>
-                            </label>
+                            </label>}
                             <label>
                                 <span>AIの追加待ち時間 <strong>{cpuMoveDelay / 1000}秒</strong></span>
                                 <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
@@ -1414,14 +1424,15 @@ export default function App() {
                 }
                 const randomSeed = crypto.getRandomValues(new Uint32Array(1))[0];
                 const seed = randomSeed === learned.seed ? (randomSeed + 1) >>> 0 : randomSeed;
-                setConfig({ ...config, cpuConfig: { ...cpuConfig, learned: { ...learned, seed } }, previousReplay });
+                const searchSeed = learned.searchSeed === undefined ? undefined : crypto.getRandomValues(new Uint32Array(1))[0];
+                setConfig({ ...config, cpuConfig: { ...cpuConfig, learned: { ...learned, seed, searchSeed } }, previousReplay });
             };
             const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig}
                 onRematch={rematch} onExit={() => setScreen('menu')} previousReplay={config.previousReplay} />;
 
             // ゲーム初期化時にversionを渡すためのラッパー
             const gameWithVersion = config.cpuConfig.learned
-                ? createLearnedGame(config.cpuConfig.learned.seed, config.cpuConfig.learned.selection)
+                ? createLearnedGame(config.cpuConfig.learned.seed, config.cpuConfig.learned.selection, config.cpuConfig.learned.searchSeed)
                 : {
                     ...NationalEconomy,
                     setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config.version }),
