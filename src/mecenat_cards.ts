@@ -18,6 +18,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札が3枚になるまで消費財を引く',
+        image: '/cards/mecenat/potato_field.png',
     },
     {
         id: 'mc_cafeteria',
@@ -29,6 +30,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札を1枚捨て、家計から$8を得る',
+        image: '/cards/mecenat/cafeteria.png',
     },
     {
         id: 'mc_ironworks',
@@ -40,6 +42,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '自分の労働者が鉱山にいれば建物カードを2枚引く',
+        image: '/cards/mecenat/ironworks.png',
     },
     {
         id: 'mc_cemetery',
@@ -51,6 +54,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:手札が無いなら+8点',
+        image: '/cards/mecenat/cemetery.png',
     },
     {
         id: 'mc_shrine_carpenter',
@@ -62,6 +66,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '建物を1つ建てる / 勝利点カードを1枚得る',
+        image: '/cards/mecenat/shrine_carpenter.png',
     },
 
     // ============================================================
@@ -77,6 +82,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: 'カテゴリアイコンが3つ付いています（農業・工業・施設）',
+        image: '/cards/mecenat/old_town.png',
     },
     {
         id: 'mc_architecture_firm',
@@ -88,6 +94,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '施設の建物1つを建設コストを支払って建て、建物カードを2枚引く',
+        image: '/cards/mecenat/architecture_firm.png',
     },
     {
         id: 'mc_vegetable_garden',
@@ -99,6 +106,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '消費財を2枚引く / 勝利点カードを1枚得る',
+        image: '/cards/mecenat/vegetable_garden.png',
     },
     {
         id: 'mc_food_factory',
@@ -124,6 +132,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '家計から$20を得て、$10返す',
+        image: '/cards/mecenat/lottery.png',
     },
     {
         id: 'mc_fish_farm',
@@ -135,6 +144,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札に消費財があるなら消費財を3枚引く / 無いなら2枚引く',
+        image: '/cards/mecenat/fish_farm.png',
     },
 
     // ============================================================
@@ -150,6 +160,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:勝利点カードの得点2倍',
+        image: '/cards/mecenat/accounting_office.png',
     },
     {
         id: 'mc_tourist_ranch',
@@ -161,6 +172,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札にある消費財1枚につき家計から$4を得る',
+        image: '/cards/mecenat/tourist_ranch.png',
     },
     {
         id: 'mc_research_lab',
@@ -172,6 +184,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '建物カードを2枚引く / 勝利点カードを1枚得る',
+        image: '/cards/mecenat/research_lab.png',
     },
     {
         id: 'mc_train_station',
@@ -183,6 +196,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:所有する建物が6つ以上あるなら+18点',
+        image: '/cards/mecenat/train_station.png',
     },
     {
         id: 'mc_prefab_builder',
@@ -194,6 +208,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '資産価値10以下の建物を、建設コストを無視して1つ建てる',
+        image: '/cards/mecenat/prefab_builder.png',
     },
 
     // ============================================================
@@ -209,6 +224,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '建物を2つ同時に建てる / 手札が無くなったら建物カードを3枚引く',
+        image: '/cards/mecenat/earth_construction.png',
     },
     {
         id: 'mc_brewery',
@@ -220,6 +236,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '消費財を4枚引いてこのカードの上に置く / 次ラウンド開始時に手札に加える',
+        image: '/cards/mecenat/brewery.png',
     },
     {
         id: 'mc_botanical_garden',
@@ -231,6 +248,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:所有する農業の建物が3つ以上あるなら+22点',
+        image: '/cards/mecenat/botanical_garden.png',
     },
     {
         id: 'mc_shipyard',
@@ -242,6 +260,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札を3枚捨て、建物カードを6枚引く',
+        image: '/cards/mecenat/shipyard.png',
     },
 
     // ============================================================
@@ -259,6 +278,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         effectText: '*所有する工業の建物1つにつき建設コスト-1 / 建物カードを3枚引く',
         variableCostType: 'per_factory',
         variableCostParam: 1,
+        image: '/cards/mecenat/industrial_park.png',
     },
     {
         id: 'mc_museum',
@@ -270,6 +290,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '得点のみで特に機能はありません',
+        image: '/cards/mecenat/museum.png',
     },
     {
         id: 'mc_amusement_park',
@@ -281,6 +302,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '手札を2枚捨て、家計から$25を得る',
+        image: '/cards/mecenat/amusement_park.png',
     },
     {
         id: 'mc_export_port',
@@ -292,6 +314,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:所有する工業の建物が2つ以上あるなら+24点',
+        image: '/cards/mecenat/export_port.png',
     },
 
     // ============================================================
@@ -307,6 +330,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: false,
         consumeOnUse: false,
         effectText: '建物カードを4枚引く',
+        image: '/cards/mecenat/petrochemical_complex.png',
     },
     {
         id: 'mc_investment_bank',
@@ -318,6 +342,7 @@ export const MECENAT_CARD_DEFS: CardDef[] = [
         unsellable: true,
         consumeOnUse: false,
         effectText: '終了時:所有する施設の建物が4つ以上あるなら+30点',
+        image: '/cards/mecenat/investment_bank.png',
     },
 
     // ============================================================

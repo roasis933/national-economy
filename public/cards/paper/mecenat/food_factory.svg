@@ -10,9 +10,6 @@
     <clipPath clipPathUnits="userSpaceOnUse" id="clipCard">
       <rect width="150.8125" height="232.83333" x="0" y="0" ry="9.5249996" />
     </clipPath>
-    <clipPath clipPathUnits="userSpaceOnUse" id="clipArt">
-      <rect width="150.8125" height="124.35416" x="0" y="0" ry="9.5249996" />
-    </clipPath>
     <clipPath clipPathUnits="userSpaceOnUse" id="clipPath17">
       <rect width="11.015289" height="8.5350256" x="79.368439" y="162.20195" />
     </clipPath>
@@ -29,15 +26,14 @@
     <rect fill="#141414" width="150.8125" height="108.47918" x="0" y="124.35416" />
     <text
        style="font-weight:600;font-size:11.2889px;font-family:'Yu Mincho',serif;text-anchor:middle;letter-spacing:2.38px;fill:#ffffff"
-       x="76.6"
+       x="76.60"
        y="138.48">食品工場</text>
     <rect fill="#ffffff" width="132.29167" height="0.26" x="9.2604141" y="142.875" />
     
       <g id="cond_box">
         <rect fill="none" stroke="#ffffff" stroke-width="0.30" width="132.0" height="27.5" x="9.40625" y="150.9" />
-        <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:end;fill:#ffffff" x="23.0" y="162.3">*</text>
-        <g transform="matrix(0.49,0,0,0.49,-41.2,152.1)">
-          
+        <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:start;fill:#ffffff" x="19.52" y="162.3">*</text>
+      <g transform="matrix(0.49,0,0,0.49,-40.29,152.10)">
     <g transform="translate(0.03647447,-0.87720693)">
       <circle style="fill:#65cc00" cx="142.57584" cy="15.35897" r="9.5" />
       <circle style="fill:#ffffff" cx="142.57584" cy="15.35897" r="8.5" />
@@ -53,16 +49,15 @@
         <rect style="fill:#ffffff" width="0.41395617" height="3.8079622" x="87.013557" y="98.252998" transform="matrix(0.80251477,-0.59663225,0.71132441,0.70286384,0,0)" />
         <path style="fill:#ffffff" d="m 140.72533,15.8156 c 1.09464,1.149821 0.77978,1.752333 0.20483,2.299649 -0.5749,0.547331 -1.19217,0.83219 -2.28679,-0.317634 -1.09465,-1.149824 -1.67717,-3.8463 -1.67717,-3.8463 0,0 2.66447,0.714465 3.7591,1.864288 z" />
       </g>
-    </g>
-        </g>
-        <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:start;fill:#ffffff" x="34.2" y="162.3">の建物を所有しているなら</text>
+    </g></g>
+      <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:start;fill:#ffffff" x="35.17" y="162.3">の建物を所有しているなら</text>
         <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="174.1">建設コスト－1</text>
       </g>
-      <text style="font-size:9.17224px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="192.6">手札を2枚捨て、</text>
-      <text style="font-size:9.17224px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="204.5">建物カードを4枚引く</text>
+      <text style="font-size:9.17px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="192.6">手札を2枚捨て、</text>
+      <text style="font-size:9.17px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="204.5">建物カードを4枚引く</text>
     <text
        style="font-weight:normal;font-size:6.8px;font-family:'Palatino Linotype',Georgia,'Times New Roman',serif;text-anchor:middle;letter-spacing:1.1px;fill:#8f824e"
-       x="75.40625"
+       x="75.95"
        y="224.45">MÉCÉNAT</text>
     <g transform="translate(-2.7708333)">
       
@@ -79,8 +74,8 @@
         <text style="font-weight:bold;font-size:9.87778px;font-family:'Bodoni MT','Times New Roman',Georgia,serif;text-anchor:middle;fill:#ffffff" x="25.0" y="30.8">12</text>
       </g>
       
-      <text style="font-weight:bold;font-size:12.6px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="24.2" y="17.3">2</text>
-      <text style="font-weight:bold;font-size:9.2px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="29.8" y="12.0">*</text>
+      <text style="font-weight:bold;font-size:12.6px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="24.0" y="17.5">2</text>
+      <text style="font-weight:bold;font-size:10.5px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="30.0" y="12.4">*</text>
     </g>
     <g transform="translate(-11.367503,2.9375)">
     <g transform="translate(0,-0.85896969)">

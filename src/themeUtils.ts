@@ -202,6 +202,7 @@ export function getThemedDeckFaceAssetPath(
 ): string | null {
     if (theme !== 'paper') return null;
     if (deckKind === 'consumable') return '/cards/paper/common/消費財.svg';
+    if (version === 'mecenat') return '/cards/paper/common/mecenat_back.svg';
     return version === 'glory'
         ? '/cards/paper/common/glory_back.svg'
         : '/cards/paper/common/progress_back.svg';
@@ -319,6 +320,7 @@ export function getResolvedDeckFaceAssetPath(
 ): string | null {
     if (theme !== 'paper') return getThemedDeckFaceAssetPath(deckKind, version, theme);
     if (deckKind === 'consumable') return getPaperNamedAssetPath('common/消費財.png');
+    if (version === 'mecenat') return getPaperNamedAssetPath('common/mecenat_back.png');
     return version === 'glory'
         ? getPaperNamedAssetPath('common/glory_back.png')
         : getPaperNamedAssetPath('common/progress_back.png');

@@ -10,9 +10,6 @@
     <clipPath clipPathUnits="userSpaceOnUse" id="clipCard">
       <rect width="150.8125" height="232.83333" x="0" y="0" ry="9.5249996" />
     </clipPath>
-    <clipPath clipPathUnits="userSpaceOnUse" id="clipArt">
-      <rect width="150.8125" height="124.35416" x="0" y="0" ry="9.5249996" />
-    </clipPath>
     <clipPath clipPathUnits="userSpaceOnUse" id="clipPath17">
       <rect width="11.015289" height="8.5350256" x="79.368439" y="162.20195" />
     </clipPath>
@@ -29,7 +26,7 @@
     <rect fill="#141414" width="150.8125" height="108.47918" x="0" y="124.35416" />
     <text
        style="font-weight:600;font-size:11.2889px;font-family:'Yu Mincho',serif;text-anchor:middle;letter-spacing:2.38px;fill:#ffffff"
-       x="76.6"
+       x="76.60"
        y="138.48">大聖堂</text>
     <rect fill="#ffffff" width="132.29167" height="0.26" x="9.2604141" y="142.875" />
     
@@ -50,12 +47,12 @@
       </g>
       <g id="cond_box">
         <rect fill="none" stroke="#ffffff" stroke-width="0.30" width="132.0" height="27.5" x="9.40625" y="176.5" />
-        <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="188.0">*勝利点カードを5枚以上</text>
+        <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="188">*勝利点カードを5枚以上</text>
         <text style="font-size:8.9px;font-family:'MS PGothic',sans-serif;text-anchor:middle;fill:#ffffff" x="75.40625" y="199.8">持っているなら建設コスト－4</text>
       </g>
     <text
        style="font-weight:normal;font-size:6.8px;font-family:'Palatino Linotype',Georgia,'Times New Roman',serif;text-anchor:middle;letter-spacing:1.1px;fill:#8f824e"
-       x="75.40625"
+       x="75.95"
        y="224.45">MÉCÉNAT</text>
     <g transform="translate(-2.7708333)">
       
@@ -72,8 +69,8 @@
         <text style="font-weight:bold;font-size:9.87778px;font-family:'Bodoni MT','Times New Roman',Georgia,serif;text-anchor:middle;fill:#ffffff" x="25.0" y="30.8">50</text>
       </g>
       
-      <text style="font-weight:bold;font-size:10.6px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="24.9" y="18.3">10</text>
-      <text style="font-weight:bold;font-size:8.4px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="29.5" y="9.4">*</text>
+      <text style="font-weight:bold;font-size:10.6px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="24.9" y="19.0">10</text>
+      <text style="font-weight:bold;font-size:9.8px;font-family:Gadugi,sans-serif;text-anchor:middle;fill:#ffffff" x="29.6" y="11.2">*</text>
     </g>
     <g transform="translate(-11.367503,2.9375)">
     <g transform="translate(0,-0.85896969)">
