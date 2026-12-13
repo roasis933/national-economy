@@ -33,6 +33,12 @@ export function discardPaymentValue(hand: Card[], selected: number[], modernism:
     return modernism ? selected.reduce((sum, i) => sum + (hand[i]?.defId === CONSUMABLE_DEF_ID ? 2 : 1), 0) : selected.length;
 }
 
+export function isValidModernismPayment(hand: Card[], selected: number[], cost: number): boolean {
+    const value = discardPaymentValue(hand, selected, true);
+    if (value === cost) return true;
+    return value === cost + 1 && cost % 2 === 1 && selected.every(i => isConsumable(hand[i]));
+}
+
 export function getPaydaySale(player: PlayerState, payday: PaydayPlayerState) {
     const selectedVPs = payday.selectedBuildingIndices.map(i => getCardDef(player.buildings[i].card.defId).vp);
     const sellTotal = selectedVPs.reduce((sum, vp) => sum + vp, 0);
@@ -314,7 +320,6 @@ export function canPlaceOnBuilding(G: GameState, p: PlayerState, defId: string):
 
         // unsellableだが配置効果がある建物
         case 'slash_burn': return true;
-        case 'gl_relic': return true;
         // Glory
         case 'gl_steam_factory': return p.hand.length >= 2;
         case 'gl_locomotive_factory': return p.hand.length >= 3;
@@ -352,16 +357,7 @@ export function canPlacePublicWorkplace(G: GameState, p: PlayerState, wp: Workpl
 export function canPlaceOwnedWorkplace(G: GameState, p: PlayerState, slot: BuildingSlot): boolean {
     const defId = slot.card.defId;
     if (slot.workerPlaced || p.availableWorkers < (getCardDef(defId).workerReq ?? 1)) return false;
-    if (defId !== 'gl_automaton') return canPlaceOnBuilding(G, p, defId);
-
-    if (slot.dollTaken) return false;
-    const dolls = p.buildings.filter(b => b.card.defId === 'gl_automaton');
-    // 旧版の再取得をログで除き、記録のないカードは建設順に割り当てる。
-    const seat = Object.keys(G.players).find(pid => G.players[pid] === p);
-    const legacyPlacementLog = `P${Number(seat) + 1}は機械人形を獲得し、即座に使用可能になった！`;
-    const repeatedDolls = G.log.filter(entry => entry.text === legacyPlacementLog).length;
-    const legacyDollsTaken = Math.max(0, p.robotWorkers - repeatedDolls - dolls.filter(b => b.dollTaken).length);
-    return dolls.filter(b => !b.dollTaken).findIndex(b => b.card.uid === slot.card.uid) >= legacyDollsTaken;
+    return canPlaceOnBuilding(G, p, defId);
 }
 
 // ============================================================
@@ -894,7 +890,6 @@ function advanceRound(G: GameState, events: any) {
 function applySimpleBuildingEffect(G: GameState, pid: string, defId: string) {
     const p = G.players[pid];
     // Glory effects
-    if (defId === 'gl_relic') { p.vpTokens += 2; return; }
     if (defId === 'gl_studio') { p.hand.push(...drawCards(G, 1)); p.vpTokens += 1; return; }
     if (defId === 'gl_game_cafe') {
         const income = getGameCafeIncome(p.availableWorkers);
@@ -1154,7 +1149,7 @@ export const NationalEconomy: Game<GameState> = {
 
             const modernism = usesModernismPayment(G);
             const currentCount = discardPaymentValue(p.hand, ds.selectedIndices, modernism);
-            if (modernism ? currentCount < ds.count : currentCount !== ds.count) return INVALID_MOVE;
+            if (modernism ? !isValidModernismPayment(p.hand, ds.selectedIndices, ds.count) : currentCount !== ds.count) return INVALID_MOVE;
 
             if (ds.excludeCardUid) {
                 const exIdx = p.hand.findIndex(c => c.uid === ds.excludeCardUid);
@@ -1906,7 +1901,7 @@ function applyBuildingEffect(G: GameState, ctx: Ctx, events: any, pid: string, d
         case 'orchard': case 'large_farm': case 'steel_mill': case 'chemical_plant':
         case 'mansion':
         // Glory Simple Effects
-        case 'gl_relic': case 'gl_studio': case 'gl_game_cafe':
+        case 'gl_studio': case 'gl_game_cafe':
         case 'gl_poultry_farm': case 'gl_cotton_farm':
         case 'gl_coal_mine': case 'gl_refinery': case 'gl_greenhouse':
         case 'gl_museum': case 'gl_monument':
@@ -2029,10 +2024,5 @@ function buildCard(G: GameState, pid: string, card: Card) {
     if (defId === 'gl_relic') {
         p.vpTokens += 2;
         pushLog(G, `P${parseInt(pid) + 1}は遺物を建設してVPトークン2枚を獲得`);
-    }
-    if (defId === 'gl_studio') {
-        p.hand.push(...drawCards(G, 1));
-        p.vpTokens += 1;
-        pushLog(G, `P${parseInt(pid) + 1}は工房を建設してカード1枚とVPトークン1枚を獲得`);
     }
 }

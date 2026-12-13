@@ -1,12 +1,17 @@
 .front-desk {
-  --surface: #20242a;
-  --panel: #2b3036;
-  --ink: #f1eadc;
-  --muted: #bdb5a8;
-  --accent: #dfbf75;
-  --line: #ffffff24;
+  --surface: #17140f;
+  --panel: #241e16;
+  --ink: #f4ead6;
+  --muted: #a89c86;
+  --accent: #d9b45f;
+  --accent-hi: #f3d68e;
+  --accent-lo: #8a6a2c;
+  --line: rgba(217, 180, 95, 0.28);
   color: var(--ink);
-  background: var(--surface);
+  background:
+    radial-gradient(ellipse 65% 75% at 50% 8%, rgba(255, 214, 140, 0.12), transparent 68%),
+    var(--surface);
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
   height: 100dvh;
   overflow: auto;
   padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
@@ -17,17 +22,24 @@
 }
 
 .front-desk :is(button, input, select):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-hi);
   outline-offset: 3px;
 }
 
 .front-button, .gallery-controls :is(input, select) {
   min-height: 44px;
-  padding: 7px 12px;
+  padding: 7px 13px;
   color: var(--ink);
-  background: var(--panel);
+  background-color: #201b13;
+  background-image: linear-gradient(180deg, #2a241b, #1a160f);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 243, 207, 0.06), 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.gallery-controls select option {
+  background-color: #1a160f;
+  color: #f4ead6;
 }
 
 .front-desk button {
@@ -36,16 +48,24 @@
 
 .front-desk .fullscreen-toggle-button { width: 44px; height: 44px; }
 
-.front-button:is(:hover, [aria-pressed="true"]) {
-  color: var(--accent);
+.front-button:hover {
+  color: var(--accent-hi);
   border-color: var(--accent);
+}
+
+.front-button[aria-pressed="true"] {
+  color: #2a1d08;
+  font-weight: 700;
+  border-color: var(--accent-lo);
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent) 58%, #b48a3e);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 2px 0 #6b4f1d;
 }
 
 /* Title */
 .front-desk.home-screen {
   position: relative;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: 1fr;
   align-items: center;
   padding-block: max(22px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
   background: radial-gradient(ellipse at 75% 45%, #3b3f45 0%, var(--surface) 68%);
@@ -61,10 +81,42 @@
   padding-inline: clamp(12px, 5vw, 70px);
 }
 
-.home-intro h1 {
+.home-settings-button {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  transition: color 150ms, border-color 150ms;
+}
+
+.home-settings-button:hover { color: var(--accent); border-color: var(--accent); }
+
+.home-logo {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
   width: max-content;
   max-width: 100%;
-  margin: 0 0 clamp(18px, 5dvh, 52px);
+  margin: 0 0 clamp(18px, 5dvh, 44px);
+  font-weight: inherit;
+}
+
+.home-logo-en {
+  color: var(--accent);
+  font-size: clamp(10px, 1.1vw, 13px);
+  font-weight: 700;
+  letter-spacing: .32em;
+}
+
+.home-logo-ja {
   font-family: 'Noto Serif JP', 'Yu Mincho', serif;
   font-size: clamp(42px, 6.5vw, 86px);
   font-weight: 800;
@@ -72,7 +124,19 @@
   letter-spacing: -.065em;
 }
 
-.home-intro h1 span { display: block; }
+.home-logo-ja span { display: block; }
+
+.home-logo-ed {
+  margin-top: 6px;
+  padding: 2px 10px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  font-family: 'Noto Serif JP', serif;
+  font-size: clamp(11px, 1.2vw, 14px);
+  font-weight: 700;
+  letter-spacing: .28em;
+}
 
 .home-actions {
   display: grid;
@@ -83,7 +147,7 @@
 .home-actions .menu-item {
   min-height: 52px;
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 12px;
   padding: 8px 14px;
   border: 1px solid var(--line);
@@ -94,13 +158,17 @@
   font-weight: 700;
   text-shadow: none;
   letter-spacing: normal;
-  transition: background-color 150ms;
+  transition: background-color 150ms, transform 90ms;
 }
+
+.home-actions button:active { transform: translateY(1px) scale(.985); }
 
 .home-actions .menu-item::before, .home-actions .menu-item::after { content: none; }
 .home-actions .menu-item:hover { background: #383e45; }
 
 .home-actions .menu-item-primary {
+  min-height: 60px;
+  font-size: 17px;
   color: #211c13;
   background: var(--accent);
   border-color: var(--accent);
@@ -114,23 +182,21 @@
   gap: 8px;
 }
 
-.home-reference button, .home-theme button {
+.home-reference button {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
+  justify-content: center;
   min-height: 44px;
   padding: 4px 10px;
   color: var(--muted);
   background: transparent;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 5px;
   font-size: 13px;
+  transition: color 150ms, border-color 150ms, transform 90ms;
 }
 
-.home-reference button:hover, .home-theme button:hover { color: var(--accent); }
-.home-theme { justify-self: center; }
-.home-theme span { color: var(--ink); }
+.home-reference button:hover { color: var(--accent); border-color: var(--accent); }
 
 .home-cards {
   position: relative;
@@ -165,7 +231,8 @@
   gap: 10px;
   padding: max(10px, env(safe-area-inset-top)) 0 12px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: linear-gradient(180deg, rgba(23, 20, 15, 0.98), rgba(23, 20, 15, 0.94));
+  backdrop-filter: blur(8px);
 }
 
 .gallery-title, .gallery-controls, .gallery-results {
@@ -182,9 +249,13 @@
 
 .gallery-title h1 {
   margin: 0 4px;
-  font-family: 'Noto Serif JP', 'Yu Mincho', serif;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', 'Yu Mincho', serif;
   font-weight: 800;
   font-size: clamp(24px, 4vw, 36px);
+  background: linear-gradient(180deg, #fff3cf 0%, var(--accent-hi) 42%, var(--accent) 80%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .gallery-count { color: var(--muted); }
@@ -214,20 +285,21 @@
   padding: 0;
   overflow: hidden;
   text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 5px;
+  border: 1px solid rgba(217, 180, 95, 0.22);
+  border-radius: 6px;
   color: var(--ink);
-  background: var(--panel);
+  background: linear-gradient(180deg, #251f17, #1a1610);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-.gallery-card:hover { border-color: var(--accent); }
+.gallery-card:hover { border-color: var(--accent-hi); }
 
 .gallery-art {
   width: 100%;
   aspect-ratio: 63 / 88;
   display: grid;
   place-items: center;
-  background: #181a1d;
+  background: #120f0b;
   color: var(--muted);
   overflow: hidden;
 }
@@ -293,8 +365,10 @@
 
 @media (orientation: landscape) and (max-height: 500px) {
   .front-desk.home-screen { padding-block: 12px; }
-  .home-intro h1 { font-size: clamp(34px, min(6.6vw, 14dvh), 56px); margin-bottom: 16px; }
+  .home-logo { margin-bottom: 14px; }
+  .home-logo-ja { font-size: clamp(34px, min(6.6vw, 14dvh), 56px); }
   .home-actions .menu-item { min-height: 44px; }
+  .home-actions .menu-item-primary { min-height: 52px; }
   .gallery-header { gap: 6px; padding-bottom: 8px; }
   .gallery-title h1 { font-size: 24px; }
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 100px), 1fr)); gap: 8px; }
@@ -303,14 +377,14 @@
 
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .front-desk.home-screen { grid-template-rows: 1fr; }
-  .home-theme { display: none; }
 }
 
 @media (max-width: 530px) and (orientation: portrait) {
   .home-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-inline: 0; }
   .home-intro { display: grid; justify-items: center; }
-  .home-intro h1 { font-size: clamp(28px, 8vw, 42px); margin-bottom: 14px; }
-  .home-intro h1 span { display: inline; }
+  .home-logo { justify-items: center; margin-bottom: 14px; }
+  .home-logo-ja { font-size: clamp(28px, 8vw, 42px); }
+  .home-logo-ja span { display: inline; }
   .home-cards { grid-row: 1; width: min(70vw, 250px); justify-self: center; }
   .gallery-controls input { order: -1; flex-basis: 100%; }
   .gallery-editions { gap: 4px; }
@@ -318,3 +392,5 @@
   .gallery-detail { grid-template-columns: minmax(0, 1fr); }
   .gallery-detail > .gallery-art { width: min(44vw, 145px); margin-inline: auto; }
 }
+.front-desk.home-screen.title-frame-host { position: fixed; inset: 0; padding: 0 !important; background: #17140f; }
+.title-frame-host > iframe { display: block; width: 100%; height: 100%; border: 0; }

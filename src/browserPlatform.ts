@@ -75,6 +75,14 @@ export function matchesLandscapePhoneUi(): boolean {
     return matchesTouchOptimizedUi() && matchesMediaQuery('(orientation: landscape) and (max-height: 500px)');
 }
 
+export function matchesPortraitPhoneUi(): boolean {
+    return matchesTouchOptimizedUi() && matchesMediaQuery('(orientation: portrait) and (max-width: 560px)');
+}
+
+export function matchesPhoneUi(): boolean {
+    return matchesLandscapePhoneUi() || matchesPortraitPhoneUi();
+}
+
 export function watchInteractionModeChanges(onChange: () => void): () => void {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => { };
 

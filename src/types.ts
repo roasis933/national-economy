@@ -147,8 +147,16 @@ export interface GameState {
     dealRuntime?: { rng: number; uid: number };
     learnedMatch?: {
         seed: number;
+        ruleset?: 'r3';
+        startedAt?: string;
         selection: 'argmax' | 'sample';
         searchSeed?: number;
+        /** 上達モード（ヒント・判定あり）で遊んだ対局 */
+        assist?: boolean;
+        /** 振り返りから「この場面からやり直す」で始めた対局（何手目から） */
+        retryFrom?: number;
+        /** 対局を始めたときのモデル（あとでモデルを差し替えても、書き出す記録の名前がずれないように） */
+        model?: { id: string; nickname: string; ruleset: string; sha256: string };
         actions: { round: number; player: string; move: string; args: (string | number)[] }[];
     };
     version: GameVersion;

@@ -112,7 +112,7 @@ function testImmediateEffects(): void {
         expect('[遺物] 建設時 vpTokens +2', after === before + 2, `before=${before} after=${after}`);
     }
 
-    // --- gl_studio: 工房 (建設時 ドロー+1, vpTokens+1) ---
+    // --- gl_studio: 工房（配置時のみ建物1枚と勝利点カード1枚） ---
     {
         const G = makeGameState();
         setupPlayer(G, '0', {
@@ -121,19 +121,17 @@ function testImmediateEffects(): void {
             buildings: [],
         });
         const beforeVP = G.players['0'].vpTokens;
-        const beforeHand = G.players['0'].hand.length;
+        const beforeDeck = G.deck.length;
         G.phase = 'build';
         G.buildState = { costReduction: 0, drawAfterBuild: 0, action: 'carpenter' };
         const ctx = makeCtx('0', 2);
         moves.selectBuildCard({ G, ctx, events: noopEvents }, 0);
+        moves.toggleDiscard({ G, ctx, events: noopEvents }, 1);
+        moves.confirmDiscard({ G, ctx, events: noopEvents });
         const afterVP = G.players['0'].vpTokens;
-        // コスト1なのでdiscardフェーズに移行する
-        // → selectBuildCardはdiscardStateをセットするだけかもしれない
-        // ここでは建設即時効果（costing 0 build）でないのでapplyBuildPassiveEffectが直接呼ばれることを確認
-        // 実際のフローはコスト支払い（discard）確定後に建設が完了するので
-        // ここではVPトークンがまだ加算されていないことを確認（正常なフロー）
-        // → ちょっと複雑。代わりに公共職場「大工」経由で確認
-        console.log('  工房のテストは大工職場経由で試みます...');
+        expect('[工房] 建設時に建物も勝利点カードも引かない',
+            G.players['0'].buildings.some(slot => slot.card.defId === 'gl_studio') &&
+            G.deck.length === beforeDeck && G.players['0'].hand.length === 0 && afterVP === beforeVP);
     }
 
     // --- gl_automaton: 機械人形（上限外で1枚につき1体） ---

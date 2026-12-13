@@ -123,8 +123,26 @@ class Decision {
             if (this.allows(['confirmDiscard'])) return [['confirmDiscard']];
             const selected = cleanup?.selectedIndices ?? discarding!.selectedIndices;
             const excluded = [discarding?.excludeCardUid, discarding?.callbackData.buildCardUid2];
-            return hand.filter(i => !selected.includes(i) && !excluded.includes(p.hand[i].uid))
-                .map(i => ['toggleDiscard', i]);
+            const open = hand.filter(i => !selected.includes(i) && !excluded.includes(p.hand[i].uid));
+            if (discarding && !cleanup && discarding.callbackAction === 'build_cost' && g.buildState?.action === 'gl_modernism_construction') {
+                const worth = (i: number) => isConsumable(p.hand[i]) ? 2 : 1;
+                const goal = discarding.count;
+                return open.filter(i => {
+                    const chosen = [...selected, i];
+                    const paid = chosen.reduce((sum, k) => sum + worth(k), 0);
+                    const rest = open.filter(k => k !== i);
+                    const consumables = rest.filter(k => isConsumable(p.hand[k])).length;
+                    const buildings = rest.length - consumables;
+                    const need = goal - paid;
+                    const pairs = Math.min(consumables, Math.floor(Math.max(need, 0) / 2));
+                    const exact = need >= 0 && need - 2 * pairs <= buildings;
+                    const over = goal + 1 - paid;
+                    const odd = goal % 2 === 1 && chosen.every(k => isConsumable(p.hand[k])) && over >= 0 && over % 2 === 0
+                        && over / 2 <= consumables;
+                    return exact || odd;
+                }).map(i => ['toggleDiscard', i]);
+            }
+            return open.map(i => ['toggleDiscard', i]);
         }
         throw new Error('Unhandled phase ' + g.phase);
     }

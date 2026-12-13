@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ナショナルエコノミー 3 カードの壁</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 右側：全カードが斜めの壁になって、列ごとに上下へゆっくり流れる */
+  .wall { position: fixed; top: -40vh; bottom: -40vh; left: 34vw; right: -30vw; display: flex; gap: 2.2vh; transform: rotate(-14deg); transform-origin: 30% 50%; }
+  .col { display: flex; flex-direction: column; gap: 2.2vh; width: 21vh; flex: none; animation: up linear infinite; }
+  .col.down { animation-name: down; }
+  .col img { width: 100%; aspect-ratio: 570 / 880; border-radius: 4.5% / 3%; display: block; box-shadow: 0 1vh 2vh rgba(0,0,0,.55); }
+  @keyframes up { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+  @keyframes down { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+
+  /* 左を暗くして、ロゴとボタンを読めるように */
+  .shade { position: fixed; inset: 0; pointer-events: none;
+           background: linear-gradient(90deg, rgba(14,12,8,.98) 0%, rgba(14,12,8,.94) 30%, rgba(14,12,8,.55) 46%, rgba(14,12,8,0) 62%),
+                       radial-gradient(ellipse at 100% 50%, transparent 50%, rgba(0,0,0,.5)); }
+
+  .side { position: fixed; left: max(7vw, var(--title-safe-left, env(safe-area-inset-left))); top: 50%; transform: translateY(-50%); display: grid; gap: 4.4vh; justify-items: start; z-index: 3; }
+  .logo { text-align: left; }
+  .logo h1 { font-size: 10vh; line-height: 1.02; }
+  .logo .ed { font-size: 2.6vh; margin-top: 1.4vh; }
+  .logo .ed { display: flex; }
+  .logo .ed::before { display: none; }
+  .menu { display: grid; gap: 1.4vh; width: 46vh; }
+  .menu .plate { width: 100%; white-space: nowrap; }
+  .menu .sub .plate { padding: 0 1.6vh; }
+  .menu .sub { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh; }
+  .side > * { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+  .side > :nth-child(2) { animation-delay: .15s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(2.4vh); } }
+
+@media (orientation: portrait) {
+ .side { left: 7vw; right: 7vw; top: 50%; }
+ .logo h1 { font-size: min(11vw, 48px); }
+ .menu { width: min(72vw, 320px); gap: 8px; }
+ .menu .plate { height: 48px; min-height: 48px; font-size: 14px; }
+ .wall { left: 35vw; opacity: .65; }
+}
+</style>
+</head>
+<body>
+<div class="table"></div>
+
+<div class="wall" id="wall"></div>
+<div class="shade"></div>
+
+<div class="side">
+  <div class="logo"><div class="shine"><h1>ナショナル<br>エコノミー</h1></div><div class="ed">GLORY</div></div>
+  <nav class="menu">
+    <button class="plate primary" data-go="ローカル対戦">ローカル対戦</button>
+    <button class="plate" data-go="オンライン対戦">オンライン対戦</button>
+    <div class="sub"><button class="plate" data-go="カード一覧">カード一覧</button><button class="plate" data-go="遊び方">遊び方</button></div>
+  </nav>
+</div>
+<button type="button" class="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="#d9b45f" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+
+<script>
+  const all = [
+    'glory/rural_village', 'glory/steam_factory', 'glory/ivory_tower', 'glory/game_cafe', 'glory/locomotive_factory', 'glory/art_museum', 'glory/theater',
+    'glory/greenhouse', 'glory/coal_mine', 'glory/smelter', 'glory/monument', 'glory/guild_hall', 'glory/poultry_farm', 'glory/cotton_plantation',
+    'glory/harvest_festival', 'glory/revolution_square', 'glory/skyscraper_construction', 'glory/technical_exhibition', 'glory/workshop',
+    'progress/prog_railroad', 'progress/prog_farm', 'progress/prog_factory', 'progress/prog_steel_mill', 'progress/prog_coffee_shop', 'progress/prog_orchard',
+    'progress/prog_mansion', 'progress/prog_warehouse', 'progress/prog_restaurant', 'progress/prog_chemical_plant', 'progress/prog_auto_factory',
+    'quarry', 'mine', 'school', 'market', 'stall', 'university', 'department_store', 'world_expo',
+  ];
+  const wall = document.getElementById('wall');
+  const cols = 6, per = 7;
+  let k = 0;
+  for (let c = 0; c < cols; c++) {
+    const col = document.createElement('div');
+    col.className = 'col' + (c % 2 ? ' down' : '');
+    col.style.animationDuration = `${70 + c * 9}s`;
+    const list = [];
+    for (let r = 0; r < per; r++) list.push(all[(k++ * 7) % all.length]);
+    // 継ぎ目なく流すため、同じ並びを2回つなげる
+    col.innerHTML = [...list, ...list].map(n => `<img src="../cards/paper_png/${n}.png" alt="" loading="lazy">`).join('');
+    wall.appendChild(col);
+  }
+</script>
+
+<script src="bridge.js"></script>
+<script>
+document.querySelector('.gear').addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: '設定' }, location.origin));
+document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: button.dataset.go }, location.origin)));
+</script>
+</body>
+</html>

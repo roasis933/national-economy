@@ -19,12 +19,14 @@ import {
     resolveGuestAssignment,
 } from './p2pSession';
 import { soundManager } from './SoundManager';
-import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad, IconGlobe, IconDeck, IconHome, IconLink, IconDice, IconRocket, IconClipboard, IconGear, IconWave, IconCheck } from './components/Icons';
+import { LogoFactory, IconRobot, IconPlayer, IconHammer, IconTrophy, IconGamepad, IconGlobe, IconHome, IconLink, IconDice, IconRocket, IconClipboard, IconGear, IconWave, IconCheck } from './components/Icons';
 import { FullscreenToggleButton } from './components/FullscreenToggleButton';
+import { SettingsPanel } from './SettingsPanel';
 import { CardGallery } from './CardGallery';
 import { resolveInitialTheme, THEME_STORAGE_KEY } from './themeUtils';
-import { matchesLandscapePhoneUi } from './browserPlatform';
-import { createLearnedGame, downloadLearnedReplay, latestLearnedReplay, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
+import { matchesPhoneUi } from './browserPlatform';
+import { buildRetryState, createLearnedGame, downloadLearnedReplay, latestLearnedReplay, LEARNED_MODEL_NICKNAME, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
+import { startLearnedReplayUpload } from './learnedReplayUpload';
 import type { Net } from './learnedPolicy';
 import './frontDesk.css';
 
@@ -38,7 +40,13 @@ export type CPUConfig = {
     cpuPlayers: string[];
     difficulty: AIDifficulty;
     moveDelay: number;
-    learned?: { net: Net; seed: number; selection: LearnedSelection; searchSeed?: number };
+    learned?: {
+        net: Net; seed: number; selection: LearnedSelection; searchSeed?: number;
+        /** 上達モード（勝率の札・判定・振り返り） */
+        assist?: boolean;
+        /** 振り返りから「この場面からやり直す」：同じ配りで、この手まで進めた状態から始める */
+        retry?: NonNullable<GameState['learnedMatch']>['actions'];
+    };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
@@ -202,7 +210,8 @@ function GameSettingsPanel({
     showCpuSettings?: boolean;
 }) {
     return (
-        <>
+        <div className="game-settings-panel">
+            <div className="game-settings-rules">
             {/* 人数選択 */}
             {showNumPlayers && (
                 <div style={{ marginBottom: 20 }}>
@@ -211,7 +220,7 @@ function GameSettingsPanel({
                     </p>
                     <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
                         {[2, 3, 4].map(n => (
-                            <button key={n} onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}
+                            <button key={n} aria-pressed={numPlayers === n} onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}
                                 style={{
                                     background: numPlayers === n ? 'var(--gold)' : 'rgba(255,255,255,0.05)',
                                     border: numPlayers === n ? 'none' : '1px solid rgba(255,255,255,0.1)',
@@ -234,7 +243,7 @@ function GameSettingsPanel({
                     ゲームバージョン
                 </p>
                 <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-                    <button onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}
+                    <button aria-pressed={version === 'base'} onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}
                         style={{
                             flex: 1, maxWidth: 140,
                             background: version === 'base' ? 'rgba(75, 85, 99, 0.3)' : 'transparent',
@@ -249,7 +258,7 @@ function GameSettingsPanel({
                         <span style={{ fontSize: 'var(--fs-xl3)', fontWeight: 700 }}>Basic</span>
                         <span style={{ fontSize: 'var(--fs-lg)', opacity: 0.7 }}>基本セット</span>
                     </button>
-                    <button onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}
+                    <button aria-pressed={version === 'glory'} onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}
                         style={{
                             flex: 1, maxWidth: 140,
                             background: version === 'glory' ? 'rgba(217, 119, 6, 0.2)' : 'transparent',
@@ -268,18 +277,18 @@ function GameSettingsPanel({
                 </div>
             </div>
 
+            </div>
             {/* CPU設定（showCpuSettings=falseの場合は非表示） */}
-            {showCpuSettings && setCpuEnabled && cpuPlayerFlags && toggleCpuPlayer && setCpuMoveDelay && setDifficulty && <div className="animate-fade-in" style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 20 }}>
+            {showCpuSettings && setCpuEnabled && cpuPlayerFlags && toggleCpuPlayer && setCpuMoveDelay && setDifficulty && <div className="game-settings-cpu" style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 20 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                     <span style={{ color: 'var(--text-primary)', fontSize: 'var(--fs-2xl)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <IconRobot size={"calc(var(--fs) * 2.0)"} color="var(--teal)" /> CPU Opponent
+                        CPU対戦
                     </span>
-                    <button onClick={() => { soundManager.playSFX('click'); setCpuEnabled(!cpuEnabled); }} style={{
-                        background: cpuEnabled ? 'var(--teal)' : 'rgba(255,255,255,0.1)',
+                    <button aria-pressed={cpuEnabled} onClick={() => { soundManager.playSFX('click'); setCpuEnabled(!cpuEnabled); }} style={{
+                        background: cpuEnabled ? 'var(--gold)' : 'rgba(255,255,255,0.1)',
                         color: cpuEnabled ? '#000' : 'var(--text-dim)',
                         border: 'none', padding: '4px 12px', borderRadius: 20, cursor: 'pointer',
                         fontSize: 'var(--fs-xl)', fontWeight: 700, transition: 'all 0.2s',
-                        boxShadow: cpuEnabled ? '0 0 10px var(--teal-glow)' : 'none',
                     }}>
                         {cpuEnabled ? 'ON' : 'OFF'}
                     </button>
@@ -290,13 +299,13 @@ function GameSettingsPanel({
                         {/* 難易度 */}
                         <div style={{ marginBottom: 20 }}>
                             <div style={{ display: 'flex', gap: 8 }}>
-                                <button onClick={() => { soundManager.playSFX('click'); setDifficulty('random'); }}
+                                <button aria-pressed={difficulty === 'random'} onClick={() => { soundManager.playSFX('click'); setDifficulty('random'); }}
                                     style={btnStyle(difficulty === 'random', '45, 122, 247')}>
-                                    Standard
+                                    標準
                                 </button>
-                                <button onClick={() => { soundManager.playSFX('click'); setDifficulty('heuristic'); }}
+                                <button aria-pressed={difficulty === 'heuristic'} onClick={() => { soundManager.playSFX('click'); setDifficulty('heuristic'); }}
                                     style={btnStyle(difficulty === 'heuristic', '255, 42, 109')}>
-                                    Hard
+                                    上級
                                 </button>
                             </div>
                         </div>
@@ -304,11 +313,12 @@ function GameSettingsPanel({
                         {/* CPUスピード */}
                         <div style={{ marginBottom: 20 }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                                <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-secondary)' }}>CPU Speed</span>
-                                <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--gold)' }}>{cpuMoveDelay}ms</span>
+                                <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-secondary)' }}>CPUの追加待ち時間</span>
+                                <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--gold)' }}>{(cpuMoveDelay ?? 0) / 1000}秒</span>
                             </div>
                             <input
                                 type="range"
+                                aria-label="CPUの追加待ち時間"
                                 min="0" max="2000" step="50"
                                 value={cpuMoveDelay}
                                 onChange={(e) => setCpuMoveDelay(parseInt(e.target.value))}
@@ -318,10 +328,10 @@ function GameSettingsPanel({
 
                         {/* プレイヤー割当 */}
                         <div>
-                            <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-secondary)', display: 'block', marginBottom: 8 }}>Assignments</span>
+                            <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-secondary)', display: 'block', marginBottom: 8 }}>CPUの席</span>
                             <div style={{ display: 'flex', gap: 8 }}>
                                 {Array.from({ length: numPlayers }, (_, i) => (
-                                    <button key={i} onClick={() => { soundManager.playSFX('click'); toggleCpuPlayer(i); }}
+                                    <button key={i} aria-pressed={cpuPlayerFlags[i]} onClick={() => { soundManager.playSFX('click'); toggleCpuPlayer(i); }}
                                         style={{
                                             flex: 1,
                                             background: cpuPlayerFlags[i] ? 'rgba(252, 194, 0, 0.1)' : 'rgba(45, 122, 247, 0.1)',
@@ -339,7 +349,7 @@ function GameSettingsPanel({
                     </div>
                 )}
             </div>}
-        </>
+        </div>
     );
 }
 
@@ -380,46 +390,96 @@ const THEME_LABELS: Record<ThemeName, string> = {
 };
 const THEME_ORDER: ThemeName[] = ['paper', 'default', 'steampunk', 'japanese', 'watercolor'];
 
-function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, onCycleTheme }: {
+function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, onThemeChange }: {
     onLocal: () => void;
     onOnline: () => void;
     onRules: () => void;
     onGallery: () => void;
     theme: ThemeName;
-    onCycleTheme: () => void;
+    onThemeChange: (theme: ThemeName) => void;
 }) {
+    // 設定の開閉はこの画面の中だけで持つ（App に置くと対戦クライアントが作り直される）
+    const [showSettings, setShowSettings] = useState(false);
+    const showSettingsRef = useRef(showSettings);
+    showSettingsRef.current = showSettings;
+    const [titleStyle, setTitleStyle] = useState(() => {
+        try {
+            const saved = localStorage.getItem('ne-title-style');
+            return ['1', '2', '3', '4', 'random'].includes(saved ?? '') ? saved! : '4';
+        } catch { return '4'; }
+    });
+    const [randomTitle, setRandomTitle] = useState(() => String(1 + Math.floor(Math.random() * 4)));
+    const frameRef = useRef<HTMLIFrameElement>(null);
+    const selectedTitle = titleStyle === 'random' ? randomTitle : titleStyle;
     const open = (screen: () => void) => {
         soundManager.playSFX('click');
         screen();
     };
+    useEffect(() => {
+        const handleMessage = (event: MessageEvent) => {
+            if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow ||
+                event.data?.type !== 'national-economy-title') return;
+            const actions: Record<string, () => void> = {
+                'ローカル対戦': onLocal, 'オンライン対戦': onOnline, 'カード一覧': onGallery,
+                '遊び方': onRules, '設定': () => setShowSettings(true),
+            };
+            const action = actions[event.data.action];
+            if (action) open(action);
+        };
+        window.addEventListener('message', handleMessage);
+        return () => window.removeEventListener('message', handleMessage);
+    }, [onLocal, onOnline, onGallery, onRules]);
+    useEffect(() => {
+        frameRef.current?.contentWindow?.postMessage({ type: 'national-economy-title-pause', paused: showSettings }, window.location.origin);
+    }, [showSettings, selectedTitle]);
+    useEffect(() => {
+        const updateSafeArea = () => {
+            const frameDocument = frameRef.current?.contentDocument;
+            if (!frameDocument) return;
+            const probe = document.createElement('div');
+            probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+            document.body.appendChild(probe);
+            const padding = getComputedStyle(probe);
+            for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
+                frameDocument.documentElement.style.setProperty(`--title-safe-${edge}`, padding.getPropertyValue(`padding-${edge}`));
+            }
+            probe.remove();
+            frameRef.current?.contentWindow?.dispatchEvent(new Event('title-safe-area-change'));
+        };
+        window.addEventListener('resize', updateSafeArea);
+        const frame = frameRef.current;
+        const prepareFrame = () => {
+            updateSafeArea();
+            frame?.contentWindow?.addEventListener('pointerdown', () => soundManager.unlockAudio(), { capture: true });
+            frame?.contentWindow?.addEventListener('keydown', () => soundManager.unlockAudio(), { capture: true });
+            frame?.contentWindow?.postMessage({ type: 'national-economy-title-pause', paused: showSettingsRef.current }, window.location.origin);
+        };
+        frame?.addEventListener('load', prepareFrame);
+        if (frame?.contentDocument?.readyState === 'complete') prepareFrame();
+        return () => {
+            window.removeEventListener('resize', updateSafeArea);
+            frame?.removeEventListener('load', prepareFrame);
+        };
+    }, [selectedTitle]);
     return (
-        <main className="front-desk home-screen">
-            <FullscreenToggleButton className="menu-fullscreen-toggle" />
-            <div className="home-layout">
-                <div className="home-intro">
-                    <h1>ナショナル<span>エコノミー</span></h1>
-                    <nav className="home-actions" aria-label="メインメニュー">
-                        <button type="button" onClick={() => open(onLocal)} className="menu-item menu-item-primary">
-                            <IconGamepad size={22} /><span>ローカル対戦</span>
-                        </button>
-                        <button type="button" onClick={() => open(onOnline)} className="menu-item menu-item-secondary">
-                            <IconGlobe size={22} /><span>オンライン対戦</span>
-                        </button>
-                        <div className="home-reference">
-                            <button type="button" onClick={() => open(onGallery)}><IconDeck size={18} />カード一覧</button>
-                            <button type="button" onClick={() => open(onRules)}><IconClipboard size={18} />ゲーム説明</button>
-                        </div>
-                    </nav>
-                </div>
-                <div className="home-cards" aria-hidden="true">
-                    {['rural_village', 'steam_factory', 'game_cafe'].map(card => (
-                        <img key={card} src={`${import.meta.env.BASE_URL}cards/paper_png/glory/${card}.png`} alt="" draggable={false} />
-                    ))}
-                </div>
-            </div>
-            <footer className="home-theme">
-                <button type="button" onClick={() => open(onCycleTheme)}>盤面テーマ <span>{THEME_LABELS[theme]}</span></button>
-            </footer>
+        <main className="front-desk home-screen title-frame-host">
+            <iframe ref={frameRef} key={selectedTitle} title="タイトル画面" aria-hidden={showSettings} tabIndex={showSettings ? -1 : 0}
+                inert={showSettings}
+                src={`${import.meta.env.BASE_URL}title/t${selectedTitle}.html`} />
+            {showSettings && (
+                <SettingsPanel
+                    onClose={() => setShowSettings(false)}
+                    theme={theme}
+                    themeOptions={THEME_ORDER.map(value => ({ value, label: THEME_LABELS[value] }))}
+                    onThemeChange={value => onThemeChange(value as ThemeName)}
+                    titleStyle={titleStyle}
+                    onTitleStyleChange={value => {
+                        if (value === 'random') setRandomTitle(String(1 + Math.floor(Math.random() * 4)));
+                        setTitleStyle(value);
+                        try { localStorage.setItem('ne-title-style', value); } catch { /* 保存できない場合はこの画面だけで保持する */ }
+                    }}
+                />
+            )}
         </main>
     );
 }
@@ -493,7 +553,7 @@ function RulesScreen({ onBack }: { onBack: () => void }) {
                         ← 戻る
                     </button>
                     <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: 'var(--fs-4xl)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <IconClipboard size={'1em'} /> ゲーム説明
+                        <IconClipboard size={'1em'} /> 遊び方
                     </h1>
                     <div style={{ width: 76, textAlign: 'right', color: 'var(--gold-light)', fontSize: 'var(--fs-2xl)', fontWeight: 800 }}>
                         {pageIndex + 1}/{RULE_PAGES.length}
@@ -553,15 +613,15 @@ function LocalSetupScreen({ onStart, onBack }: {
     onStart: (n: number, version: GameVersion, cpuConfig: CPUConfig) => void;
     onBack: () => void;
 }) {
-    const [numPlayers, setNumPlayers] = useState<number>(2);
-    const [version, setVersion] = useState<GameVersion>('base');
-    const [cpuEnabled, setCpuEnabled] = useState(true);
-    const [difficulty, setDifficulty] = useState<AIDifficulty>('heuristic');
+    const [numPlayers, setNumPlayers] = useState<number>(4);
+    const [version, setVersion] = useState<GameVersion>('glory');
     const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
-    const [cpuPlayerFlags, setCpuPlayerFlags] = useState<boolean[]>([true, true, true, true]);
-    const [opponent, setOpponent] = useState<'standard' | 'learned'>('standard');
+    const [opponent, setOpponent] = useState<'learned' | 'passplay'>('learned');
     const [selection, setSelection] = useState<LearnedSelection>('argmax');
     const [searchEnabled, setSearchEnabled] = useState(false);
+    const [assist, setAssist] = useState(() => {
+        try { return localStorage.getItem('ne-assist-mode') === '1'; } catch { return false; }
+    });
     const [loading, setLoading] = useState(false);
     const [startError, setStartError] = useState('');
     const savedReplay = opponent === 'learned' ? latestLearnedReplay() : null;
@@ -577,9 +637,10 @@ function LocalSetupScreen({ onStart, onBack }: {
                 const seed = crypto.getRandomValues(new Uint32Array(1))[0];
                 const searchSeed = searchEnabled ? crypto.getRandomValues(new Uint32Array(1))[0] : undefined;
                 soundManager.setCPUMoveDelay(cpuMoveDelay);
+                try { localStorage.setItem('ne-assist-mode', assist ? '1' : '0'); } catch { /* 保存できなくても始められる */ }
                 onStart(4, 'glory', {
                     enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: 'heuristic',
-                    moveDelay: cpuMoveDelay, learned: { net, seed, selection: searchEnabled ? 'argmax' : selection, searchSeed },
+                    moveDelay: cpuMoveDelay, learned: { net, seed, selection: searchEnabled ? 'argmax' : selection, searchSeed, assist },
                 });
             } catch {
                 setStartError('学習AIを読み込めませんでした。もう一度お試しください。');
@@ -589,91 +650,116 @@ function LocalSetupScreen({ onStart, onBack }: {
             return;
         }
 
-        const cpuPlayers: string[] = [];
-        if (cpuEnabled) {
-            for (let i = 0; i < numPlayers; i++) {
-                if (cpuPlayerFlags[i]) cpuPlayers.push(String(i));
-            }
-        }
         soundManager.setCPUMoveDelay(cpuMoveDelay);
-        onStart(numPlayers, version, { enabled: cpuEnabled, cpuPlayers, difficulty, moveDelay: cpuMoveDelay });
-    };
-
-    const toggleCpuPlayer = (idx: number) => {
-        const next = [...cpuPlayerFlags];
-        next[idx] = !next[idx];
-        setCpuPlayerFlags(next);
+        onStart(numPlayers, version, { enabled: false, cpuPlayers: [], difficulty: 'heuristic', moveDelay: cpuMoveDelay });
     };
 
     return (
         <div className="game-bg local-setup-screen" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, overflow: 'auto' }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
-            {/* 上部: 戻るボタン + タイトル */}
-            <div className="animate-slide-up local-setup-title" style={{ textAlign: 'center', paddingTop: 'calc(var(--fs) * 3)', paddingBottom: 'calc(var(--fs) * 1.5)' }}>
+            <div className="local-setup-title" style={{ textAlign: 'center', paddingTop: 'calc(var(--fs) * 3)', paddingBottom: 'calc(var(--fs) * 1.5)' }}>
                 <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                     <IconGamepad size={'1em'} /> ローカル対戦
                 </h1>
             </div>
 
-            {/* 設定エリア: 中央 */}
-            <div className="animate-slide-up" style={{ flex: '1 1 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '0 16px' }}>
-                <div style={{ maxWidth: 460, width: '100%', background: 'rgba(10,6,2,0.6)', borderRadius: 16, padding: '24px 28px' }}>
-                    <div className="local-ai-options" role="group" aria-label="対戦相手">
-                        <button type="button" className="btn-ghost" aria-pressed={opponent === 'standard'}
-                            disabled={loading} onClick={() => setOpponent('standard')}>通常の対戦</button>
-                        <button type="button" className="btn-ghost" aria-pressed={opponent === 'learned'}
-                            disabled={loading} onClick={() => setOpponent('learned')}>学習AIと対戦</button>
+            <div className="local-setup-content">
+                <div className={`local-setup-card local-setup-card-${opponent}`}>
+                    <div className="local-setup-lead">
+                        <div className="local-ai-options" role="group" aria-label="対戦形式">
+                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'learned'}
+                                disabled={loading} onClick={() => setOpponent('learned')}>{LEARNED_MODEL_NICKNAME} と対戦</button>
+                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'passplay'}
+                                disabled={loading} onClick={() => setOpponent('passplay')}>みんなで対戦</button>
+                        </div>
+                        {opponent === 'learned' ? (
+                            <div className="local-ai-summary">
+                                <span className="local-ai-badge">Glory・4人戦 · AI {LEARNED_MODEL_NICKNAME}</span>
+                                <p className="local-ai-matchup">P1があなた、P2〜P4が強化学習AI「{LEARNED_MODEL_NICKNAME}」です。</p>
+                                {savedReplay && <button type="button" className="btn-ghost local-replay-btn" onClick={() => downloadLearnedReplay(savedReplay)}>
+                                    前の対局ログを書き出す
+                                </button>}
+                            </div>
+                        ) : (
+                            <div className="local-ai-summary">
+                                <span className="local-ai-badge">オフライン対戦</span>
+                                <p className="local-ai-matchup">1台の端末を順番に回して、人間同士で遊びます。</p>
+                            </div>
+                        )}
                     </div>
+
                     {opponent === 'learned' ? (
                         <div className="local-ai-settings">
-                            <p>Glory・4人戦。P1があなた、P2〜P4が学習AIです。</p>
-                            <label>
-                                探索モード
-                                <select value={searchEnabled ? 'search' : 'fast'} disabled={loading}
-                                    onChange={event => setSearchEnabled(event.target.value === 'search')}>
-                                    <option value="fast">探索なし（速い）</option>
-                                    <option value="search">探索あり（強い）</option>
-                                </select>
-                            </label>
-                            {searchEnabled ? <p>労働者を置く前に先を読みます。手番によって数秒かかります。</p> : <label>
-                                AIの手の選び方
-                                <select value={selection} onChange={event => setSelection(event.target.value as LearnedSelection)}>
-                                    <option value="argmax">最有力の手を選ぶ</option>
-                                    <option value="sample">評価に応じて抽選する</option>
-                                </select>
-                            </label>}
-                            <label>
-                                <span>AIの追加待ち時間 <strong>{cpuMoveDelay / 1000}秒</strong></span>
+                            <div className="local-field">
+                                <span className="local-field-label">AIの強さ</span>
+                                <div className="local-seg-row" role="group" aria-label="探索モード">
+                                    <button type="button" className="btn-ghost" aria-pressed={!searchEnabled}
+                                        disabled={loading} onClick={() => setSearchEnabled(false)}>速い（探索なし）</button>
+                                    <button type="button" className="btn-ghost" aria-pressed={searchEnabled}
+                                        disabled={loading} onClick={() => setSearchEnabled(true)}>強い（先読みあり）</button>
+                                </div>
+                            </div>
+                            {searchEnabled ? (
+                                <p className="local-ai-note">労働者を置く前に先を読みます。研究版と局面が合わない手番では、探索なしで打ちます。</p>
+                            ) : (
+                                <label className="local-field">
+                                    <span className="local-field-label">AIの手の選び方</span>
+                                    <select value={selection} aria-label="AIの手の選び方" onChange={event => setSelection(event.target.value as LearnedSelection)}>
+                                        <option value="argmax">最有力の手を選ぶ</option>
+                                        <option value="sample">評価に応じて抽選する</option>
+                                    </select>
+                                </label>
+                            )}
+                            <div className="local-field">
+                                <span className="local-field-label">上達モード</span>
+                                <div className="local-seg-row" role="group" aria-label="上達モード">
+                                    <button type="button" className="btn-ghost" aria-pressed={!assist}
+                                        disabled={loading} onClick={() => setAssist(false)}>オフ</button>
+                                    <button type="button" className="btn-ghost" aria-pressed={assist}
+                                        disabled={loading} onClick={() => setAssist(true)}>オン</button>
+                                </div>
+                                {assist && <p className="local-ai-note">候補のカードに勝率が出ます。一手ごとの判定と、対局後の振り返りもあります。</p>}
+                            </div>
+                            <label className="local-field">
+                                <span className="local-field-label-row">
+                                    <span>AIの追加待ち時間</span>
+                                    <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
+                                </span>
                                 <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
                                     onChange={event => setCpuMoveDelay(Number(event.target.value))} />
                             </label>
-                            {savedReplay && <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(savedReplay)}>
-                                前の対局ログを書き出す
-                            </button>}
                         </div>
-                    ) : <GameSettingsPanel
-                        numPlayers={numPlayers} setNumPlayers={setNumPlayers}
-                        version={version} setVersion={setVersion}
-                        cpuEnabled={cpuEnabled} setCpuEnabled={setCpuEnabled}
-                        difficulty={difficulty} setDifficulty={setDifficulty}
-                        cpuMoveDelay={cpuMoveDelay} setCpuMoveDelay={setCpuMoveDelay}
-                        cpuPlayerFlags={cpuPlayerFlags} toggleCpuPlayer={toggleCpuPlayer}
-                    />}
+                    ) : (
+                        <div className="local-passplay-settings">
+                            <div className="local-field">
+                                <span className="local-field-label">プレイヤー数</span>
+                                <div className="local-seg-row" role="group" aria-label="プレイヤー数">
+                                    {[2, 3, 4].map(n => (
+                                        <button key={n} type="button" className="btn-ghost" aria-pressed={numPlayers === n}
+                                            onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}>{n}人</button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="local-field">
+                                <span className="local-field-label">ゲームバージョン</span>
+                                <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
+                                    <button type="button" className="btn-ghost" aria-pressed={version === 'base'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}>Basic（基本）</button>
+                                    <button type="button" className="btn-ghost" aria-pressed={version === 'glory'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}>Glory（拡張）</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* 下部: ゲーム開始 + 戻る */}
-            <div className="animate-slide-up local-setup-actions" style={{ padding: 'calc(var(--fs) * 2) 16px calc(var(--fs) * 3)', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 8 }}>
+            <div className="local-setup-actions">
                 {startError && opponent === 'learned' && <p role="alert">{startError}</p>}
-                <button onClick={handleStart} disabled={loading} className="menu-item menu-item-primary" style={{ maxWidth: 460 }}>
-                    <span className="menu-icon"><IconRocket size={'1.2em'} /></span>
-                    <span className="menu-label">{loading ? '学習AIを読み込み中…' : 'ゲーム開始'}</span>
+                <button type="button" onClick={handleStart} disabled={loading} className="local-setup-start">
+                    {loading ? `${LEARNED_MODEL_NICKNAME} を読み込み中…` : 'ゲーム開始'}
                 </button>
-                <button disabled={loading} onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
-                    background: 'none', border: 'none', color: 'var(--text-dim)',
-                    cursor: 'pointer', fontSize: 'var(--fs-xl2)', padding: '8px 16px',
-                    opacity: 0.6, transition: 'opacity 0.2s',
-                }}>
+                <button type="button" className="btn-ghost local-setup-back" disabled={loading} onClick={() => { soundManager.playSFX('click'); onBack(); }}>
                     ← メニューに戻る
                 </button>
             </div>
@@ -686,29 +772,24 @@ function LocalSetupScreen({ onStart, onBack }: {
 // ============================================================
 function OnlineMenuScreen({ onHost, onJoin, onBack }: { onHost: () => void; onJoin: () => void; onBack: () => void }) {
     return (
-        <div className="game-bg" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16 }}>
+        <div className="game-bg local-setup-screen" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', padding: 16 }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
             <div className="animate-slide-up" style={{ maxWidth: 420, width: '100%' }}>
-                <div style={{ textAlign: 'center', marginBottom: 32 }}>
-                    <LogoFactory size={"calc(var(--fs) * 6.67)"} color="var(--gold)" />
-                    <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconGlobe size={'1em'} /> オンライン対戦</h1>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xl2)', marginTop: 4 }}>PeerJS P2P接続</p>
+                <div className="local-setup-title" style={{ textAlign: 'center', marginBottom: 20 }}>
+                    <LogoFactory size={"calc(var(--fs) * 5.2)"} color="#d9b45f" />
+                    <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 800, marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconGlobe size={'1em'} /> オンライン対戦</h1>
+                    <p style={{ color: '#a89c86', fontSize: 'var(--fs-xl2)', marginTop: 4 }}>PeerJS P2P接続</p>
                 </div>
-                <div className="glass-card" style={{ padding: 24, display: 'flex', flexDirection: 'column' as const, gap: 12 }}>
-                    <button onClick={onHost} className="btn-primary" style={{ width: '100%', fontSize: 'var(--fs-3xl)', padding: '14px 0' }}>
+                <div className="local-setup-card" style={{ padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 12, width: '100%' }}>
+                    <button type="button" onClick={onHost} className="local-setup-start" style={{ width: '100%', padding: '12px 0' }}>
                         <IconHome size={'1em'} /> ゲームを作成（ホスト）
                     </button>
-                    <button onClick={onJoin} style={{
-                        width: '100%', fontSize: 'var(--fs-3xl)', padding: '14px 0',
-                        background: 'rgba(0, 188, 212, 0.15)', border: '1px solid rgba(0, 188, 212, 0.4)',
-                        color: 'var(--teal)', borderRadius: 12, cursor: 'pointer', fontWeight: 600,
-                        transition: 'all 0.2s',
-                    }}>
+                    <button type="button" onClick={onJoin} className="local-setup-back" style={{ width: '100%', padding: '12px 0' }}>
                         <IconLink size={'1em'} /> ゲームに参加
                     </button>
-                    <button onClick={onBack} style={{
-                        background: 'none', border: 'none', color: 'var(--text-dim)',
-                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 8,
+                    <button type="button" onClick={onBack} style={{
+                        background: 'none', border: 'none', color: '#a89c86',
+                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 4, minHeight: 40,
                     }}>
                         ← メニューに戻る
                     </button>
@@ -1342,6 +1423,7 @@ function JoinLobby({ onBack }: { onBack: () => void }) {
 // App メイン
 // ============================================================
 export default function App() {
+    useEffect(startLearnedReplayUpload, []);
     const [screen, setScreen] = useState<Screen>('menu');
     const [config, setConfig] = useState<{ numPlayers: number; version: GameVersion; cpuConfig: CPUConfig; previousReplay?: string } | null>(null);
 
@@ -1352,7 +1434,7 @@ export default function App() {
     // スマホ横向きは、選んだテーマに関係なく専用の見た目（紙版の絵）で遊ぶ。
     // 向きが変わったときの切り替えは Board 側で行う（ここで state を持つと、対戦中に App が描き直されて対戦が最初からになるため）
     useLayoutEffect(() => {
-        const appliedTheme: ThemeName = matchesLandscapePhoneUi() ? 'paper' : theme;
+        const appliedTheme: ThemeName = matchesPhoneUi() ? 'paper' : theme;
         const titleBackgroundAsset = getThemeBackgroundAsset(appliedTheme, 'title');
         const gameBackgroundAsset = getThemeBackgroundAsset(appliedTheme, 'game');
         if (appliedTheme === 'default') {
@@ -1374,12 +1456,6 @@ export default function App() {
     useEffect(() => {
         localStorage.setItem(THEME_STORAGE_KEY, theme);
     }, [theme]);
-    // テーマをサイクル式で切り替え（default → steampunk → japanese → fantasy → watercolor → default ...）
-    const cycleTheme = () => setTheme(prev => {
-        const idx = THEME_ORDER.indexOf(prev);
-        return THEME_ORDER[(idx + 1) % THEME_ORDER.length];
-    });
-
     // ローカルゲーム開始
     const handleStartLocal = (numPlayers: number, version: GameVersion, cpuConfig: CPUConfig) => {
         setConfig({ numPlayers, version, cpuConfig });
@@ -1400,7 +1476,7 @@ export default function App() {
     // 画面ルーティング
     switch (screen) {
         case 'menu':
-            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onGallery={() => setScreen('card_gallery')} theme={matchesLandscapePhoneUi() ? 'paper' : theme} onCycleTheme={cycleTheme} />;
+            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onGallery={() => setScreen('card_gallery')} theme={matchesPhoneUi() ? 'paper' : theme} onThemeChange={setTheme} />;
         case 'rules':
             return <RulesScreen onBack={() => setScreen('menu')} />;
         case 'card_gallery':
@@ -1425,24 +1501,39 @@ export default function App() {
                 const randomSeed = crypto.getRandomValues(new Uint32Array(1))[0];
                 const seed = randomSeed === learned.seed ? (randomSeed + 1) >>> 0 : randomSeed;
                 const searchSeed = learned.searchSeed === undefined ? undefined : crypto.getRandomValues(new Uint32Array(1))[0];
-                setConfig({ ...config, cpuConfig: { ...cpuConfig, learned: { ...learned, seed, searchSeed } }, previousReplay });
+                setConfig({ ...config, cpuConfig: { ...cpuConfig, learned: { ...learned, seed, searchSeed, retry: undefined } }, previousReplay });
+            };
+            const retry = (actions: NonNullable<GameState['learnedMatch']>['actions']) => {
+                const learned = config.cpuConfig.learned;
+                if (!learned) return;
+                setConfig({ ...config, cpuConfig: { ...config.cpuConfig, learned: { ...learned, retry: actions } } });
             };
             const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig}
-                onRematch={rematch} onExit={() => setScreen('menu')} previousReplay={config.previousReplay} />;
+                onRematch={rematch} onRetry={config.cpuConfig.learned ? retry : undefined}
+                onExit={() => setScreen('menu')} previousReplay={config.previousReplay} />;
 
             // ゲーム初期化時にversionを渡すためのラッパー
-            const gameWithVersion = config.cpuConfig.learned
-                ? createLearnedGame(config.cpuConfig.learned.seed, config.cpuConfig.learned.selection, config.cpuConfig.learned.searchSeed)
+            const learnedConfig = config.cpuConfig.learned;
+            const gameWithVersion = learnedConfig
+                ? createLearnedGame(learnedConfig.seed, learnedConfig.selection, learnedConfig.searchSeed,
+                    { assist: learnedConfig.assist, retryFrom: learnedConfig.retry?.length })
                 : {
                     ...NationalEconomy,
                     setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config.version }),
                 };
 
+            // やり直し：記録した手で途中まで進めた状態を、最初の状態として差し込む
+            let enhancer: any;
+            if (learnedConfig?.retry) {
+                const preloaded = buildRetryState(gameWithVersion as any, learnedConfig.retry);
+                enhancer = (createStore: any) => (reducer: any, _initial: any, enh: any) => createStore(reducer, preloaded, enh);
+            }
             const NationalEconomyClient = Client({
                 game: gameWithVersion,
                 board: BoardWithCPU,
                 numPlayers: config.numPlayers,
                 debug: false,
+                ...(enhancer ? { enhancer } : {}),
             });
 
             return <NationalEconomyClient />;

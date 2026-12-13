@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ナショナルエコノミー 2 カードで街が建つ</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .logo { position: fixed; left: 50%; top: 5vh; transform: translateX(-50%); z-index: 3; }
+  .logo h1 { font-size: 9.4vh; }
+  .logo .ed { font-size: 2.6vh; }
+
+  /* カードの列：配られて表に返り、並んで街になる */
+  .street { position: fixed; left: 50%; bottom: 17vh; width: 0; height: 0; perspective: 1200px; }
+  .slot { position: absolute; bottom: 0; width: 22vh; aspect-ratio: 570 / 880; transform-style: preserve-3d;
+          transition: transform .62s cubic-bezier(.2, .75, .25, 1); }
+  .slot .face, .slot .back { position: absolute; inset: 0; border-radius: 4.5% / 3%; background-size: cover; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+                             box-shadow: 0 1.4vh 2.6vh rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.5); }
+  .slot .back { background-image: url(../cards/paper_png/common/glory_back.png); }
+  .slot .face { opacity: 0; }
+  .slot.flipped .face { opacity: 1; }
+  .slot.hero { width: 27vh; z-index: 2; }
+  /* 裏返し：横に縮めて、絵を差し替えて、また広げる（iPhone の描画でも鏡文字にならない） */
+  .slot .bob { position: absolute; inset: 0; transition: transform .16s ease-in; }
+  .slot.turning .bob { transform: scaleX(0); }
+  .slot.flipped .bob { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+  /* 並んだあとの、ごく小さな呼吸 */
+  .slot.settled { animation: breathe 6s ease-in-out infinite; }
+  @keyframes breathe { 50% { translate: 0 -.5vh; } }
+
+  /* 山札（配る元） */
+  .deck { position: fixed; right: 5vw; bottom: 15vh; width: 13vh; aspect-ratio: 570/880; }
+  .deck i { position: absolute; inset: 0; border-radius: 4.5% / 3%; background: url(../cards/paper_png/common/glory_back.png) center/cover; box-shadow: 0 .6vh 1.2vh rgba(0,0,0,.6); }
+  .deck i:nth-child(2) { transform: translate(-.25vh, -.35vh); }
+  .deck i:nth-child(3) { transform: translate(-.5vh, -.7vh); }
+
+  /* 人形 */
+  .meeple { position: fixed; bottom: 14.5vh; width: 4.4vh; filter: drop-shadow(0 .6vh .6vh rgba(0,0,0,.6)); z-index: 4; opacity: 0; transition: opacity .4s, transform .4s cubic-bezier(.3,1.6,.5,1); transform: translateY(-3vh); }
+  .meeple.in { opacity: 1; transform: none; }
+
+  .menu { position: fixed; left: 50%; bottom: max(2.4vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; gap: 1.6vh; align-items: flex-end; z-index: 5;
+          opacity: 0; translate: 0 2vh; transition: opacity .5s, translate .5s cubic-bezier(.2,.8,.2,1); }
+  .menu.in { opacity: 1; translate: 0 0; }
+
+@media (orientation: portrait) {
+ .logo h1 { font-size: 7vw; } .logo .ed { font-size: 2vh; }
+ .street { bottom: 39vh; transform: scale(.42); transform-origin: bottom center; }
+ .deck, .meeple { display: none; }
+ .menu { width: min(88vw, 320px); bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+ .menu .plate { padding: 0 8px; font-size: 13px; height: 48px; min-height: 48px; }
+ .menu .plate.primary { grid-column: 1 / -1; font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="table"></div>
+
+
+<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">GLORY</div></div>
+
+<div class="deck"><i></i><i></i><i></i></div>
+<div class="street" id="street"></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="mp" viewBox="0 0 20 24"><path d="M3 23.4V17.6Q3 14.7 6 14.2L8.1 13.9Q5.9 12.7 5.8 10.7H4.7Q4.2 10.7 4.3 10.1L4.5 9.2Q4.9 3 10 3Q15.1 3 15.5 9.2L15.7 10.1Q15.8 10.7 15.3 10.7H14.2Q14.1 12.7 11.9 13.9L14 14.2Q17 14.7 17 17.6V23.4Z"/><path fill="#fff" d="M6.3 6.4Q10 4.6 13.7 6.4L13.5 8.1Q10 6.8 6.5 8.1Z"/></symbol>
+</defs></svg>
+<svg class="meeple" id="m1" viewBox="0 0 20 24" style="left:33%"><use href="#mp" fill="#2F62B0"/></svg>
+<svg class="meeple" id="m2" viewBox="0 0 20 24" style="left:61%"><use href="#mp" fill="#C8402F"/></svg>
+<svg class="meeple" id="m3" viewBox="0 0 20 24" style="left:64%"><use href="#mp" fill="#E0B23A"/></svg>
+
+<nav class="menu in" id="menu">
+  <button class="plate primary" data-go="ローカル対戦">ローカル対戦</button>
+  <button class="plate" data-go="オンライン対戦">オンライン対戦</button>
+  <button class="plate" data-go="カード一覧">カード一覧</button>
+  <button class="plate" data-go="遊び方">遊び方</button>
+</nav>
+<button type="button" class="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="#d9b45f" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+
+<script>
+  // 左から：農村 → 採石場 → 学校 → 蒸気工場 → [象牙の塔] → 市場 → 鉄道 → カフェ → 機関車工場
+  const cards = ['glory/rural_village', 'quarry', 'school', 'glory/steam_factory', 'glory/ivory_tower', 'market', 'progress/prog_railroad', 'glory/game_cafe', 'glory/locomotive_factory'];
+  const hero = 4;
+  const street = document.getElementById('street');
+  const vh = innerHeight / 100;
+  const step = 17.5 * vh;
+  const slots = cards.map((name, i) => {
+    const el = document.createElement('div');
+    el.className = 'slot' + (i === hero ? ' hero' : '');
+    el.innerHTML = `<div class="bob"><div class="back"></div><div class="face" style="background-image:url(../cards/paper_png/${name}.png)"></div></div>`;
+    street.appendChild(el);
+    const w = el.getBoundingClientRect().width;
+    const x = (i - hero) * step - w / 2 + (i < hero ? -2.4 * vh : i > hero ? 2.4 * vh : 0);
+    const tilt = (i - hero) * 1.2;
+    const lift = Math.abs(i - hero) * 0.6 * vh;
+    // 最初は右の山札の位置に、裏向きで置く
+    const deck = document.querySelector('.deck').getBoundingClientRect();
+    const sx = deck.left + deck.width / 2 - innerWidth / 2 - w / 2;
+    el.style.zIndex = i === hero ? 20 : 10 - Math.abs(i - hero);
+    el.style.transform = `translate(${sx}px, ${-(innerHeight - deck.bottom) + 17 * vh}px) scale(.6) rotate(8deg)`;
+    el.dataset.to = `translate(${x}px, ${lift}px) rotate(${tilt}deg)`;
+    return el;
+  });
+  // 配る順：外側から中央へ、最後に塔
+  const order = [0, 8, 1, 7, 2, 6, 3, 5, 4];
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) order.forEach((i, k) => {
+    setTimeout(() => {
+      const el = slots[i];
+      el.style.transform = el.dataset.to + (i === hero ? ' translateY(-2vh)' : '');
+      setTimeout(() => el.classList.add('turning'), 220);
+      setTimeout(() => { el.classList.add('flipped'); el.classList.remove('turning'); }, 380);
+      setTimeout(() => { el.classList.add('settled'); el.style.animationDelay = `${-k * .7}s`; }, 900);
+    }, 300 + k * 170);
+  });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { slots.forEach((el, i) => { el.style.transform = el.dataset.to + (i === hero ? ' translateY(-2vh)' : ''); el.classList.add('flipped'); }); document.getElementById('menu').classList.add('in'); ['m1','m2','m3'].forEach(id => document.getElementById(id).classList.add('in')); }
+  const done = 300 + order.length * 170 + 500;
+  setTimeout(() => ['m1', 'm2', 'm3'].forEach((id, k) => setTimeout(() => document.getElementById(id).classList.add('in'), k * 120)), done);
+  setTimeout(() => document.getElementById('menu').classList.add('in'), done + 200);
+</script>
+
+<script src="bridge.js"></script>
+<script>
+document.querySelector('.gear').addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: '設定' }, location.origin));
+document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: button.dataset.go }, location.origin)));
+</script>
+</body>
+</html>

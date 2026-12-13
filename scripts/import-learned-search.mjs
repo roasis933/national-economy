@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
-const revision = '873a43e';
+const revision = '083665e';
 const upstreamRevision = '431c0ed4cb9f2331edb6356ed8abe53fa4423e34';
 const gitFile = (repo, rev, file) => execFileSync('git', ['-C', repo, 'show', `${rev}:${file}`]);
 
@@ -28,31 +28,30 @@ export async function stagePinnedSearch(temp, research, upstream) {
     await replaceSource(temp, 'environment.ts', "'./vendor/node_modules/boardgame.io/core'", "'boardgame.io/core'");
 }
 
+export async function alignModernismPayment(temp) {
+    await replaceSource(temp, 'vendor/game.ts', "ds.reason.includes('モダニズム')",
+        "ds.callbackAction === 'build_cost' && G.buildState?.action === 'gl_modernism_construction'");
+    await replaceSource(temp, 'environment.ts', "discarding.reason.includes('モダニズム')",
+        "discarding.callbackAction === 'build_cost' && g.buildState?.action === 'gl_modernism_construction'");
+}
+
 async function adaptBrowserSources(temp) {
     const replace = (file, before, after) => replaceSource(temp, file, before, after);
     // Match.step and human replay share the same commit and reshuffle tracking.
-    await replace('environment.ts', 'private execute(state: GameState, runtime: Runtime, move: Move, commit: boolean)',
-        'private execute(state: GameState, runtime: Runtime, move: Move, commit: boolean, webReplay = false)');
-    await replace('environment.ts', 'playerID: String(actor)}, move[1])', 'playerID: String(actor), webReplay}, move[1])');
     await replace('environment.ts', '        if (++this.steps > MAX_STEPS)', `        this.commitMove(candidate.move);
     }
 
     replayAcceptedMove(move: Move): void {
         if (this.done || !Object.prototype.hasOwnProperty.call(MOVES, move[0]) || move[0].startsWith('debug_'))
             throw new Error('Invalid recorded move');
-        this.commitMove(move, true);
+        this.commitMove(move);
     }
 
-    private commitMove(move: Move, webReplay = false): void {
+    private commitMove(move: Move): void {
         if (++this.steps > MAX_STEPS)`);
-    await replace('environment.ts', 'this.execute(this.state, this.runtime, candidate.move, true)', 'this.execute(this.state, this.runtime, move, true, webReplay)');
+    await replace('environment.ts', 'this.execute(this.state, this.runtime, candidate.move, true)', 'this.execute(this.state, this.runtime, move, true)');
     await replace('environment.ts', 'if (this.keepLog) this.actions.push(candidate.move);', 'if (this.keepLog) this.actions.push(move);');
-    // Recorded moves obey the Web rule. Hypothetical rollouts retain the evaluated research engine.
-    await replace('vendor/game.ts', 'confirmDiscard: ({ G, ctx, events, playerID }) =>',
-        'confirmDiscard: ({ G, ctx, events, playerID, webReplay }) =>');
-    await replace('vendor/game.ts', "ds.reason.includes('モダニズム')", `webReplay
-                ? ds.callbackAction === 'build_cost' && G.buildState?.action === 'gl_modernism_construction'
-                : ds.reason.includes('モダニズム')`);
+    await alignModernismPayment(temp);
 
     await replace('policy.ts', "const bytes = Buffer.from(b64, 'base64');",
         'const bytes = Uint8Array.from(atob(b64), char => char.charCodeAt(0));\n    const view = new DataView(bytes.buffer);');

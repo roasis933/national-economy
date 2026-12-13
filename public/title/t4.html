@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ナショナルエコノミー 4 9ラウンドの時代の流れ</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  /* 全画面の風景。絵の中に入っている感じにするため、枠も帯も使わない */
+  .world { position: fixed; inset: 0; overflow: hidden; background: #1a140d; }
+  .pan { position: absolute; top: 0; left: 0; height: 140vh; aspect-ratio: 4000 / 1714; will-change: transform; }
+  .pan > img.bg { width: 100%; height: 100%; display: block; }
+  .abs { position: absolute; pointer-events: none; }
+  /* 絵と一緒に動く飾りの層（位置は絵に対する %） */
+  .pan2 { position: absolute; top: 0; left: 0; height: 140vh; aspect-ratio: 4000 / 1714; will-change: transform; pointer-events: none; }
+  .fx { position: absolute; pointer-events: none; }
+
+  .sails { animation: spin 16s linear infinite; }
+  @keyframes spin { to { rotate: -360deg; } }
+
+  /* 煙突の煙：根元から湧いて、右上へ流れて消える */
+  .smoke { width: 2.6%; opacity: 0; animation: puff 6s ease-out infinite; transform-origin: 50% 100%; }
+  @keyframes puff {
+    0% { transform: translate(-50%, 0) scale(.3); opacity: 0; }
+    12% { opacity: .85; }
+    100% { transform: translate(60%, -240%) scale(1.5); opacity: 0; }
+  }
+  /* 汽車の蒸気：後ろ（左上）へ流れる */
+  .steam { width: 2%; opacity: 0; animation: steam 1.8s ease-out infinite; }
+  @keyframes steam {
+    0% { transform: translate(-50%, 0) scale(.3); opacity: 0; }
+    15% { opacity: .9; }
+    100% { transform: translate(-260%, -160%) scale(1.6); opacity: 0; }
+  }
+  /* 蒸気の釜：ときどき安全弁から、白い湯気がシュッと出る */
+  .valve { width: 1.4%; opacity: 0; animation: valve 7s ease-out infinite; }
+  @keyframes valve {
+    0%, 70% { transform: translate(-50%, 0) scale(.2); opacity: 0; }
+    74% { opacity: .9; }
+    100% { transform: translate(-20%, -200%) scale(1.4); opacity: 0; }
+  }
+
+  /* 夜の明かり：窓・塔の灯・星。夕方から夜にかけて灯る（--lights を JS で 0〜1） */
+  .pan2 { --lights: 0; }
+  .win { width: .5%; aspect-ratio: 1; border-radius: 50%; opacity: calc(var(--lights) * var(--a, 1));
+         background: radial-gradient(circle, rgba(255, 214, 130, .95), rgba(255, 170, 60, .35) 45%, transparent 70%); mix-blend-mode: screen;
+         animation: flicker var(--d, 5s) ease-in-out infinite; }
+  @keyframes flicker { 0%, 100% { filter: brightness(1); } 45% { filter: brightness(.7); } 50% { filter: brightness(1.15); } }
+  .beacon { width: 7%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; opacity: var(--lights);
+            background: radial-gradient(circle, rgba(255, 236, 180, .95) 0, rgba(255, 200, 110, .45) 12%, rgba(255, 180, 90, .12) 35%, transparent 62%); mix-blend-mode: screen;
+            animation: beacon 4s ease-in-out infinite; }
+  @keyframes beacon { 50% { scale: 1.25; filter: brightness(1.2); } }
+  .star { width: .22%; aspect-ratio: 1; border-radius: 50%; background: #fff6dc; box-shadow: 0 0 .6vh #fff2c8; opacity: calc(var(--lights) * .9);
+          animation: twinkle var(--d, 3s) ease-in-out infinite; }
+  @keyframes twinkle { 50% { scale: .4; } }
+
+  /* 空を流れる雲、鳥 */
+  .cloud { opacity: .7; animation: drift linear infinite; }
+  @keyframes drift { from { transform: translateX(-40vw); } to { transform: translateX(140vw); } }
+  .bird { width: 3vh; animation: fly 30s linear infinite; }
+  @keyframes fly { from { transform: translate(-10vw, 0); } 50% { transform: translate(55vw, -4vh); } to { transform: translate(120vw, 0); } }
+
+  /* 時間の色：朝 → 昼 → 夕暮れ → 夜の金。JS で各層の濃さを変える */
+  .tint { position: absolute; inset: 0; pointer-events: none; }
+  .tint.dawn { background: linear-gradient(180deg, rgba(150, 180, 230, .35), rgba(255, 200, 170, .15)); mix-blend-mode: soft-light; }
+  .tint.dusk { background: linear-gradient(180deg, rgba(255, 120, 40, .45), rgba(120, 40, 60, .25)); mix-blend-mode: soft-light; }
+  .tint.night { background: linear-gradient(180deg, rgba(10, 14, 40, .72), rgba(30, 20, 30, .55)); mix-blend-mode: multiply; }
+  .tint.glow { background: radial-gradient(ellipse 60% 40% at 50% 70%, rgba(255, 190, 90, .35), transparent 70%); mix-blend-mode: screen; }
+
+  /* ロゴと下のボタンを読めるように、上下だけそっと暗くする */
+  .shade { position: fixed; inset: 0; pointer-events: none;
+           background: radial-gradient(ellipse 46% 22% at 50% 24%, rgba(14,10,6,.42), transparent 100%),
+                       linear-gradient(180deg, rgba(14,10,6,.6) 0%, rgba(14,10,6,.12) 38%, rgba(14,10,6,0) 52%, rgba(14,10,6,0) 64%, rgba(14,10,6,.82) 100%),
+                       radial-gradient(ellipse 120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.45)); }
+
+  /* ロゴ：空に直接置く */
+  .logo { position: fixed; left: 50%; top: 13vh; transform: translateX(-50%); z-index: 4; }
+  .logo h1 { font-size: 12vh; filter: drop-shadow(0 .3vh 0 #3a2a10) drop-shadow(0 0 3vh rgba(0,0,0,.75)) drop-shadow(0 1vh 1.6vh rgba(0,0,0,.6)); }
+  .logo .ed { font-size: 2.6vh; color: var(--gold-hi); text-shadow: 0 0 .6vh #000, 0 0 1.6vh rgba(0,0,0,.9); }
+
+  /* 時代の進み：I〜IX の細い目盛り */
+  .eras { position: fixed; left: 50%; top: max(2.4vh, var(--title-safe-top, env(safe-area-inset-top))); transform: translateX(-50%); z-index: 4; display: flex; gap: 2.2vh;
+          font-family: 'Shippori Mincho B1', serif; font-weight: 700; font-size: 1.9vh; letter-spacing: .1em; color: rgba(244, 234, 214, .45); text-shadow: 0 0 .8vh #000; }
+  .eras { pointer-events: none; }
+  .eras span { position: relative; transition: color .6s; }
+  .eras span.on { color: var(--gold-hi); }
+  .eras span.on::after { content: ''; position: absolute; left: 50%; top: 2.6vh; width: .7vh; height: .7vh; margin-left: -.35vh; border-radius: 50%; background: var(--gold); box-shadow: 0 0 .8vh var(--gold); }
+
+  /* その時代のカード1枚：左に（右から流れてくる景色や汽車を隠さないように）、絵が見える大きさで出て、めくれ、次へ入れ替わる */
+  .era-card { position: fixed; left: max(4vw, var(--title-safe-left, env(safe-area-inset-left))); bottom: max(4vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); width: 21vh; aspect-ratio: 570 / 880; perspective: 900px; z-index: 3; }
+  .era-card { transition: opacity .2s, translate .4s; pointer-events: none; }
+  .era-card.out { transition: opacity .35s, translate .4s; }
+  /* 裏返し：裏面のまま90度まで回し、そこで表に差し替えて、残りの90度を戻す。
+     （iPhone の描画は「裏側を隠す」指定が効かないことがあるので、それに頼らない） */
+  .era-card .in { position: absolute; inset: 0; transform: rotate(-5deg) rotateY(0deg); }
+  .era-card .in.half { transition: transform .28s cubic-bezier(.5, 0, .9, .6); transform: rotate(-5deg) rotateY(90deg) scale(1.06); }
+  .era-card .in.from { transition: none; transform: rotate(-5deg) rotateY(-90deg) scale(1.06); }
+  .era-card .in.land { transition: transform .55s cubic-bezier(.2, 1.3, .4, 1); transform: rotate(-5deg) rotateY(0deg); }
+  .era-card i { position: absolute; inset: 0; border-radius: 4.5% / 3%; background-size: cover;
+                box-shadow: 0 1.6vh 3vh rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.5); }
+  .era-card i.back { background-image: url(../cards/paper_png/common/glory_back.png); }
+  .era-card i.face { visibility: hidden; }
+  .era-card.up i.face { visibility: visible; }
+  .era-card.up i.back { visibility: hidden; }
+  .era-card.out { opacity: 0; translate: -4vh 2vh; }
+  .era-card.reset { transition: none; opacity: 0; translate: 0 -3vh; }
+  .era-card.enter { translate: 0 0; }
+
+  .menu { position: fixed; left: 50%; bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; gap: 1.6vh; align-items: flex-end; z-index: 5; }
+
+@media (prefers-reduced-motion: reduce) { .cloud { display: none; } }
+@media (orientation: portrait) {
+ .logo { top: 14vh; } .logo h1 { font-size: 7vw; }
+ .eras { gap: 2vw; font-size: 10px; }
+ .era-card { width: 21vw; bottom: 35vh; }
+ .menu { width: min(88vw, 320px); bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+ .menu .plate { padding: 0 8px; font-size: 13px; height: 48px; min-height: 48px; }
+ .menu .plate.primary { grid-column: 1 / -1; font-size: 16px; }
+}
+</style>
+</head>
+<body>
+<div class="world">
+  <div class="pan far" id="far"><img class="bg" src="era_far.jpg" alt=""></div>
+  <img class="abs cloud" src="sprites/fx_7.png" style="top:8vh; width:30vh; animation-duration:120s; animation-delay:-30s">
+  <img class="abs cloud" src="sprites/fx_8.png" style="top:22vh; width:22vh; animation-duration:160s; animation-delay:-100s">
+  <div class="pan" id="pan">
+    <img class="bg" src="era_mid.webp" alt="">
+    <!-- 風車の羽根（絵から切り離したもの）。軸を中心にゆっくり回る -->
+    <img class="fx sails" src="sprites/sails.png" style="left:5.717%; top:27.287%; width:7.498%; transform-origin:48.6% 46.6%">
+    <!-- 工場の2本の煙突 -->
+    <img class="fx smoke" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44'%3E%3Cg fill='%23e9e3d8'%3E%3Ccircle cx='18' cy='26' r='13'/%3E%3Ccircle cx='32' cy='18' r='15'/%3E%3Ccircle cx='45' cy='27' r='12'/%3E%3C/g%3E%3Cpath fill='%23cfc7ba' d='M6 30a13 13 0 0 0 24 6a15 15 0 0 0 4 0a12 12 0 0 0 22-4a12 12 0 0 1-22 0a15 15 0 0 1-4 0a13 13 0 0 1-24-2z'/%3E%3C/svg%3E" style="left:44.1%; top:27.5%">
+    <img class="fx smoke" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44'%3E%3Cg fill='%23e9e3d8'%3E%3Ccircle cx='18' cy='26' r='13'/%3E%3Ccircle cx='32' cy='18' r='15'/%3E%3Ccircle cx='45' cy='27' r='12'/%3E%3C/g%3E%3Cpath fill='%23cfc7ba' d='M6 30a13 13 0 0 0 24 6a15 15 0 0 0 4 0a12 12 0 0 0 22-4a12 12 0 0 1-22 0a15 15 0 0 1-4 0a13 13 0 0 1-24-2z'/%3E%3C/svg%3E" style="left:44.1%; top:27.5%; animation-delay:-3s">
+    <img class="fx smoke" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44'%3E%3Cg fill='%23e9e3d8'%3E%3Ccircle cx='18' cy='26' r='13'/%3E%3Ccircle cx='32' cy='18' r='15'/%3E%3Ccircle cx='45' cy='27' r='12'/%3E%3C/g%3E%3Cpath fill='%23cfc7ba' d='M6 30a13 13 0 0 0 24 6a15 15 0 0 0 4 0a12 12 0 0 0 22-4a12 12 0 0 1-22 0a15 15 0 0 1-4 0a13 13 0 0 1-24-2z'/%3E%3C/svg%3E" style="left:46.9%; top:32%; animation-delay:-1.5s">
+    <img class="fx smoke" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44'%3E%3Cg fill='%23e9e3d8'%3E%3Ccircle cx='18' cy='26' r='13'/%3E%3Ccircle cx='32' cy='18' r='15'/%3E%3Ccircle cx='45' cy='27' r='12'/%3E%3C/g%3E%3Cpath fill='%23cfc7ba' d='M6 30a13 13 0 0 0 24 6a15 15 0 0 0 4 0a12 12 0 0 0 22-4a12 12 0 0 1-22 0a15 15 0 0 1-4 0a13 13 0 0 1-24-2z'/%3E%3C/svg%3E" style="left:46.9%; top:32%; animation-delay:-4.5s">
+    <!-- 蒸気の釜の安全弁 -->
+    <img class="fx valve" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 44'%3E%3Cg fill='%23e9e3d8'%3E%3Ccircle cx='18' cy='26' r='13'/%3E%3Ccircle cx='32' cy='18' r='15'/%3E%3Ccircle cx='45' cy='27' r='12'/%3E%3C/g%3E%3Cpath fill='%23cfc7ba' d='M6 30a13 13 0 0 0 24 6a15 15 0 0 0 4 0a12 12 0 0 0 22-4a12 12 0 0 1-22 0a15 15 0 0 1-4 0a13 13 0 0 1-24-2z'/%3E%3C/svg%3E" style="left:56.9%; top:32%">
+  </div>
+  <div class="pan fg" id="fg"><img class="bg" src="era_fg.webp" alt=""></div>
+  <div class="tint dawn" id="t-dawn"></div>
+  <div class="tint dusk" id="t-dusk" style="opacity:0"></div>
+  <div class="tint night" id="t-night" style="opacity:0"></div>
+  <div class="tint glow" id="t-glow" style="opacity:0"></div>
+  <div class="pan2" id="pan2"></div>
+</div>
+<div class="shade"></div>
+
+
+<div class="eras" id="eras" aria-hidden="true"></div>
+<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">GLORY</div></div>
+<div class="era-card" id="card" aria-hidden="true"><div class="in"><i class="back"></i><i class="face" id="face"></i></div></div>
+
+<nav class="menu">
+  <button class="plate primary" data-go="ローカル対戦">ローカル対戦</button>
+  <button class="plate" data-go="オンライン対戦">オンライン対戦</button>
+  <button class="plate" data-go="カード一覧">カード一覧</button>
+  <button class="plate" data-go="遊び方">遊び方</button>
+</nav>
+<button type="button" class="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="#d9b45f" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>
+
+<script>
+  // 9つの時代。風景の左から右の順に、その場所を象徴するカード
+  // [カード, 絵の中の見どころ x, y（0〜1）]
+  const SPOTS = [
+    ['glory/rural_village', .10, .44],   // 風車の農村
+    ['quarry', .27, .64],                // 採石場とショベル
+    ['mine', .35, .55],                  // 坑道
+    ['school', .43, .76],                // 学校
+    ['progress/prog_factory', .47, .56], // れんがの工場
+    ['glory/steam_factory', .56, .44],   // 蒸気の釜
+    ['progress/prog_railroad', .71, .64],// 鉄橋の汽車
+    ['department_store', .90, .62],      // 夕暮れの街並み
+    ['glory/ivory_tower', .925, .30],    // 象牙の塔
+  ];
+  const ERAS = SPOTS.map(s => s[0]);
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+  const STEP = 4200;   // 1時代の長さ (ms)
+  const HOLD = 3200;   // 最後の夜景で止まる時間
+  const BACK = 3800;   // 朝へ戻る時間
+
+  const eras = document.getElementById('eras');
+  ROMAN.forEach(r => eras.insertAdjacentHTML('beforeend', `<span>${r}</span>`));
+  const marks = [...eras.children];
+  // 夜の明かりを置く（位置は絵に対する %）
+  const pan2 = document.getElementById('pan2');
+  [[88.8,61.5],[90.6,61.5],[92.4,61.5],[94.2,61.5],[96,61.5],[97.8,61.5],[88.8,66.5],[92.4,66.5],[96,66.5],[98,67],
+   [78.2,56.5],[79.8,56.5],[78.2,60.5],[83,58.5],[84.6,58.5],[83,63],[80.6,64],[86.6,73],[89.6,74],[93,73.5]]
+    .forEach(([x, y], i) => pan2.insertAdjacentHTML('beforeend',
+      `<i class="fx win" style="left:${x}%; top:${y}%; --d:${3 + (i * 1.7) % 4}s; --a:${.6 + (i * .37) % .4}; animation-delay:${-i * .9}s"></i>`));
+  pan2.insertAdjacentHTML('beforeend', '<i class="fx beacon" style="left:92.5%; top:15.6%"></i>');
+  for (let i = 0; i < 26; i++) {
+    const x = 62 + (i * 37.3) % 38, y = 2 + (i * 13.7) % 18;
+    pan2.insertAdjacentHTML('beforeend', `<i class="fx star" style="left:${x}%; top:${y}%; --d:${2 + (i % 5) * .7}s; animation-delay:${-i * .4}s"></i>`);
+  }
+  const pan = document.getElementById('pan'), world = document.querySelector('.world');
+  const far = document.getElementById('far'), fg = document.getElementById('fg');
+
+  const card = document.getElementById('card'), face = document.getElementById('face'), inner = card.querySelector('.in');
+  const tint = id => document.getElementById(id).style;
+  ERAS.forEach(n => { const im = new Image(); im.src = `../cards/paper_png/${n}.png`; });
+
+  const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const clamp = x => Math.max(0, Math.min(1, x));
+  // カメラ：見どころを画面の左寄り（右のカードを避ける）・やや上に置く。絵の外は映さない
+  function look(fx, fy) {
+    const H = pan.offsetHeight, W = pan.offsetWidth, vw = innerWidth, vh = innerHeight;
+    const x = Math.min(0, Math.max(vw - W, vw * .42 - fx * W));
+    const y = Math.min(0, Math.max(vh - H, vh * .5 - fy * H));
+    return [x, y];
+  }
+  // カメラは止まらず、ひと筆で進む。
+  // 横：左から右へ一方向だけ。縦：学校のあたりまでゆっくり下がり、塔へゆっくり上がる（谷ひとつだけ）
+  function camera(c) { // c: 0（左端）〜 1（右端）
+    const H = pan.offsetHeight, W = pan.offsetWidth, vw = innerWidth, vh = innerHeight;
+    const x = -(W - vw) * c;
+    const lo = vh - H;                      // いちばん下を映す位置
+    const keys = [[0, lo * .4], [.45, lo * .82], [1, 0]];
+    const j = c < keys[1][0] ? 0 : 1;
+    const u = (c - keys[j][0]) / (keys[j + 1][0] - keys[j][0]);
+    const y = keys[j][1] + (keys[j + 1][1] - keys[j][1]) * (1 - Math.cos(Math.PI * u)) / 2;
+    // 奥行き：空と山はゆっくり、手前の麦畑と屋根は少し速く（差は小さく、酔わない程度）
+    pan.style.transform = pan2.style.transform = `translate(${x}px, ${y}px)`;
+    far.style.transform = `translate(${x * .72}px, ${y * .72}px)`;
+    fg.style.transform = `translate(${x * 1.12}px, ${y}px)`;
+  }
+  // 見どころが流れてきたら、その時代のカードに替える
+  function eraAt(c) {
+    const a = SPOTS[0][1], b = SPOTS[SPOTS.length - 1][1];
+    let k = 0;
+    SPOTS.forEach((sp, i) => { if ((sp[1] - a) / (b - a) <= c + .03) k = i; });
+    return k;
+  }
+  const sine = t => (1 - Math.cos(Math.PI * t)) / 2;
+  function setScene(p) { // p: 0（明け方）〜 1（夜の金）
+    tint('t-dawn').opacity = clamp(1 - p / .3);
+    tint('t-dusk').opacity = p < .78 ? clamp((p - .45) / .33) : clamp(1 - (p - .78) / .22 * .6);
+    tint('t-night').opacity = clamp((p - .8) / .2) * .85;
+    tint('t-glow').opacity = clamp((p - .82) / .18);
+    pan2.style.setProperty('--lights', clamp((p - .55) / .35).toFixed(3));
+  }
+  let cur = -1;
+  let timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+  function showEra(k) {
+    if (k === cur) return;
+    const first = cur < 0;
+    cur = k;
+    timers.forEach(clearTimeout); timers = [];
+    marks.forEach((m, j) => m.classList.toggle('on', j === k));
+    card.classList.add('out');
+    later(() => {
+      card.className = 'era-card reset';
+      inner.className = 'in';
+      face.style.backgroundImage = `url(../cards/paper_png/${ERAS[k]}.png)`;
+      card.offsetWidth;
+      card.className = 'era-card enter';
+      later(() => inner.className = 'in half', 380);
+      later(() => {
+        card.classList.add('up');
+        inner.className = 'in from';
+        inner.offsetWidth;
+        inner.className = 'in land';
+      }, 380 + 280);
+    }, first ? 0 : 420);
+  }
+
+  addEventListener('resize', () => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) camera(0); });
+  const total = STEP * ERAS.length;
+  let t0 = 0;
+  let previousFrame = 0;
+  function frame(now) {
+    if (window.titlePaused || document.hidden) { if (t0 && previousFrame) t0 += now - previousFrame; previousFrame = now; requestAnimationFrame(frame); return; }
+    previousFrame = now;
+    if (!t0) t0 = now;
+    const t = now - t0;
+    if (t < total) {
+      const p = t / total, c = sine(p);
+      camera(c);
+      setScene(p);
+      showEra(Math.min(ERAS.length - 1, Math.floor(p * ERAS.length)));
+    } else if (t < total + HOLD) {
+      camera(1); setScene(1);
+      // 最後は本物の塔を見せるため、カードを下げる
+      if (t > total + 600) card.classList.add('out');
+    } else if (t < total + HOLD + BACK) {
+      // 朝へは流し戻さず、暗転してから戻る（速い横移動は酔うので）
+      const r = (t - total - HOLD) / BACK;
+      world.style.opacity = r < .35 ? 1 - r / .35 : r < .55 ? 0 : (r - .55) / .45;
+      eras.style.opacity = world.style.opacity;
+      if (r >= .35) { camera(0); setScene(0); }
+      // 明るくなりきってから、最初の時代のカードを出す
+      if (r >= .9) showEra(0);
+    } else {
+      world.style.opacity = eras.style.opacity = 1;
+      t0 = now;
+    }
+    requestAnimationFrame(frame);
+  }
+  const bg = pan.querySelector('img');
+  const start = () => { camera(0); setScene(0); if (matchMedia('(prefers-reduced-motion: reduce)').matches) { marks[0].classList.add('on'); card.className = 'era-card up'; face.style.backgroundImage = `url(../cards/paper_png/${ERAS[0]}.png)`; inner.className = 'in land'; } else requestAnimationFrame(frame); };
+  bg.complete ? start() : bg.addEventListener('load', start);
+</script>
+
+<script src="bridge.js"></script>
+<script>
+document.querySelector('.gear').addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: '設定' }, location.origin));
+document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => window.parent.postMessage({ type: 'national-economy-title', action: button.dataset.go }, location.origin)));
+</script>
+</body>
+</html>

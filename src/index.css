@@ -753,6 +753,22 @@ body {
   --rules-manual-width: min(86vw, 1400px);
   --rules-page-nav-offset: clamp(14px, 2.5vw, 34px);
   --rules-manual-offset-y: 50px;
+  background:
+    radial-gradient(ellipse 65% 75% at 50% 10%, rgba(255, 214, 140, 0.12), transparent 68%),
+    #17140f !important;
+  color: #f4ead6;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
+}
+
+.rules-header h1 {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif !important;
+  color: #f3d68e !important;
+}
+
+.rules-header button {
+  background: linear-gradient(180deg, #2a241b, #1a160f) !important;
+  border: 1px solid rgba(217, 180, 95, 0.36) !important;
+  color: #f4ead6 !important;
 }
 
 .rules-header {
@@ -4313,16 +4329,31 @@ body {
   display: grid;
   place-items: center;
   padding: 12px;
+  background:
+    radial-gradient(ellipse 65% 75% at 50% 10%, rgba(255, 214, 140, 0.13), transparent 68%),
+    radial-gradient(ellipse at 50% 120%, #090705 0%, transparent 60%),
+    #17140f !important;
+  color: #f4ead6;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
 }
 
 .result-panel {
   width: min(100%, 580px);
-  padding: 16px;
+  padding: 18px 20px;
+  background: linear-gradient(180deg, #241e16, #1a1610) !important;
+  border: 1px solid rgba(217, 180, 95, 0.42) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 243, 207, 0.08) !important;
+  color: #f4ead6 !important;
 }
 
 .result-panel h1 {
-  font-size: clamp(18px, 5dvh, 28px);
-  margin: 0 0 8px;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: clamp(20px, 5dvh, 28px);
+  font-weight: 800;
+  color: #f3d68e;
+  letter-spacing: 0.06em;
+  margin: 0 0 10px;
 }
 
 .result-standings {
@@ -4341,11 +4372,17 @@ body {
   width: 100%;
   text-align: left;
   font-size: 14px;
-  color: var(--text-primary);
+  color: #f4ead6;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--glass-border);
+  border-bottom: 1px solid rgba(217, 180, 95, 0.2);
   cursor: pointer;
+}
+
+.result-standings li:first-child .result-row span:first-child {
+  color: #f3d68e;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 800;
 }
 
 .result-row b {
@@ -4354,18 +4391,24 @@ body {
   white-space: nowrap;
 }
 
+.result-row strong {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 16px;
+  color: #f3d68e;
+}
+
 .result-row[data-own-seat] {
-  background: var(--gold-15);
-  border-inline-start: 3px solid var(--gold);
+  background: rgba(217, 180, 95, 0.14);
+  border-inline-start: 3px solid #d9b45f;
 }
 
 .result-row span:last-child, .result-tie-note {
-  color: var(--text-secondary);
+  color: #a89c86;
   font-size: 12px;
 }
 
 .result-tie-note {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
 }
 
 .result-actions {
@@ -4373,25 +4416,132 @@ body {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .result-actions button {
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-weight: 700;
 }
 
-.result-breakdown div {
+.result-actions .btn-primary {
+  border: 1px solid #8a6a2c !important;
+  background: linear-gradient(180deg, #f3d68e, #d9b45f 55%, #b48a3e) !important;
+  color: #2a1d08 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 0 #6b4f1d !important;
+}
+
+.result-actions .btn-ghost {
+  border: 1px solid rgba(217, 180, 95, 0.36) !important;
+  background: linear-gradient(180deg, #2a241b, #1a160f) !important;
+  color: #f4ead6 !important;
+}
+
+.phone-board-backdrop {
+  background: rgba(10, 8, 5, 0.82) !important;
+}
+
+.phone-board-dialog {
+  background: linear-gradient(180deg, #241e16, #1a1610) !important;
+  border: 1px solid rgba(217, 180, 95, 0.42) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 243, 207, 0.08) !important;
+  color: #f4ead6 !important;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
+}
+
+.phone-board-dialog > header {
+  border-bottom: 1px solid rgba(217, 180, 95, 0.24) !important;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.phone-board-dialog > header h2 {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 700;
+  color: #f3d68e !important;
+}
+
+.phone-board-dialog > header .btn-ghost {
+  border: 1px solid rgba(217, 180, 95, 0.36) !important;
+  background: linear-gradient(180deg, #2a241b, #1a160f) !important;
+  color: #f4ead6 !important;
+  border-radius: 6px;
+}
+
+.result-breakdown {
+  margin: 0;
+}
+
+.result-breakdown > div {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--glass-border);
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(217, 180, 95, 0.16);
+}
+
+.result-breakdown > div:last-child {
+  border-bottom: 0;
 }
 
 .result-breakdown dd {
   white-space: nowrap;
   margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-breakdown-total {
+  padding: 6px 2px 10px !important;
+  border-bottom: 1px solid rgba(217, 180, 95, 0.42) !important;
+}
+
+.result-breakdown-total dt {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: #f3d68e;
+}
+
+.result-breakdown-total dd {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 800;
+  font-size: 22px;
+  color: #f3d68e;
+}
+
+.result-breakdown-major dt {
+  font-weight: 700;
+  color: #f4ead6;
+}
+
+.result-breakdown-major dd {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 700;
+  color: #f4ead6;
+}
+
+.result-breakdown-sub {
+  padding: 4px 2px 4px 16px !important;
+  font-size: 12.5px;
+  color: #b8ac98;
+  border-bottom-color: rgba(217, 180, 95, 0.09) !important;
+}
+
+.result-breakdown-sub dt::before {
+  content: '└ ';
+  color: rgba(217, 180, 95, 0.45);
+}
+
+.result-breakdown > div[data-zero] {
+  opacity: 0.5;
+}
+
+.result-breakdown > div[data-negative] dd {
+  color: #e88977;
 }
 
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
@@ -4471,14 +4621,253 @@ body {
 
 .local-setup-screen {
   height: 100dvh;
+  background:
+    radial-gradient(ellipse 65% 75% at 50% 10%, rgba(255, 214, 140, 0.13), transparent 68%),
+    radial-gradient(ellipse at 50% 120%, #090705 0%, transparent 60%),
+    #17140f !important;
+  color: #f4ead6;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
 }
 
-@media (orientation: landscape) and (max-height: 500px) {
-  .local-setup-actions button {
-    min-height: 44px;
-  }
+.local-setup-title h1 {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif !important;
+  color: #f3d68e !important;
+  letter-spacing: 0.05em;
+}
 
-  .local-setup-title, .local-setup-actions {
-    padding-block: 8px !important;
+.local-setup-content {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  padding-inline: 16px;
+}
+
+.local-setup-card {
+  align-self: flex-start;
+  width: min(100%, 460px);
+  padding: 20px 24px;
+  border: 1px solid rgba(217, 180, 95, 0.36);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #241e16, #1a1610);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 243, 207, 0.06);
+}
+
+.local-setup-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+}
+
+.local-setup-start,
+.local-setup-back {
+  min-height: 44px;
+  padding: 6px 22px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.local-setup-start {
+  min-width: min(100%, 200px);
+  border: 1px solid #8a6a2c;
+  background: linear-gradient(180deg, #f3d68e, #d9b45f 55%, #b48a3e);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 3px 0 #6b4f1d, 0 8px 18px rgba(0, 0, 0, 0.55);
+  color: #2a1d08;
+  letter-spacing: 0.06em;
+}
+
+.local-setup-back {
+  border: 1px solid rgba(217, 180, 95, 0.36) !important;
+  background: linear-gradient(180deg, #2a241b, #1a160f) !important;
+  color: #f4ead6 !important;
+}
+
+.local-setup-start:disabled { opacity: .6; }
+.local-setup-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.local-ai-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.local-ai-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid rgba(217, 180, 95, 0.45);
+  border-radius: 999px;
+  background: rgba(217, 180, 95, 0.12);
+  color: #f3d68e;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.local-ai-matchup { margin: 0; color: #c9beab; font-size: 13px; line-height: 1.5; text-wrap: pretty; }
+.local-ai-note { margin: 0; color: #a89c86; font-size: 12px; line-height: 1.5; text-wrap: pretty; }
+.local-field { display: grid; gap: 6px; }
+.local-field-label { font-size: 12px; color: #a89c86; font-weight: 700; }
+.local-field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: #a89c86;
+}
+.local-field-label-row strong {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 14px;
+  color: #f3d68e;
+}
+.local-seg-row {
+  display: flex;
+  gap: 8px;
+}
+.local-seg-row > button {
+  flex: 1 1 0;
+}
+.local-passplay-settings {
+  display: grid;
+  gap: 14px;
+}
+.local-setup-card input[type="range"] { accent-color: #d9b45f; width: 100%; }
+.local-setup-card select {
+  background-color: #1c1811 !important;
+  border: 1px solid rgba(217, 180, 95, 0.34) !important;
+  color: #f4ead6 !important;
+}
+.local-setup-card select option {
+  background-color: #1a1610;
+  color: #f4ead6;
+}
+
+/* 設定の選択ボタンは落ち着いた「黒茶＋金枠＋ほのかな金背景」。金ベタ塗りはゲーム開始だけ */
+.local-setup-screen :is(.local-ai-options, .local-seg-row, .local-ai-summary) button {
+  min-height: 44px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #262017, #19150f);
+  border: 1px solid rgba(217, 180, 95, 0.24);
+  color: #b8ac98;
+  font-size: 13px;
+  font-weight: 700;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.local-setup-screen :is(.local-ai-options, .local-seg-row) button[aria-pressed="true"] {
+  color: #f3d68e !important;
+  background: linear-gradient(180deg, rgba(217, 180, 95, 0.22), rgba(217, 180, 95, 0.1)) !important;
+  border: 1.5px solid #d9b45f !important;
+  box-shadow: inset 0 1px 0 rgba(255, 243, 207, 0.14);
+}
+
+.match-exit-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(380px, calc(100vw - 40px));
+  padding: 20px;
+  color: #f4ead6;
+  background: linear-gradient(180deg, #241e16, #1a1610);
+  border: 1px solid rgba(217, 180, 95, 0.45);
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+}
+
+.match-exit-dialog::backdrop { background: rgba(10, 8, 5, .78); }
+.match-exit-dialog h2 { font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif; font-size: 19px; color: #f3d68e; }
+.match-exit-dialog p { margin-block: 8px 16px; }
+.match-exit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.match-exit-actions button { min-height: 44px; }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .local-setup-screen {
+    overflow: hidden !important;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
+  .local-setup-title {
+    flex: 0 0 auto;
+    padding-block: max(5px, env(safe-area-inset-top)) 5px !important;
+  }
+  .local-setup-title h1 { font-size: 18px !important; }
+  .local-setup-content {
+    min-height: 0;
+    overflow: auto;
+  }
+  .local-setup-card {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 8px 20px;
+    width: min(100%, 740px);
+    padding: 14px 18px;
+    font-size: 13px;
+  }
+  .local-setup-lead {
+    grid-column: 1;
+    gap: 10px;
+  }
+  .local-setup-card .local-ai-options { margin: 0; }
+  .local-setup-card .local-ai-options button { font-size: 13px; flex: 1 1 0; }
+  .local-setup-card :is(.local-ai-settings, .local-passplay-settings) {
+    grid-column: 2;
+    padding: 0 0 0 18px !important;
+    border: 0 !important;
+    border-left: 1px solid rgba(217, 180, 95, 0.22) !important;
+    gap: 10px;
+  }
+  .local-setup-actions {
+    flex: 0 0 auto;
+    flex-direction: row-reverse;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 6px 12px max(6px, env(safe-area-inset-bottom));
+  }
+  .local-setup-actions > button { width: auto; min-height: 44px; }
+  .local-setup-actions p { flex-basis: 100%; text-align: center; }
+}
+
+/* 縦持ちスマホ：見出しを状態バーの下に出し、カードは見出しのすぐ下、開始ボタンは親指の届く下端 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .local-setup-screen {
+    padding-top: env(safe-area-inset-top);
+  }
+  .local-setup-screen .menu-fullscreen-toggle {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+  }
+  .local-setup-title {
+    flex: 0 0 auto;
+    padding: 14px 64px 12px !important;
+  }
+  .local-setup-title h1 { font-size: 22px !important; }
+  .local-setup-content {
+    min-height: 0;
+    overflow: auto;
+    align-items: flex-start;
+    padding-top: 4px;
+  }
+  .local-setup-card {
+    align-self: flex-start;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 18px 18px 20px;
+  }
+  .local-setup-card .local-ai-options { margin: 0; }
+  .local-setup-card .local-ai-options button { flex: 1 1 0; }
+  .local-setup-lead { gap: 14px; }
+  .local-setup-card :is(.local-ai-settings, .local-passplay-settings) {
+    padding-top: 18px;
+    border-top: 1px solid rgba(217, 180, 95, 0.2);
+    gap: 16px;
+  }
+  .local-replay-btn { align-self: stretch; }
+  .local-setup-actions {
+    flex: 0 0 auto;
+    padding-top: 16px;
+  }
+  .local-setup-actions > button { width: min(100%, 320px); }
 }

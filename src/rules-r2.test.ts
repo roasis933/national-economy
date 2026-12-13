@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { INVALID_MOVE } from 'boardgame.io/core';
 import { decideCPUMove } from './bots';
 import { CONSUMABLE_DEF_ID } from './cards';
+import { GLORY_CARD_DEFS } from './glory_cards';
 import {
     NationalEconomy, calculateScores, canPlaceOwnedWorkplace, canPlacePublicWorkplace,
     getConstructionCost, getPaydaySale,
@@ -30,6 +31,47 @@ function cards(count: number, prefix: string, defId = 'farm'): Card[] {
 function building(defId: string, uid = defId) {
     return { card: { uid, defId }, workerPlaced: false };
 }
+
+describe('工房と遺物', () => {
+    it('工房の報酬は建設時でなく配置時に得る', () => {
+        const { G, p, move, ctx } = makeTestEnv();
+        p.hand = [...cards(1, 'studio', 'gl_studio'), ...cards(1, 'cost', CONSUMABLE_DEF_ID)];
+        G.deck = cards(2, 'draw', 'gl_village');
+        const nextCard = G.deck[G.deck.length - 1];
+        G.phase = 'build';
+        G.buildState = { action: 'build', costReduction: 0, drawAfterBuild: 0 };
+        move('selectBuildCard', 0);
+        move('toggleDiscard', 1);
+        expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+        expect(p.hand).toHaveLength(0);
+        expect(p.vpTokens).toBe(0);
+        expect(G.deck).toHaveLength(2);
+
+        ctx.currentPlayer = '0';
+        expect(move('placeWorkerOnBuilding', 'studio0')).not.toBe(INVALID_MOVE);
+        expect(p.hand).toEqual([nextCard]);
+        expect(p.vpTokens).toBe(1);
+    });
+
+    it('建物の遺物は建設時に2枚だけ得て、初期公共職場の遺跡には配置できる', () => {
+        const { G, p, move, ctx } = makeTestEnv();
+        p.hand = cards(1, 'relic', 'gl_relic');
+        G.phase = 'build';
+        G.buildState = { action: 'build', costReduction: 0, drawAfterBuild: 0 };
+        expect(move('selectBuildCard', 0)).not.toBe(INVALID_MOVE);
+        expect(p.vpTokens).toBe(2);
+        ctx.currentPlayer = '0';
+        const workers = p.availableWorkers;
+        expect(canPlaceOwnedWorkplace(G, p, p.buildings[0])).toBe(false);
+        expect(move('placeWorkerOnBuilding', 'relic0')).toBe(INVALID_MOVE);
+        expect(p.availableWorkers).toBe(workers);
+        expect(p.vpTokens).toBe(2);
+
+        expect(move('placeWorker', 'ruins')).not.toBe(INVALID_MOVE);
+        expect(p.hand.map(card => card.defId)).toEqual([CONSUMABLE_DEF_ID]);
+        expect(p.vpTokens).toBe(3);
+    });
+});
 
 describe('建設と給料日の確定', () => {
     it.each([['build', false], ['gl_modernism_construction', true]])(
@@ -227,31 +269,13 @@ describe('r2 の機械人形', () => {
         expect([p.workers, p.robotWorkers, p.availableWorkers]).toEqual([after + 1, 1, available]);
     });
 
-    it('旧対戦の未獲得のカードからだけ1体取れる', () => {
+    it('r3 では機械人形の建物には労働者を配置できない（建設時の1体のみ）', () => {
         const { G, p, move } = makeTestEnv();
-        const claimed = building('gl_automaton', 'old-claimed');
-        const unclaimed = building('gl_automaton', 'old-unclaimed');
-        Object.assign(p, { buildings: [claimed, unclaimed], workers: 6, robotWorkers: 1 });
-        expect(move('placeWorkerOnBuilding', claimed.card.uid)).toBe(INVALID_MOVE);
-        expect(move('placeWorkerOnBuilding', unclaimed.card.uid)).not.toBe(INVALID_MOVE);
-        unclaimed.workerPlaced = false;
-        expect(p.robotWorkers).toBe(2);
-        expect(canPlaceOwnedWorkplace(G, p, unclaimed)).toBe(false);
-        expect(canPlaceOwnedWorkplace(G, p, claimed)).toBe(false);
-    });
-
-    it('旧対戦の重複獲得は別のカードの人形を取得済みにしない', () => {
-        const { G, p, move } = makeTestEnv();
-        const claimed = building('gl_automaton', 'old-claimed');
-        const unclaimed = building('gl_automaton', 'old-unclaimed');
-        Object.assign(p, { buildings: [claimed, unclaimed], workers: 5, robotWorkers: 3 });
-        const oldLog = 'P1は機械人形を獲得し、即座に使用可能になった！';
-        G.log.push({ text: oldLog, round: 2 }, { text: oldLog, round: 3 });
-        expect(canPlaceOwnedWorkplace(G, p, claimed)).toBe(false);
-        expect(move('placeWorkerOnBuilding', unclaimed.card.uid)).not.toBe(INVALID_MOVE);
-        unclaimed.workerPlaced = false;
-        expect(canPlaceOwnedWorkplace(G, p, unclaimed)).toBe(false);
-        expect(p.robotWorkers).toBe(4);
+        const slot = building('gl_automaton', 'auto-1');
+        Object.assign(p, { buildings: [slot], workers: 3, robotWorkers: 1, availableWorkers: 3 });
+        expect(canPlaceOwnedWorkplace(G, p, slot)).toBe(false);
+        expect(move('placeWorkerOnBuilding', slot.card.uid)).toBe(INVALID_MOVE);
+        expect(p.robotWorkers).toBe(1);
     });
 });
 
@@ -301,4 +325,112 @@ it('CPUは開拓民でコストを払えない農場も無料で選び、その�
     expect(decideCPUMove(G, '0', 'heuristic')).toEqual({ moveName: 'confirmBuildSelection', args: [] });
     move('confirmBuildSelection');
     expect(p.buildings.map(b => b.card.defId)).toEqual(['pioneer', 'large_farm']);
+});
+
+it('CPUは「モダニズム建設」そのものを大工で建てるとき、消費財を1枚分として4枚払う', () => {
+    const { G, p, move } = makeTestEnv('glory');
+    p.hand = [
+        { uid: 't', defId: 'gl_modernism_construction' },
+        { uid: 'c0', defId: CONSUMABLE_DEF_ID }, { uid: 'c1', defId: CONSUMABLE_DEF_ID },
+        { uid: 'b0', defId: 'gl_village' }, { uid: 'b1', defId: 'gl_village' },
+    ];
+    G.phase = 'build';
+    G.buildState = { action: 'build', costReduction: 0, drawAfterBuild: 0 };
+    move('selectBuildCard', 0);
+    expect(G.phase).toBe('discard');
+    for (let i = 0; i < 12 && G.phase === 'discard'; i++) {
+        const action = decideCPUMove(G, '0', 'heuristic')!;
+        expect(move(action.moveName, ...action.args)).not.toBe(INVALID_MOVE);
+    }
+    expect(p.buildings.map(b => b.card.defId)).toContain('gl_modernism_construction');
+    expect(p.hand).toHaveLength(0);
+});
+
+describe('r3 ルール仕様', () => {
+    const mk = (uid: string, defId: string): Card => ({ uid, defId });
+
+    it('工房は建設時にカードもVPトークンも増えず、配置時のみ1枚＋VP1を得る', () => {
+        const { G, p, ctx, move } = makeTestEnv('glory');
+        p.hand = [mk('studio', 'gl_studio'), mk('pay', CONSUMABLE_DEF_ID)];
+        p.vpTokens = 0;
+        move('placeWorker', 'carpenter');
+        move('selectBuildCard', 0);
+        move('toggleDiscard', 1);
+        expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+        expect(p.buildings.map(b => b.card.defId)).toContain('gl_studio');
+        expect(p.hand.length).toBe(0);
+        expect(p.vpTokens).toBe(0);
+        ctx.currentPlayer = '0';
+        p.availableWorkers = 1;
+        const slot = p.buildings.find(b => b.card.defId === 'gl_studio')!;
+        expect(canPlaceOwnedWorkplace(G, p, slot)).toBe(true);
+        expect(move('placeWorkerOnBuilding', slot.card.uid)).not.toBe(INVALID_MOVE);
+        expect(p.hand.length).toBe(1);
+        expect(p.vpTokens).toBe(1);
+    });
+
+    it('遺物と機械人形は建設時のみ効果が発動し、労働者を配置できない', () => {
+        const { G, p, ctx, move } = makeTestEnv('glory');
+        p.hand = [mk('r', 'gl_relic')];
+        move('placeWorker', 'carpenter');
+        move('selectBuildCard', 0);
+        expect(p.vpTokens).toBe(2);
+        const relicSlot = p.buildings.find(b => b.card.defId === 'gl_relic')!;
+        expect(canPlaceOwnedWorkplace(G, p, relicSlot)).toBe(false);
+
+        ctx.currentPlayer = '0';
+        p.availableWorkers = 2;
+        G.publicWorkplaces.find(w => w.id === 'carpenter')!.workers = [];
+        p.hand = [mk('a', 'gl_automaton'), ...cards(4, 'ap', CONSUMABLE_DEF_ID)];
+        move('placeWorker', 'carpenter');
+        move('selectBuildCard', 0);
+        for (let i = 1; i <= 4; i++) move('toggleDiscard', i);
+        expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+        expect(p.robotWorkers).toBe(1);
+        const autoSlot = p.buildings.find(b => b.card.defId === 'gl_automaton')!;
+        expect(canPlaceOwnedWorkplace(G, p, autoSlot)).toBe(false);
+    });
+
+    it('モダニズム建設はちょうど払う（奇数を消費財だけで+1払う場合のみ例外で許可、偶数の過払いは拒否）', () => {
+        const { G, p, ctx, move } = makeTestEnv('glory');
+        p.buildings = [building('gl_modernism_construction')];
+        // コスト4（偶数）：消費財2枚(4)+建物1枚(1)=5 の過払いは拒否
+        p.hand = [mk('t', 'gl_coal_mine'), mk('c1', CONSUMABLE_DEF_ID), mk('c2', CONSUMABLE_DEF_ID), mk('b1', 'gl_village')];
+        move('placeWorkerOnBuilding', p.buildings[0].card.uid);
+        move('selectBuildCard', 0);
+        move('toggleDiscard', 1);
+        move('toggleDiscard', 2);
+        move('toggleDiscard', 3);
+        expect(move('confirmDiscard')).toBe(INVALID_MOVE);
+        // 建物1枚を外して消費財2枚(=4)なら確定可能
+        move('toggleDiscard', 3);
+        expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+
+        // コスト3（奇数）：消費財2枚(=4)のみの過払い+1は許可
+        ctx.currentPlayer = '0';
+        p.availableWorkers = 1;
+        p.buildings[0].workerPlaced = false;
+        p.hand = [mk('t2', 'gl_monument'), mk('c3', CONSUMABLE_DEF_ID), mk('c4', CONSUMABLE_DEF_ID)];
+        move('placeWorkerOnBuilding', p.buildings[0].card.uid);
+        move('selectBuildCard', 0);
+        move('toggleDiscard', 1);
+        move('toggleDiscard', 2);
+        expect(move('confirmDiscard')).not.toBe(INVALID_MOVE);
+    });
+
+    it('グローリーの売却不可建物は仕様どおり10枚', () => {
+        const unsellableIds = GLORY_CARD_DEFS.filter(d => d.unsellable).map(d => d.id).sort();
+        expect(unsellableIds).toEqual([
+            'gl_automaton',
+            'gl_consumers_coop',
+            'gl_guild_hall',
+            'gl_harvest_festival',
+            'gl_ivory_tower',
+            'gl_monument',
+            'gl_relic',
+            'gl_revolution_square',
+            'gl_tech_exhibition',
+            'gl_temple_of_purification',
+        ]);
+    });
 });

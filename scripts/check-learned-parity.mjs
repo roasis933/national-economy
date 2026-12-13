@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { stagePinnedSearch } from './import-learned-search.mjs';
+import { alignModernismPayment, stagePinnedSearch } from './import-learned-search.mjs';
 
 // Compile both implementations into temporary files outside either checkout.
 const research = path.resolve(process.argv[2] ?? '../glory-rl');
@@ -26,10 +26,13 @@ async function bundle(name, modules) {
 try {
     const pinned = path.join(temp, 'pinned');
     await stagePinnedSearch(pinned, research, process.cwd());
-    const reference = await bundle('reference', ['environment.ts', 'policy.ts', 'search.ts'].map(file => path.join(pinned, file)));
+    const referenceFiles = ['environment.ts', 'policy.ts', 'search.ts'].map(file => path.join(pinned, file));
+    const upstream = await bundle('upstream', referenceFiles);
+    await alignModernismPayment(pinned);
+    const reference = await bundle('reference', referenceFiles);
     const web = await bundle('web', ['./src/learnedMatch.ts', './src/learnedObservation.ts', './src/learnedPolicy.ts']);
     const browser = await bundle('browser', ['./src/runLearnedSearch.ts', './src/learnedSearchEngine.mjs']);
-    const spec = JSON.parse(await readFile(new URL('../public/ai/glory-r2-v3.json', import.meta.url), 'utf8'));
+    const spec = JSON.parse(await readFile(new URL('../public/ai/glory-r3-v3.json', import.meta.url), 'utf8'));
     const referenceNet = reference.loadNet(spec);
     const webNet = web.loadNet(spec);
     const searchNet = browser.loadNet(spec);
@@ -49,7 +52,7 @@ try {
     // original decision, so the pinned engine can search that same position without replay support.
     {
         const seed = 7;
-        const match = new reference.Match(seed, true, 'glory', 3, 'r2');
+        const match = new reference.Match(seed, true, 'glory', 3, 'r3');
         const game = web.createLearnedGame(seed, 'argmax', searchSeed);
         const ctx = { numPlayers: 4, currentPlayer: String(match.actor), playOrderPos: match.actor };
         const G = game.setup({ ctx });
@@ -71,7 +74,7 @@ try {
         assert.equal(browser.runLearnedSearch({ ...job, expected: { ...job.expected,
             dealRuntime: { ...job.expected.dealRuntime, uid: job.expected.dealRuntime.uid + 1 } } }, searchNet), null, 'drift rejects search');
 
-        const altered = new browser.Match(seed, false, 'glory', 3, 'r2');
+        const altered = new browser.Match(seed, false, 'glory', 3, 'r3');
         altered.state.deck.reverse();
         altered.runtime.rng ^= 0xff15aa;
         const hiddenSeats = [0, 1, 2, 3].filter(seat => seat !== match.actor);
@@ -86,7 +89,7 @@ try {
     // The original research engine matches payment rules by card name. Web intentionally
     // differs only when a card named モダニズム建設 is being built with an ordinary action.
     for (const action of ['build', 'gl_modernism_construction']) {
-        const match = new reference.Match(7, true, 'glory', 3, 'r2');
+        const match = new upstream.Match(7, true, 'glory', 3, 'r3');
         const actor = match.actor;
         const ctx = { numPlayers: 4, currentPlayer: String(actor) };
         const G = web.createLearnedGame(7, 'argmax').setup({ ctx });
@@ -107,7 +110,7 @@ try {
         assert.deepEqual(actual.candidates.map(({ move }) => move), action === 'build'
             ? [['toggleDiscard', 3], ['toggleDiscard', 4]] : [['confirmDiscard']], action);
 
-        const replay = new browser.Match(7, false, 'glory', 3, 'r2');
+        const replay = new browser.Match(7, false, 'glory', 3, 'r3');
         Object.assign(replay.state, structuredClone(match.state));
         if (action === 'build') assert.throws(() => replay.replayAcceptedMove(['confirmDiscard']), /probe and commit disagreed/);
         else assert.doesNotThrow(() => replay.replayAcceptedMove(['confirmDiscard']));
@@ -115,7 +118,7 @@ try {
     console.log('Modernism payment: same observation, ordinary build rejects the premature confirmation on Web.');
 
     for (const seed of [7, 31, 71, 193, 1201, 20261209, 5300011, 5400017]) {
-        const match = new reference.Match(seed, true, 'glory', 3, 'r2');
+        const match = new reference.Match(seed, true, 'glory', 3, 'r3');
         const game = web.createLearnedGame(seed, 'argmax');
         const ctx = { numPlayers: 4, currentPlayer: '0', playOrderPos: 0 };
         const G = game.setup({ ctx });
@@ -197,6 +200,18 @@ try {
         assert.deepEqual(G.learnedMatch.actions.map(({ move, args }) => [move, ...args]), match.actions);
         const replay = JSON.parse(web.learnedReplayJSON(G.learnedMatch, G.finalScores));
         assert.equal(replay.seed, seed);
+        assert.equal(replay.ruleset, 'r3');
+        assert.equal(replay.policy, spec.name);
+        assert.equal(replay.policyNickname, 'Garnet');
+        assert.equal(replay.policyRuleset, spec.ruleset);
+        assert.equal(replay.policySha256, spec.sha256);
+        assert.deepEqual(replay.meta, {
+            ruleset: 'r3',
+            model: spec.name,
+            modelNickname: 'Garnet',
+            modelRuleset: 'r3',
+            modelSha256: spec.sha256,
+        });
         assert.equal(replay.actions.length, steps);
         const replayGame = web.createLearnedGame(replay.seed, replay.selection);
         const replayed = replayGame.setup({ ctx });

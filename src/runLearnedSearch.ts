@@ -1,5 +1,5 @@
 import { Match, searchDecide } from './learnedSearchEngine.mjs';
-import type { LearnedSearchRequest } from './learnedSearchProtocol';
+import { LEARNED_MATCH_RULESET, type LearnedSearchRequest } from './learnedSearchProtocol';
 
 export const SEARCH_OPTIONS = { worlds: 64, minWorlds: 8, stages: [16], margin: 2, phases: ['work'], threads: 0 };
 
@@ -10,7 +10,7 @@ export function searchRuntime(searchSeed: number, position: number) {
 export function runLearnedSearch(request: LearnedSearchRequest, net: unknown) {
     const { position, seed, searchSeed, actions, expected } = request;
     if (actions.length !== position) return null;
-    const match = new Match(seed, false, 'glory', 3, 'r2');
+    const match = new Match(seed, false, 'glory', 3, LEARNED_MATCH_RULESET);
     for (const { round, player, move, args } of actions) {
         if (round !== match.state.round || Number(player) !== match.actor || args.length > 1) return null;
         match.replayAcceptedMove(args.length === 0 ? [move] : [move, args[0]]);

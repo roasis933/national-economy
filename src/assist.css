@@ -1,0 +1,236 @@
+/* 上達モード：黒茶フェルト × 真鍮 × 深紅のガーネット（宝石） */
+.assist-root {
+  --assist-bg: #17130e;
+  --assist-panel: #221c15;
+  --assist-border: rgba(217, 180, 95, 0.34);
+  --assist-ink: #f4ead6;
+  --assist-sub: #bfb39e;
+  --assist-brass: #e6c67c;
+  --assist-garnet: #9e2a3d;
+  --assist-garnet-edge: #e09aa6;
+  --assist-garnet-ink: #faf2e8;
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  pointer-events: none;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
+  color: var(--assist-ink);
+}
+
+/* カード外枠の左上角にそっと刺さる、深紅のガーネット菱形ピン */
+.assist-badge {
+  position: absolute;
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  transform: rotate(45deg);
+  border: 1.5px solid #f3d68e;
+  background: linear-gradient(135deg, #b83349, #7d1d2d);
+  color: #fff6e0;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+.assist-badge i {
+  font-style: normal;
+  transform: rotate(-45deg);
+  display: block;
+}
+
+/* 職場トレイ直下の専用ヒント行（黒茶プレート × 真鍮細線 × 深紅ガーネット札） */
+.assist-hint-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(217, 180, 95, 0.26);
+  border-left: 2.5px solid #b83349;
+  background: rgba(24, 19, 14, 0.92);
+  color: #f4ead6;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.assist-hint-bar.assist-hint-idle {
+  border-left-color: rgba(217, 180, 95, 0.3);
+  background: rgba(18, 14, 10, 0.72);
+  color: #bfb39e;
+}
+
+.assist-hint-tag {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #9e2a3d;
+  border: 1px solid rgba(243, 214, 142, 0.45);
+  color: #faf2e8;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.assist-hint-idle .assist-hint-tag {
+  background: rgba(217, 180, 95, 0.12);
+  border-color: rgba(217, 180, 95, 0.28);
+  color: #bfb39e;
+}
+
+.assist-hint-main {
+  font-weight: 700;
+  color: #f4ead6;
+  font-variant-numeric: tabular-nums;
+}
+
+.assist-hint-idle .assist-hint-main {
+  font-weight: 500;
+  color: #bfb39e;
+}
+
+.assist-hint-sub {
+  margin-left: auto;
+  padding-left: 8px;
+  border-left: 1px solid rgba(217, 180, 95, 0.22);
+  color: #bfb39e;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 一手ごとの判定：上から静かに出て消える */
+.assist-toast {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 180, 95, 0.55);
+  background: rgba(24, 19, 14, 0.96);
+  color: #f4ead6;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  animation: assist-toast 3.2s ease forwards;
+}
+.assist-toast[data-grade="最善"] { color: #f5dfa3; border-color: #d9b45f; }
+.assist-toast[data-grade="好手"] { color: #f4ead6; border-color: rgba(217, 180, 95, 0.45); }
+.assist-toast[data-grade="疑問手"] { color: #f0b860; border-color: rgba(240, 184, 96, 0.65); }
+.assist-toast[data-grade="悪手"] { color: #f28a97; border-color: rgba(184, 51, 73, 0.85); }
+@keyframes assist-toast {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 振り返り */
+.assist-review-open { min-height: 44px; }
+.assist-review-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(25, 23, 21, 0.84);
+}
+.assist-review {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  border: 1px solid #A39787;
+  border-radius: 10px;
+  background: #302B26;
+  color: #F7F2E9;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+.assist-review header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.assist-review header button { min-height: 40px; padding: 0 14px; font-size: 13px; }
+.assist-review h2 { margin: 0; font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif; font-size: 20px; color: #F7F2E9; }
+.assist-review h3 { margin: 16px 0 6px; font-size: 14px; color: #D6C9B8; }
+.assist-review-counts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.assist-review-counts span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #A39787;
+  background: #24211E;
+  font-size: 12px;
+  color: #D6C9B8;
+}
+.assist-review-counts b { font-size: 15px; color: #F7F2E9; }
+.assist-review-counts [data-grade="疑問手"] b { color: #F0AC76; }
+.assist-review-counts [data-grade="悪手"] b { color: #E88997; }
+.assist-chart { margin: 12px 0 0; }
+.assist-chart figcaption { font-size: 11px; color: #D6C9B8; margin-bottom: 4px; }
+.assist-chart svg { width: 100%; height: auto; display: block; background: #24211E; border-radius: 6px; }
+.assist-chart-grid { stroke: rgba(163, 151, 135, 0.25); stroke-width: 1; }
+.assist-chart-round { stroke: rgba(163, 151, 135, 0.35); stroke-width: 1; }
+.assist-chart-label { fill: #D6C9B8; font-size: 8px; }
+.assist-chart-no { fill: #211A12; font-size: 7px; font-weight: 800; }
+.assist-chart-line { fill: none; stroke: #E3BF79; stroke-width: 2; stroke-linejoin: round; }
+.assist-chart circle[data-grade="疑問手"] { fill: #F0AC76; }
+.assist-chart circle[data-grade="悪手"] { fill: #E88997; }
+.assist-mistakes { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.assist-mistakes li {
+  padding: 10px 12px;
+  border: 1px solid #A39787;
+  border-radius: 8px;
+  background: #24211E;
+}
+.assist-mistake-head { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #D6C9B8; }
+.assist-mistake-head span { padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; color: #211A12; }
+.assist-mistake-head [data-grade="疑問手"] { background: #F0AC76; }
+.assist-mistake-head [data-grade="悪手"] { background: #E88997; }
+.assist-mistakes dl { margin: 0; display: grid; gap: 4px; }
+.assist-mistakes dl > div { display: grid; grid-template-columns: 56px 1fr; gap: 8px; font-size: 13px; }
+.assist-mistakes dt { color: #D6C9B8; font-size: 12px; }
+.assist-mistakes dd { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.assist-mistakes dd small { color: #D6C9B8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.assist-mistakes button { margin-top: 8px; min-height: 40px; width: 100%; font-size: 13px; font-weight: 700; }
+
+@media (prefers-reduced-motion: reduce) {
+  .assist-toast { animation: none; }
+}
+
+.assist-mistake-no {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #E88997;
+  color: #211A12;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+}
+.assist-mistake-loss { margin-left: auto; color: #E88997; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* 横持ちスマホ：カードが小さいので推奨マークもコンパクトに */
+@media (orientation: landscape) and (max-height: 500px) {
+  .assist-badge { width: 16px; height: 16px; font-size: 10px; }
+  .assist-hint-bar { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+  .assist-hint-sub { font-size: 10.5px; }
+}
+
+.assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #D6C9B8; }

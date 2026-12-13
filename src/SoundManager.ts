@@ -92,7 +92,7 @@ class SoundManager {
     }
 
     /** 効果音用の AudioContext を用意し、止まっていれば再開する */
-    private unlockAudio(): AudioContext | null {
+    public unlockAudio(): AudioContext | null {
         applyAmbientAudioSession();
         if (!this.audioCtx) {
             const Ctor = window.AudioContext || (window as any).webkitAudioContext;

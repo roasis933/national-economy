@@ -20,7 +20,7 @@ function CardArt({ card, preview = false }: { card: CardDef; preview?: boolean }
     const themedPath = card.image && getThemedCardImagePath(card.image, {
         defId: card.id,
         paperVariant: card.id === 'gl_automaton' ? '01' : undefined,
-    });
+    }, 'paper');
     const path = failedPath === themedPath ? card.image : themedPath;
     return (
         <div className="gallery-art">
@@ -30,7 +30,10 @@ function CardArt({ card, preview = false }: { card: CardDef; preview?: boolean }
                         if (path === themedPath && path !== card.image) setFailedPath(path);
                         else setFailed(true);
                     }} />
-            ) : <span>画像なし</span>}
+            ) : <span className="gallery-card-caption">
+                <b>{card.name}</b>
+                <span>コスト {card.cost} · {card.vp} VP</span>
+            </span>}
         </div>
     );
 }
@@ -90,12 +93,13 @@ export function CardGallery({ onBack }: { onBack: () => void }) {
                     {cards.map(card => (
                         <li key={card.definition.id}>
                             <button type="button" className="gallery-card" aria-label={card.definition.name} onClick={() => setSelected(card)}>
-                                {showImages && <CardArt card={card.definition} />}
+                                {showImages ? <CardArt card={card.definition} /> : <>
                                 <span className="gallery-card-caption">
                                     <b>{card.definition.name}</b>
                                     <span>コスト {card.definition.cost} · {card.definition.vp} VP</span>
                                 </span>
-                                {!showImages && <span className="gallery-card-effect">{card.definition.effectText}</span>}
+                                <span className="gallery-card-effect">{card.definition.effectText}</span>
+                                </>}
                             </button>
                         </li>
                     ))}
@@ -111,12 +115,14 @@ export function CardGallery({ onBack }: { onBack: () => void }) {
                         {showImages && <CardArt key={detail.id} card={detail} preview />}
                         <div className="gallery-detail-info">
                             <div className="gallery-detail-heading">
-                                <div><span>{EDITIONS[selected.edition]}</span><h2 id="gallery-card-name">{detail.name}</h2></div>
+                                <div><span>{EDITIONS[selected.edition]}</span><h2 id="gallery-card-name" className={showImages ? 'sr-only' : undefined}>{detail.name}</h2></div>
                                 <button type="button" className="front-button" autoFocus onClick={() => dialogRef.current?.close()}>閉じる</button>
                             </div>
                             <dl className="gallery-card-stats">
-                                <div><dt>{detail.variableCostType === 'vp_token' ? '基本コスト' : '建設コスト'}</dt><dd>{detail.cost}</dd></div>
-                                <div><dt>得点</dt><dd>{detail.vp} VP</dd></div>
+                                {!showImages && <>
+                                    <div><dt>{detail.variableCostType === 'vp_token' ? '基本コスト' : '建設コスト'}</dt><dd>{detail.cost}</dd></div>
+                                    <div><dt>得点</dt><dd>{detail.vp} VP</dd></div>
+                                </>}
                                 <div><dt>収録枚数</dt><dd>{detail.copies}枚</dd></div>
                             </dl>
                             <p className="gallery-effect">{detail.effectText}</p>

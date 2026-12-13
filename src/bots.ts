@@ -13,7 +13,7 @@
 // ============================================================
 import type { GameState, PlayerState, Workplace, Card } from './types';
 import { getCardDef, CONSUMABLE_DEF_ID, CARD_DEFS } from './cards';
-import { getConstructionCost, canBuildModernism, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, humanWorkerCount, getGameCafeIncome } from './game';
+import { getConstructionCost, canBuildModernism, usesModernismPayment, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, humanWorkerCount, getGameCafeIncome } from './game';
 
 // ============================================================
 // 型定義
@@ -905,7 +905,7 @@ function evaluateBuildingWorkplace(G: GameState, pid: string, defId: string): nu
 
         // Glory Special
         case 'gl_relic': return baseScore + 20; // 2 VP tokens (~6.6 VP)
-        case 'gl_studio': return baseScore + 40; // Draw 1 + Token
+        case 'gl_studio': return baseScore + 40; // Workplace draws 1 building and awards 1 VP card
 
         case 'gl_colonist': return baseScore + 60; // Build
         case 'gl_skyscraper': return baseScore + 60;
@@ -1254,7 +1254,8 @@ function decideDiscardPhase(
 
     const p = G.players[pid];
     const targetCount = ds.count;
-    const isModernism = ds.reason.includes('モダニズム');
+    // モダニズム建設の職場で建てるときだけ（「モダニズム建設」という建物そのものを建てるときは普通の払い方）
+    const isModernism = usesModernismPayment(G);
 
     // 選択可能なカードを集める（除外カードを除く）
     const selectableIndices: number[] = [];
@@ -2285,9 +2286,6 @@ function strategicEvalBuilding(G: GameState, pid: string, defId: string): number
             return strategicEvalBuildOpportunity(G, pid, 99, 0) + 30;
 
         // ── ユーティリティ ──
-        case 'gl_relic':
-            return 6.6 + baseScore;
-
         case 'gl_automaton':
             // 旧対戦の未獲得の人形を取る場合も、増えるのは1体だけ。
             return remainingRounds * 12;

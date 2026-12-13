@@ -1,0 +1,82 @@
+/* タイトル試作の共通部品（夜の黒と金） */
+@import url('https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap');
+
+:root {
+  --ink: #f4ead6;
+  --muted: #a89c86;
+  --gold: #d9b45f;
+  --gold-hi: #f3d68e;
+  --gold-lo: #8a6a2c;
+  --felt: #17140f;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--felt); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; font-family: 'Zen Kaku Gothic New', system-ui, sans-serif; }
+
+/* 卓：黒いフェルトと、真上の電灯の光だまり */
+.table {
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse 55% 75% at 50% 18%, rgba(255, 214, 140, .16), transparent 70%),
+    radial-gradient(ellipse at 50% 120%, #000 0%, transparent 60%),
+    var(--felt);
+}
+.table::after { /* フェルトのきめ */
+  content: ''; position: absolute; inset: 0; opacity: .25; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+}
+
+/* ロゴ */
+.logo { text-align: center; pointer-events: none; }
+.logo h1 {
+  margin: 0; white-space: nowrap;
+  font-family: 'Shippori Mincho B1', serif; font-weight: 800; letter-spacing: .04em; line-height: 1.05;
+  background: linear-gradient(180deg, #fff3cf 0%, var(--gold-hi) 38%, var(--gold) 62%, #b98a3a 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 .25vh 0 #3a2a10) drop-shadow(0 1vh 1.6vh rgba(0,0,0,.6));
+}
+.logo .ed {
+  display: inline-flex; align-items: center; gap: 1.6vh; margin-top: .8vh;
+  font-family: 'Shippori Mincho B1', serif; font-weight: 700; letter-spacing: .5em; color: var(--gold);
+}
+.logo .ed::before, .logo .ed::after { content: ''; width: 8vh; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.logo .ed::after { transform: scaleX(-1); }
+.shine { display: inline-block; }
+
+/* ボタン：金の縁の黒い板。主役は金地 */
+.plate {
+  position: relative; border: 0; cursor: pointer; font: inherit; font-weight: 700; color: var(--ink);
+  height: 8vh; min-height: 40px; padding: 0 3.2vh; font-size: max(13px, 2.5vh); letter-spacing: .06em;
+  background: linear-gradient(180deg, #2a241b, #1a160f); border-radius: .8vh;
+  box-shadow: inset 0 0 0 1px rgba(217, 180, 95, .55), inset 0 0 0 .5vh #1a160f, inset 0 0 0 calc(.5vh + 1px) rgba(217, 180, 95, .25), 0 .8vh 1.6vh rgba(0,0,0,.55);
+  transition: transform .09s ease, filter .15s;
+}
+.plate.primary {
+  height: 9.2vh; padding: 0 4.6vh; font-size: max(15px, 3vh); color: #2a1d08;
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold) 55%, #b48a3e);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 0 0 1px #8a6a2c, 0 .5vh 0 #6b4f1d, 0 1.2vh 2vh rgba(0,0,0,.55);
+}
+.plate:active { transform: translateY(.4vh) scale(.985); filter: brightness(.95); }
+
+.gear {
+  position: fixed; top: max(10px, var(--title-safe-top, env(safe-area-inset-top))); right: max(16px, var(--title-safe-right, env(safe-area-inset-right))); z-index: 5;
+  width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: rgba(20, 17, 12, .6); box-shadow: inset 0 0 0 1px rgba(217, 180, 95, .45);
+}
+.gear svg { width: 22px; height: 22px; }
+
+/* カード（本物の画像） */
+.card { position: absolute; aspect-ratio: 570 / 880; border-radius: 4.5% / 3%; background-size: cover; box-shadow: 0 1.2vh 2.4vh rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.4); }
+
+/* 試作の切り替えリンク（確認用） */
+.proto-nav { position: fixed; left: max(12px, var(--title-safe-left, env(safe-area-inset-left))); top: 8px; z-index: 9; display: flex; gap: 6px; font-size: 11px; }
+.proto-nav a { color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 4px; background: rgba(0,0,0,.45); }
+.proto-nav a[aria-current] { color: var(--gold); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+@media (prefers-reduced-motion: reduce) { .wp, .hint, .meeple, .menu { opacity: 1 !important; translate: none !important; } }
+
+.plate:focus-visible, .wp:focus-visible, .gear:focus-visible { outline: 3px solid #fff1bf; outline-offset: 3px; }
+html.title-paused *, html.title-paused *::before, html.title-paused *::after { animation-play-state: paused !important; }

@@ -1,7 +1,8 @@
 import type { Move } from './learnedObservation';
 import type { GameState } from './types';
 
-export const LEARNED_SEARCH_REVISION = '873a43e';
+export const LEARNED_SEARCH_REVISION = '083665e';
+export const LEARNED_MATCH_RULESET = 'r3';
 
 type ReplayAction = NonNullable<GameState['learnedMatch']>['actions'][number];
 

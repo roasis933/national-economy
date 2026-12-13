@@ -1,4 +1,4 @@
-// Generated from glory-rl 873a43e with scripts/import-learned-search.mjs.
+// Generated from glory-rl 083665e with scripts/import-learned-search.mjs.
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -846,7 +846,11 @@ function getWagePerWorker(round) {
   return 5;
 }
 function isR2(G) {
-  return G.ruleset === "r2";
+  const ruleset = G.ruleset;
+  return ruleset === "r2" || ruleset === "r3";
+}
+function isR3(G) {
+  return G.ruleset === "r3";
 }
 function workerCount(G, p) {
   return isR2(G) ? p.workers - p.robotWorkers : p.workers;
@@ -992,9 +996,10 @@ function canPlaceOnBuilding(G, p, defId) {
     case "slash_burn":
       return true;
     case "gl_relic":
-      return true;
+      return !isR3(G);
+    // r3: "You cannot place Worker tokens on this card."
     case "gl_automaton":
-      return isR2(G) ? canTakeDollR2(p) : p.workers < p.maxWorkers;
+      return isR3(G) ? false : isR2(G) ? canTakeDollR2(p) : p.workers < p.maxWorkers;
     // Glory
     case "gl_steam_factory":
       return p.hand.length >= 2;
@@ -1603,7 +1608,7 @@ var NationalEconomy = {
       else state.selectedIndices.push(cardIndex);
     },
     // ============ カード捨て確定 ============
-    confirmDiscard: ({ G, ctx, events, playerID, webReplay }) => {
+    confirmDiscard: ({ G, ctx, events, playerID }) => {
       if (G.phase === "payday" && G.paydayState) {
         const pid2 = playerID !== void 0 && playerID !== null ? String(playerID) : String(G.paydayState.currentPlayerIndex);
         const pps = G.paydayState.playerStates[pid2];
@@ -1646,13 +1651,17 @@ var NationalEconomy = {
       if (!pid) return INVALID_MOVE;
       const p = G.players[pid];
       let currentCount = ds.selectedIndices.length;
-      if (webReplay ? ds.callbackAction === "build_cost" && G.buildState?.action === "gl_modernism_construction" : ds.reason.includes("\u30E2\u30C0\u30CB\u30BA\u30E0")) {
+      if (ds.callbackAction === "build_cost" && G.buildState?.action === "gl_modernism_construction") {
         currentCount = 0;
         for (const i of ds.selectedIndices) {
           if (isConsumable(p.hand[i])) currentCount += 2;
           else currentCount += 1;
         }
-        if (currentCount < ds.count) return INVALID_MOVE;
+        if (isR3(G)) {
+          const onlyConsumables = ds.selectedIndices.every((i) => isConsumable(p.hand[i]));
+          if (currentCount !== ds.count && !(currentCount === ds.count + 1 && ds.count % 2 === 1 && onlyConsumables))
+            return INVALID_MOVE;
+        } else if (currentCount < ds.count) return INVALID_MOVE;
       } else {
         if (currentCount !== ds.count) return INVALID_MOVE;
       }
@@ -2491,7 +2500,7 @@ function applyBuildPassiveEffect(G, pid, defId) {
     p.vpTokens += 2;
     pushLog(G, `P${parseInt(pid) + 1}\u306F\u907A\u7269\u3092\u5EFA\u8A2D\u3057\u3066VP\u30C8\u30FC\u30AF\u30F32\u679A\u3092\u7372\u5F97`);
   }
-  if (defId === "gl_studio") {
+  if (defId === "gl_studio" && !isR3(G)) {
     p.hand.push(...drawCards(G, 1));
     p.vpTokens += 1;
     pushLog(G, `P${parseInt(pid) + 1}\u306F\u5DE5\u623F\u3092\u5EFA\u8A2D\u3057\u3066\u30AB\u30FC\u30C91\u679A\u3068VP\u30C8\u30FC\u30AF\u30F31\u679A\u3092\u7372\u5F97`);
@@ -4259,7 +4268,7 @@ var PUBLIC_WORKPLACES = [
   "vocational",
   "expo"
 ];
-var RULESETS = ["r1", "r2"];
+var RULESETS = ["r1", "r2", "r3"];
 var OBSERVATION_VERSIONS = [1, 2, 3];
 function clonePlain(value) {
   if (value === null || typeof value !== "object") return value;
@@ -4317,7 +4326,7 @@ var Match = class _Match {
     this.runtime = { rng: seed >>> 0, uid: 0 };
     this.opponent = { rng: (seed ^ 3540078105) >>> 0, uid: 0 };
     this.state = withRuntime(this.runtime, () => NationalEconomy.setup({ ctx: { numPlayers: 4 } }, { version }));
-    if (ruleset === "r2") this.state.ruleset = "r2";
+    if (ruleset !== "r1") this.state.ruleset = ruleset;
     this.current = String(this.state.startPlayer);
     this.initialSeat = this.state.startPlayer;
     if (!keepLog) {
@@ -4332,7 +4341,7 @@ var Match = class _Match {
     const g = this.state;
     return Number(g.paydayState?.currentPlayerIndex ?? g.cleanupState?.currentPlayerIndex ?? this.current);
   }
-  execute(state, runtime, move, commit, webReplay = false) {
+  execute(state, runtime, move, commit) {
     const actor = this.actor;
     const ctx = { numPlayers: 4, currentPlayer: this.current, playOrderPos: Number(this.current) };
     const events = {
@@ -4341,7 +4350,7 @@ var Match = class _Match {
       }
     };
     const run = () => withRuntime(runtime, () => MOVES[move[0]](
-      { G: state, ctx, events, playerID: String(actor), webReplay },
+      { G: state, ctx, events, playerID: String(actor) },
       move[1]
     )) !== INVALID_MOVE2;
     return commit ? withReshuffleSink((cards) => {
@@ -4412,7 +4421,25 @@ var Match = class _Match {
       if (this.allows(["confirmDiscard"])) return [["confirmDiscard"]];
       const selected = cleanup?.selectedIndices ?? discarding.selectedIndices;
       const excluded = [discarding?.excludeCardUid, discarding?.callbackData.buildCardUid2];
-      return hand.filter((i) => !selected.includes(i) && !excluded.includes(p.hand[i].uid)).map((i) => ["toggleDiscard", i]);
+      const open = hand.filter((i) => !selected.includes(i) && !excluded.includes(p.hand[i].uid));
+      if (this.ruleset === "r3" && discarding && !cleanup && discarding.callbackAction === "build_cost" && g.buildState?.action === "gl_modernism_construction") {
+        const worth = (i) => isConsumable(p.hand[i]) ? 2 : 1;
+        const goal = discarding.count;
+        return open.filter((i) => {
+          const chosen = [...selected, i];
+          const paid = chosen.reduce((sum, k) => sum + worth(k), 0);
+          const rest = open.filter((k) => k !== i);
+          const consumables = rest.filter((k) => isConsumable(p.hand[k])).length;
+          const buildings = rest.length - consumables;
+          const need = goal - paid;
+          const pairs = Math.min(consumables, Math.floor(Math.max(need, 0) / 2));
+          const exact = need >= 0 && need - 2 * pairs <= buildings;
+          const over = goal + 1 - paid;
+          const odd = goal % 2 === 1 && chosen.every((k) => isConsumable(p.hand[k])) && over >= 0 && over % 2 === 0 && over / 2 <= consumables;
+          return exact || odd;
+        }).map((i) => ["toggleDiscard", i]);
+      }
+      return open.map((i) => ["toggleDiscard", i]);
     }
     throw new Error("Unhandled phase " + g.phase);
   }
@@ -4599,12 +4626,12 @@ var Match = class _Match {
   replayAcceptedMove(move) {
     if (this.done || !Object.prototype.hasOwnProperty.call(MOVES, move[0]) || move[0].startsWith("debug_"))
       throw new Error("Invalid recorded move");
-    this.commitMove(move, true);
+    this.commitMove(move);
   }
-  commitMove(move, webReplay = false) {
+  commitMove(move) {
     if (++this.steps > MAX_STEPS) throw new Error("Step limit: " + this.diagnostic());
     const t = now();
-    const committed = this.execute(this.state, this.runtime, move, true, webReplay);
+    const committed = this.execute(this.state, this.runtime, move, true);
     add("commit", t);
     if (!committed)
       throw new Error("Legal probe and commit disagreed: " + this.diagnostic());
@@ -4619,7 +4646,7 @@ var Match = class _Match {
     const points = [...scores].sort((a, b) => a.playerIndex - b.playerIndex).map((s) => s.score);
     let ranks;
     let winners;
-    if (this.ruleset === "r2") {
+    if (this.ruleset !== "r1") {
       const distance = (seat) => (seat - this.state.startPlayer + 4) % 4;
       const order = [0, 1, 2, 3].sort((a, b) => points[b] - points[a] || distance(a) - distance(b));
       ranks = [0, 0, 0, 0];
@@ -4816,6 +4843,8 @@ function tensor(spec, name, size) {
 function loadNet(spec) {
   const n = spec.input_size, w = spec.width;
   if (!Number.isInteger(n) || !Number.isInteger(w) || n <= 0 || w <= 0) throw new Error("Invalid network shape");
+  const arch = spec.arch ?? "dot";
+  if (arch !== "dot" && arch !== "joint") throw new Error(`Unknown policy arch ${arch}`);
   const e0w = tensor(spec, "encoder.0.weight", w * n);
   const e0t = new Float64Array(n * w);
   for (let i = 0; i < w; i++) for (let j = 0; j < n; j++) e0t[j * w + i] = e0w[i * n + j];
@@ -4834,6 +4863,13 @@ function loadNet(spec) {
     a2b: tensor(spec, "actions.2.bias", w),
     vw: tensor(spec, "value.weight", w),
     vb: tensor(spec, "value.bias", 1)[0],
+    joint: arch === "joint" ? {
+      sw: tensor(spec, "joint_state.weight", w * w),
+      sb: tensor(spec, "joint_state.bias", w),
+      ow: tensor(spec, "joint_out.weight", w),
+      ob: tensor(spec, "joint_out.bias", 1)[0],
+      s: new Float64Array(w)
+    } : null,
     h1: new Float64Array(w),
     state: new Float64Array(w),
     f: new Float64Array(FEATURE_DIM),
@@ -4865,7 +4901,8 @@ function forward(net, x, candidates) {
   }
   for (let i = 0; i < w; i++) h1[i] = Math.tanh(h1[i]);
   dense(net.e2w, net.e2b, h1, net.state, true);
-  const scale = 1 / Math.sqrt(w), f = net.f, state = net.state;
+  const scale = 1 / Math.sqrt(w), f = net.f, state = net.state, joint = net.joint;
+  if (joint) dense(joint.sw, joint.sb, state, joint.s, false);
   const logits = [];
   for (const c of candidates) {
     const mv = c[0], tg = c[1];
@@ -4883,7 +4920,13 @@ function forward(net, x, candidates) {
     }
     let s = 0;
     for (let k = 0; k < w; k++) s += t2[k] * state[k];
-    logits.push(s * scale);
+    let logit = s * scale;
+    if (joint) {
+      let j = joint.ob;
+      for (let k = 0; k < w; k++) j += joint.ow[k] * Math.tanh(joint.s[k] + t2[k]);
+      logit += j;
+    }
+    logits.push(logit);
   }
   let value = net.vb;
   for (let k = 0; k < w; k++) value += net.vw[k] * state[k];
@@ -4926,7 +4969,7 @@ function outcome(game, actor, objective, weight) {
   if (objective === "margin") return r.rewards[actor] + weight * (r.points[actor] - Math.max(...r.points.filter((_, s) => s !== actor)));
   return r.rewards[actor];
 }
-function rollout(world, move, net, actor, leaf = "rollout", objective = "rank", noise, marginWeight = 0.01) {
+function rollout(world, move, net, actor, leaf = "rollout", objective = "rank", noise, marginWeight = 0.01, innerFrom = 0) {
   const game = world.clone();
   game.step(move);
   const stream = noise && { rng: noise.seed, uid: 0 };
@@ -4936,6 +4979,21 @@ function rollout(world, move, net, actor, leaf = "rollout", objective = "rank", 
       const view = game.observation();
       if (game.actor === actor) return forward(net, view.x, view.a).value;
       game.step(decide(net, view.x, view.a, null).index);
+    } else if (innerFrom > 0 && !stream && game.actor === actor && game.state.phase === "work" && game.state.round >= innerFrom) {
+      const view = game.observation();
+      let best = decide(net, view.x, view.a, null).index;
+      if (view.a.length > 1) {
+        let top = rollout(game, best, net, actor, "rollout", objective, void 0, marginWeight);
+        for (let i = 0; i < view.a.length; i++) {
+          if (i === best) continue;
+          const v = rollout(game, i, net, actor, "rollout", objective, void 0, marginWeight);
+          if (v > top) {
+            top = v;
+            best = i;
+          }
+        }
+      }
+      game.step(best);
     } else game.stepGreedy(greedy);
   }
   return outcome(game, actor, objective, marginWeight);
@@ -4962,6 +5020,8 @@ function searchDecide(match, net, options, rng) {
   const threads = options.threads ?? 0;
   const objective = options.objective ?? "rank", temperature = options.temperature ?? 0;
   const marginWeight = options.marginWeight ?? 0.01;
+  const innerFrom = options.innerFrom ?? 0;
+  if (innerFrom > 0 && (temperature > 0 || leaf !== "rollout")) throw new Error("innerFrom needs greedy rollouts");
   if (temperature > 0 && threads > 1) throw new Error("Rollout temperature is not supported with threads");
   for (let w = 0; w < options.worlds; ) {
     if (prunes(w)) {
@@ -4980,7 +5040,7 @@ function searchDecide(match, net, options, rng) {
         throw error;
       }
     }
-    const outcomes = threads > 1 ? searchPool(threads).run(net, block, considered, actor, leaf, objective, marginWeight) : block.map((world, k) => considered.map((i) => rollout(
+    const outcomes = threads > 1 ? searchPool(threads).run(net, block, considered, actor, leaf, objective, marginWeight, innerFrom) : block.map((world, k) => considered.map((i) => rollout(
       world,
       i,
       net,
@@ -4988,7 +5048,8 @@ function searchDecide(match, net, options, rng) {
       leaf,
       objective,
       temperature > 0 ? { seed: seeds[k], temperature } : void 0,
-      marginWeight
+      marginWeight,
+      innerFrom
     )));
     for (const row of outcomes) considered.forEach((i, j) => {
       rollouts++;

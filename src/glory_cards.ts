@@ -16,7 +16,7 @@ export const GLORY_CARD_DEFS: CardDef[] = [
         tags: [],
         unsellable: true,
         consumeOnUse: false,
-        effectText: 'VPトークン2枚を得る',
+        effectText: '建設時に勝利点カードを2枚得る。労働者は配置できない',
         image: '/cards/glory/relic.png',
     },
 

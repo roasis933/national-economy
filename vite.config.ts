@@ -2,9 +2,10 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'path'
+import { learnedReplayArchive } from './scripts/learned-replay-archive'
 
 export default defineConfig({
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), learnedReplayArchive()],
     base: '/national-economy/',
     build: {
         rollupOptions: {
@@ -16,5 +17,8 @@ export default defineConfig({
     },
     server: {
         host: true,  // LANアクセスを許可（0.0.0.0でリッスン）
+        fs: {
+            deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/match-logs/**'],
+        },
     },
 })

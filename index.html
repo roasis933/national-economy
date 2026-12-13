@@ -3,11 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#050911" />
+    <meta name="theme-color" content="#17140f" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="National Economy" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" />
     <link rel="manifest" href="/national-economy/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/national-economy/logo.png" />
     <title>ナショナルエコノミー</title>
@@ -16,9 +19,12 @@
       (() => {
         const root = document.documentElement;
         root.dataset.theme = 'paper';
-        // スマホ横向きは、テーマに関係なく専用の見た目で遊ぶ（React 側と同じ判定）
-        const phoneLandscape = matchMedia('(pointer: coarse)').matches && matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
-        if (phoneLandscape) return;
+        // スマホ（横向き・縦向き）は、テーマに関係なく専用の見た目で遊ぶ（React 側と同じ判定）
+        const phoneUi = matchMedia('(pointer: coarse)').matches && (
+          matchMedia('(orientation: landscape) and (max-height: 500px)').matches ||
+          matchMedia('(orientation: portrait) and (max-width: 560px)').matches
+        );
+        if (phoneUi) return;
         try {
           const saved = localStorage.getItem('ne-theme');
           if (saved === 'default' && localStorage.getItem('ne-theme-default-migrated') === '1') {
