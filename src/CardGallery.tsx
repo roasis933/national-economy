@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { BASE_CARD_DEFS } from './base_cards';
 import { GLORY_CARD_DEFS } from './glory_cards';
+import { MECENAT_CARD_DEFS } from './mecenat_cards';
 import type { CardDef } from './types';
 import { getThemedCardImagePath } from './themeUtils';
 import { FullscreenToggleButton } from './components/FullscreenToggleButton';
 
-const EDITIONS = { all: 'すべて', base: '基本版', glory: 'グローリー' } as const;
+const EDITIONS = { all: 'すべて', base: '基本版', mecenat: 'メセナ', glory: 'グローリー' } as const;
 type Edition = keyof typeof EDITIONS;
 type GalleryCard = { definition: CardDef; edition: Exclude<Edition, 'all'> };
 
 const CARDS: GalleryCard[] = [
     ...BASE_CARD_DEFS.map(definition => ({ definition, edition: 'base' as const })),
+    ...MECENAT_CARD_DEFS.map(definition => ({ definition, edition: 'mecenat' as const })),
     ...GLORY_CARD_DEFS.map(definition => ({ definition, edition: 'glory' as const })),
 ];
 
@@ -119,8 +121,8 @@ export function CardGallery({ onBack }: { onBack: () => void }) {
                                 <button type="button" className="front-button" autoFocus onClick={() => dialogRef.current?.close()}>閉じる</button>
                             </div>
                             <dl className="gallery-card-stats">
-                                {!showImages && <>
-                                    <div><dt>{detail.variableCostType === 'vp_token' ? '基本コスト' : '建設コスト'}</dt><dd>{detail.cost}</dd></div>
+                                {(!showImages || !detail.image) && <>
+                                    <div><dt>{detail.variableCostType ? '基本コスト' : '建設コスト'}</dt><dd>{detail.cost}</dd></div>
                                     <div><dt>得点</dt><dd>{detail.vp} VP</dd></div>
                                 </>}
                                 <div><dt>収録枚数</dt><dd>{detail.copies}枚</dd></div>
@@ -128,6 +130,8 @@ export function CardGallery({ onBack }: { onBack: () => void }) {
                             <p className="gallery-effect">{detail.effectText}</p>
                             <div className="gallery-card-notes">
                                 {detail.variableCostType === 'vp_token' && <span>勝利点カードが{detail.variableCostParam}枚以上で建設コスト軽減</span>}
+                                {detail.variableCostType === 'has_farm' && <span>農業の建物を所有していれば建設コスト-1</span>}
+                                {detail.variableCostType === 'per_factory' && <span>所有する工業の建物1つにつき建設コスト-1</span>}
                                 {detail.tags.includes('farm') && <span>農業</span>}
                                 {detail.tags.includes('factory') && <span>工業</span>}
                                 {detail.unsellable && <span>売却不可</span>}

@@ -14,6 +14,7 @@
 import type { GameState, PlayerState, Workplace, Card } from './types';
 import { getCardDef, CONSUMABLE_DEF_ID, CARD_DEFS } from './cards';
 import { getConstructionCost, canBuildModernism, usesModernismPayment, isConsumable, getWagePerWorker, canBuildAnything, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, humanWorkerCount, getGameCafeIncome } from './game';
+import { canMecenatBuildArchitectureFirm, canMecenatBuildPrefab, canMecenatEarthConstruct, getMecenatEarthConstructionTotalCost, getMecenatTouristRanchIncome } from './mecenat_rules';
 
 // ============================================================
 // 型定義
@@ -98,6 +99,25 @@ const SELL_DANGER: Record<string, number> = {
     orchard: 2,
     farm: 1,
     slash_burn: 0,        // 使い捨てなので関係なし
+    // Mecenat
+    mc_amusement_park: 12,
+    mc_brewery: 11,
+    mc_earth_construction: 10,
+    mc_tourist_ranch: 9,
+    mc_vegetable_garden: 8,
+    mc_research_lab: 8,
+    mc_architecture_firm: 7,
+    mc_prefab_builder: 6,
+    mc_shrine_carpenter: 6,
+    mc_food_factory: 5,
+    mc_shipyard: 5,
+    mc_industrial_park: 5,
+    mc_petrochemical_complex: 6,
+    mc_fish_farm: 4,
+    mc_lottery: 4,
+    mc_cafeteria: 3,
+    mc_ironworks: 3,
+    mc_potato_field: 2,
 };
 
 // ============================================================
@@ -113,21 +133,31 @@ function getCardCategory(defId: string): CardCategory {
         case 'gl_steam_factory': case 'gl_locomotive_factory': case 'gl_poultry_farm':
         case 'gl_cotton_farm': case 'gl_coal_mine': case 'gl_refinery':
         case 'gl_greenhouse': case 'gl_studio': // Studio draws + VP
+        // Mecenat Draw
+        case 'mc_ironworks': case 'mc_food_factory': case 'mc_research_lab':
+        case 'mc_shipyard': case 'mc_industrial_park': case 'mc_petrochemical_complex':
             return 'draw';
         case 'farm': case 'slash_burn': case 'orchard':
         case 'large_farm':
         // Glory Production
         case 'gl_village': // Draws cons
+        // Mecenat Production
+        case 'mc_potato_field': case 'mc_vegetable_garden': case 'mc_fish_farm': case 'mc_brewery':
             return 'production';
         case 'coffee_shop': case 'restaurant':
         // Glory Income
         case 'gl_game_cafe': case 'gl_museum': case 'gl_theater':
+        // Mecenat Income
+        case 'mc_cafeteria': case 'mc_lottery': case 'mc_tourist_ranch': case 'mc_amusement_park':
             return 'income';
         case 'construction_co': case 'general_contractor':
         case 'pioneer': case 'dual_construction':
         // Glory Construction
         case 'gl_colonist': case 'gl_skyscraper': case 'gl_modernism_construction':
         case 'gl_teleporter':
+        // Mecenat Construction
+        case 'mc_shrine_carpenter': case 'mc_architecture_firm': case 'mc_prefab_builder':
+        case 'mc_earth_construction':
             return 'construction';
         case 'real_estate': case 'agri_coop': case 'labor_union':
         case 'headquarters': case 'railroad':
@@ -135,13 +165,19 @@ function getCardCategory(defId: string): CardCategory {
         case 'gl_consumers_coop': case 'gl_guild_hall': case 'gl_ivory_tower':
         case 'gl_revolution_square': case 'gl_harvest_festival': case 'gl_tech_exhibition':
         case 'gl_temple_of_purification':
+        // Mecenat Bonus
+        case 'mc_cemetery': case 'mc_accounting_office': case 'mc_train_station':
+        case 'mc_botanical_garden': case 'mc_export_port': case 'mc_investment_bank':
             return 'bonus';
         case 'warehouse': case 'company_housing': case 'law_office':
         // Glory Utility
         case 'gl_automaton': // Robot worker!
         case 'gl_relic': // VP tokens
+        // Mecenat Utility
+        case 'mc_old_town':
             return 'utility';
         case 'mansion':
+        case 'mc_museum': case 'mc_cathedral':
             return 'pure_vp';
         default:
             return 'draw';
@@ -214,6 +250,23 @@ function estimateBonusVP(G: GameState, pid: string): Record<string, number> {
         }
     }
 
+    // Mecenat: Specific card bonuses
+    if (G.version === 'mecenat') {
+        const tokenVP = Math.floor(p.vpTokens / 3) * 10 + (p.vpTokens % 3);
+        if (has('mc_accounting_office') && tokenVP > 0) result['mc_accounting_office'] = tokenVP;
+        if (has('mc_cemetery') && p.hand.length === 0) result['mc_cemetery'] = 8;
+        if (has('mc_train_station') && p.buildings.length >= 6) result['mc_train_station'] = 18;
+        if (has('mc_botanical_garden') && p.buildings.filter(b => getCardDef(b.card.defId).tags.includes('farm')).length >= 3) {
+            result['mc_botanical_garden'] = 22;
+        }
+        if (has('mc_export_port') && p.buildings.filter(b => getCardDef(b.card.defId).tags.includes('factory')).length >= 2) {
+            result['mc_export_port'] = 24;
+        }
+        if (has('mc_investment_bank') && p.buildings.filter(b => getCardDef(b.card.defId).unsellable).length >= 4) {
+            result['mc_investment_bank'] = 30;
+        }
+    }
+
     return result;
 }
 
@@ -267,6 +320,16 @@ function estimateBonusGainIfBuilt(G: GameState, pid: string, defId: string): num
     }
     if (defId === 'gl_ivory_tower' && p.vpTokens >= 7) gain += 22;
     if (defId === 'gl_revolution_square' && (p.workers - p.robotWorkers) >= 5) gain += 18;
+
+    // Mecenat Bonuses
+    if (G.version === 'mecenat') {
+        const tokenVP = Math.floor(p.vpTokens / 3) * 10 + (p.vpTokens % 3);
+        if (defId === 'mc_accounting_office') gain += tokenVP;
+        if (defId === 'mc_train_station' && p.buildings.length + 1 >= 6) gain += 18;
+        if (defId === 'mc_botanical_garden' && p.buildings.filter(b => getCardDef(b.card.defId).tags.includes('farm')).length >= 3) gain += 22;
+        if (defId === 'mc_export_port' && p.buildings.filter(b => getCardDef(b.card.defId).tags.includes('factory')).length >= 2) gain += 24;
+        if (defId === 'mc_investment_bank' && p.buildings.filter(b => getCardDef(b.card.defId).unsellable).length + 1 >= 4) gain += 30;
+    }
     if (defId === 'gl_harvest_festival' && p.hand.filter(c => isConsumable(c)).length >= 4) gain += 26;
     if (defId === 'gl_tech_exhibition') {
         const factoryValue = p.buildings
@@ -985,6 +1048,56 @@ function evaluateBuildingWorkplace(G: GameState, pid: string, defId: string): nu
         case 'mansion':
             return 3; // 効果なし
 
+        // ─── Mecenat 職場評価 ───
+        case 'mc_potato_field': {
+            const gain = Math.max(0, 3 - p.hand.length);
+            return gain >= 2 ? 72 + baseScore : gain === 1 ? 45 + baseScore : 5;
+        }
+        case 'mc_cafeteria': {
+            const mult = Math.min(1.0, G.household / 40);
+            if (moneyShortfall > 0) return 85 * mult;
+            return (phase === 'late' ? 75 : 55) * mult;
+        }
+        case 'mc_ironworks':
+            return 68 + baseScore;
+        case 'mc_shrine_carpenter':
+            return evaluateBuildOpportunity(G, pid, 0, 0) + 18;
+        case 'mc_architecture_firm':
+            return canMecenatBuildArchitectureFirm(p) ? evaluateBuildOpportunity(G, pid, 0, 2) + 14 : 0;
+        case 'mc_vegetable_garden': {
+            let score = phase === 'early' ? 88 : 74;
+            if (hasSellWorkplace && canSellAfterProduce(2)) score += 8;
+            return Math.max(score, baseScore + 48);
+        }
+        case 'mc_food_factory':
+            return baseScore + 65;
+        case 'mc_lottery':
+            return moneyShortfall > 0 ? 94 : phase === 'late' ? 86 : 68;
+        case 'mc_fish_farm':
+            return baseScore + (consumableCount > 0 ? 66 : 48);
+        case 'mc_tourist_ranch': {
+            const income = getMecenatTouristRanchIncome(p);
+            if (income <= 0) return 1; // 消費財0枚時は空打ち回避
+            return (moneyShortfall > 0 ? 60 : 40) + income * 3;
+        }
+        case 'mc_research_lab':
+            return baseScore + 74;
+        case 'mc_prefab_builder':
+            return canMecenatBuildPrefab(p) ? 78 + baseScore : 0;
+        case 'mc_earth_construction':
+            if (!canMecenatEarthConstruct(p)) return 0;
+            return phase === 'late' ? 96 : phase === 'mid' ? 84 : 70;
+        case 'mc_brewery':
+            return round >= 9 ? 1 : 92 + baseScore;
+        case 'mc_shipyard':
+            return baseScore + 78;
+        case 'mc_industrial_park':
+            return 88 + baseScore;
+        case 'mc_amusement_park':
+            return moneyShortfall > 0 ? 105 : phase === 'late' ? 98 : 82;
+        case 'mc_petrochemical_complex':
+            return 96 + baseScore;
+
         default:
             return 25;
     }
@@ -1044,10 +1157,14 @@ function decideBuildPhase(
         const def = getCardDef(card.defId);
         const cost = getConstructionCost(p, card.defId, costReduction);
 
-        // 建設可否の判定（モダニズム特例）
+        // 建設可否の判定（モダニズム・メセナ特例）
         let canBuild = false;
         if (bs.action === 'pioneer') {
             canBuild = def.tags.includes('farm');
+        } else if (bs.action === 'mc_architecture_firm') {
+            canBuild = def.unsellable && (p.hand.length - 1 >= cost);
+        } else if (bs.action === 'mc_prefab_builder') {
+            canBuild = def.vp <= 10;
         } else if (bs.action === 'gl_modernism_construction') {
             let totalValue = 0;
             for (const h of p.hand) {
@@ -1261,6 +1378,7 @@ function decideDiscardPhase(
     const selectableIndices: number[] = [];
     for (let i = 0; i < p.hand.length; i++) {
         if (ds.excludeCardUid && p.hand[i].uid === ds.excludeCardUid) continue;
+        if (ds.excludeCardUids && ds.excludeCardUids.includes(p.hand[i].uid)) continue;
         selectableIndices.push(i);
     }
 
@@ -1641,48 +1759,71 @@ function decideDualConstructionPhase(
     if (!dcs) return null;
 
     const p = G.players[pid];
+    const isEarth = G.buildState?.action === 'mc_earth_construction';
 
     const buildingCards = p.hand
         .map((c, i) => ({ card: c, index: i }))
         .filter(x => !isConsumable(x.card));
 
-    const costGroups: Record<number, typeof buildingCards> = {};
-    for (const bc of buildingCards) {
-        const def = getCardDef(bc.card.defId);
-        if (!costGroups[def.cost]) costGroups[def.cost] = [];
-        costGroups[def.cost].push(bc);
-    }
-
     type Pair = { indices: [number, number]; score: number };
     const validPairs: Pair[] = [];
 
-    for (const [costStr, cards] of Object.entries(costGroups)) {
-        const cost = parseInt(costStr);
-        if (cards.length < 2) continue;
-        if (p.hand.length - 2 < cost) continue;
-
-        for (let i = 0; i < cards.length; i++) {
-            for (let j = i + 1; j < cards.length; j++) {
-                const def1 = getCardDef(cards[i].card.defId);
-                const def2 = getCardDef(cards[j].card.defId);
+    if (isEarth) {
+        const remaining = p.hand.length - 2;
+        for (let i = 0; i < buildingCards.length; i++) {
+            for (let j = i + 1; j < buildingCards.length; j++) {
+                const idx1 = buildingCards[i].index;
+                const idx2 = buildingCards[j].index;
+                const totalCost = getMecenatEarthConstructionTotalCost(p, idx1, idx2);
+                if (remaining < totalCost) continue;
+                const def1 = getCardDef(buildingCards[i].card.defId);
+                const def2 = getCardDef(buildingCards[j].card.defId);
                 let score: number;
                 if (difficulty === 'heuristic') {
-                    const s1 = evaluateCardForBuilding(G, pid, def1);
-                    const s2 = evaluateCardForBuilding(G, pid, def2);
-                    // 改善⑥: 両方のボーナスシナジーを加算
-                    // 例: 工場×2 + 鉄道 → 鉄道ボーナス×2
-                    score = s1 + s2;
-                    // 同じカード2枚の場合はペナルティ
-                    if (def1.id === def2.id) score -= 10;
+                    score = evaluateCardForBuilding(G, pid, def1) + evaluateCardForBuilding(G, pid, def2);
+                    if (remaining === totalCost) score += 25; // 手札0枚→3ドローボーナス
                 } else if (difficulty === 'strategic') {
-                    const s1 = strategicEvalCardForBuild(G, pid, def1);
-                    const s2 = strategicEvalCardForBuild(G, pid, def2);
-                    score = s1 + s2;
-                    if (def1.id === def2.id) score -= 15;
+                    score = strategicEvalCardForBuild(G, pid, def1) + strategicEvalCardForBuild(G, pid, def2);
+                    if (remaining === totalCost) score += 30;
                 } else {
                     score = Math.random() * 100;
                 }
-                validPairs.push({ indices: [cards[i].index, cards[j].index], score });
+                validPairs.push({ indices: [idx1, idx2], score });
+            }
+        }
+    } else {
+        const costGroups: Record<number, typeof buildingCards> = {};
+        for (const bc of buildingCards) {
+            const def = getCardDef(bc.card.defId);
+            if (!costGroups[def.cost]) costGroups[def.cost] = [];
+            costGroups[def.cost].push(bc);
+        }
+
+        for (const [costStr, cards] of Object.entries(costGroups)) {
+            const cost = parseInt(costStr);
+            if (cards.length < 2) continue;
+            if (p.hand.length - 2 < cost) continue;
+
+            for (let i = 0; i < cards.length; i++) {
+                for (let j = i + 1; j < cards.length; j++) {
+                    const def1 = getCardDef(cards[i].card.defId);
+                    const def2 = getCardDef(cards[j].card.defId);
+                    let score: number;
+                    if (difficulty === 'heuristic') {
+                        const s1 = evaluateCardForBuilding(G, pid, def1);
+                        const s2 = evaluateCardForBuilding(G, pid, def2);
+                        score = s1 + s2;
+                        if (def1.id === def2.id) score -= 10;
+                    } else if (difficulty === 'strategic') {
+                        const s1 = strategicEvalCardForBuild(G, pid, def1);
+                        const s2 = strategicEvalCardForBuild(G, pid, def2);
+                        score = s1 + s2;
+                        if (def1.id === def2.id) score -= 15;
+                    } else {
+                        score = Math.random() * 100;
+                    }
+                    validPairs.push({ indices: [cards[i].index, cards[j].index], score });
+                }
             }
         }
     }
@@ -1691,10 +1832,33 @@ function decideDualConstructionPhase(
         return { moveName: 'cancelAction', args: [] };
     }
 
-    validPairs.sort((a, b) => b.score - a.score);
-    const bestPair = validPairs[0];
-
     const alreadySelected = dcs.selectedCardIndices;
+    // すでに2枚選択済みで合法ペアなら即確定（random難易度での振動を防止）
+    if (alreadySelected.length === 2) {
+        const isAlreadyValid = validPairs.some(
+            vp => vp.indices.includes(alreadySelected[0]) && vp.indices.includes(alreadySelected[1]),
+        );
+        if (isAlreadyValid) {
+            return { moveName: 'confirmDualConstruction', args: [] };
+        }
+    }
+
+    // すでに1枚選択済みでそのカードを含む合法ペアがあるなら、そのペア群から2枚目を選ぶ
+    const candidates = alreadySelected.length === 1
+        ? (() => {
+            const matching = validPairs.filter(vp => vp.indices.includes(alreadySelected[0]));
+            return matching.length > 0 ? matching : validPairs;
+        })()
+        : validPairs;
+
+    candidates.sort((a, b) => b.score - a.score);
+    const bestPair = candidates[0];
+
+    for (const sel of alreadySelected) {
+        if (!bestPair.indices.includes(sel)) {
+            return { moveName: 'toggleDualCard', args: [sel] };
+        }
+    }
     for (const idx of bestPair.indices) {
         if (!alreadySelected.includes(idx)) {
             return { moveName: 'toggleDualCard', args: [idx] };
@@ -2293,6 +2457,54 @@ function strategicEvalBuilding(G: GameState, pid: string, defId: string): number
         case 'mansion':
         case 'gl_monument':
             return 0; // 効果なし
+
+        // ── Mecenat ──
+        case 'mc_potato_field': {
+            const gain = Math.max(0, 3 - p.hand.length);
+            return gain > 0 ? Math.max(gain * 6 * timing, baseScore) : -5;
+        }
+        case 'mc_cafeteria': {
+            let score = 8 * timing;
+            if (moneyShortfall > 0) score += 28;
+            return Math.max(score, baseScore + 10);
+        }
+        case 'mc_ironworks':
+            return Math.max(12 * timing + baseScore, baseScore + 18);
+        case 'mc_shrine_carpenter':
+            return strategicEvalBuildOpportunity(G, pid, 0, 0) + 14;
+        case 'mc_architecture_firm':
+            return canMecenatBuildArchitectureFirm(p) ? strategicEvalBuildOpportunity(G, pid, 0, 2) + 12 : -5;
+        case 'mc_vegetable_garden':
+            return Math.max((14 + sellRate * 2) * timing, baseScore + 25);
+        case 'mc_food_factory':
+            return p.hand.length >= 2 ? Math.max(10 * timing + baseScore, baseScore + 20) : -5;
+        case 'mc_lottery':
+            return Math.max(10 * timing + (moneyShortfall > 0 ? 30 : 0), baseScore + 18);
+        case 'mc_fish_farm': {
+            const cnt = consumableCount > 0 ? 3 : 2;
+            return Math.max((cnt * 6 + sellRate * cnt) * timing, baseScore + 15);
+        }
+        case 'mc_tourist_ranch': {
+            const income = getMecenatTouristRanchIncome(p);
+            if (income <= 0) return -10;
+            return Math.max(income * timing + (moneyShortfall > 0 ? 30 : 0), baseScore + 15);
+        }
+        case 'mc_research_lab':
+            return Math.max(18 * timing + baseScore, baseScore + 28);
+        case 'mc_prefab_builder':
+            return canMecenatBuildPrefab(p) ? 55 * timing : -5;
+        case 'mc_earth_construction':
+            return canMecenatEarthConstruct(p) ? 72 * timing : -5;
+        case 'mc_brewery':
+            return round >= 9 ? -10 : Math.max(28 * timing + baseScore, baseScore + 35);
+        case 'mc_shipyard':
+            return p.hand.length >= 3 ? Math.max(16 * timing + baseScore, baseScore + 32) : -5;
+        case 'mc_industrial_park':
+            return Math.max(16 * timing + baseScore, baseScore + 30);
+        case 'mc_amusement_park':
+            return Math.max(25 * timing + (moneyShortfall > 0 ? 35 : 0), baseScore + 25);
+        case 'mc_petrochemical_complex':
+            return Math.max(22 * timing + baseScore, baseScore + 38);
 
         default:
             return baseScore;

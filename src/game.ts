@@ -5,6 +5,18 @@ import type { Game, Ctx } from 'boardgame.io';
 import { INVALID_MOVE, Stage } from 'boardgame.io/core';
 import type { GameState, PlayerState, Workplace, Card, BuildingSlot, BuildingVPDetail, ScoreBreakdown, GameVersion, GameStats, PaydayPlayerState } from './types';
 import { getCardDef, getDeckDefs, CONSUMABLE_DEF_ID } from './cards';
+import {
+    MECENAT_BUILD_ACTIONS,
+    MECENAT_DRAW_FACTORY_IDS,
+    applyMecenatBuildingEffect,
+    calculateMecenatEndBonuses,
+    canPlaceOnMecenatBuilding,
+    deliverMecenatDeferredConsumables,
+    getMecenatConstructionCost,
+    getMecenatEarthConstructionTotalCost,
+    isMecenatCard,
+    restoreLastMecenatPlacement,
+} from './mecenat_rules';
 
 // ============================================================
 // ユーティリティ
@@ -221,6 +233,9 @@ function findNextPlayer(G: GameState, ctx: Ctx): string | null {
 
 /** 建設コスト計算（変動コスト対応） */
 export function getConstructionCost(p: PlayerState, defId: string, costReduction: number): number {
+    if (isMecenatCard(defId)) {
+        return getMecenatConstructionCost(p, defId, costReduction);
+    }
     const def = getCardDef(defId);
     let base = def.cost;
 
@@ -307,6 +322,9 @@ export function canDualConstruct(p: PlayerState): boolean {
 
 /** 建物由来の職場に配置可能かチェック (Board.tsx / bots.ts から共有) */
 export function canPlaceOnBuilding(G: GameState, p: PlayerState, defId: string): boolean {
+    if (isMecenatCard(defId)) {
+        return canPlaceOnMecenatBuilding(G, p, defId, canBuildAnything);
+    }
     switch (defId) {
         case 'orchard': return p.hand.length < 4;
         case 'factory': return p.hand.length >= 2;
@@ -550,6 +568,12 @@ export function calculateScores(G: GameState): { playerIndex: number; score: num
                 bonusVP += 30;
                 buildingDetails.push({ name: '浄火の神殿ボーナス', baseVP: 0, bonusVP: 30 });
             }
+        }
+
+        if (G.version === 'mecenat') {
+            const mc = calculateMecenatEndBonuses(p, tokenVP);
+            bonusVP += mc.bonusVP;
+            buildingDetails.push(...mc.details);
         }
 
         const total = buildingVP + moneyVP + debtVP + bonusVP;
@@ -880,6 +904,11 @@ function advanceRound(G: GameState, events: any) {
         }
     }
 
+    // Mecenat: 醸造所の予約消費財を次ラウンド開始時（給料日・手札上限チェック後）に手札へ加える
+    if (G.version === 'mecenat') {
+        deliverMecenatDeferredConsumables(G, { drawCards, drawConsumables, pushLog });
+    }
+
     G.phase = 'work';
     events.endTurn({ next: String(G.startPlayer) });
 }
@@ -1078,6 +1107,9 @@ export const NationalEconomy: Game<GameState> = {
                 const pid = (playerID !== undefined && playerID !== null) ? String(playerID) : String(G.paydayState.currentPlayerIndex);
                 const pps = G.paydayState.playerStates[pid];
                 if (pps?.step === 'cleanup' && !pps.confirmed) {
+                    if (G.version === 'mecenat' && (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= G.players[pid].hand.length)) {
+                        return INVALID_MOVE;
+                    }
                     const idx = pps.selectedIndices.indexOf(cardIndex);
                     if (idx >= 0) pps.selectedIndices.splice(idx, 1);
                     else pps.selectedIndices.push(cardIndex);
@@ -1090,6 +1122,9 @@ export const NationalEconomy: Game<GameState> = {
                 const pid = (playerID !== undefined && playerID !== null) ? String(playerID) : String(G.cleanupState.currentPlayerIndex);
                 const cps = G.cleanupState.playerStates[pid];
                 if (!cps || cps.confirmed) return INVALID_MOVE;
+                if (G.version === 'mecenat' && (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= G.players[pid].hand.length)) {
+                    return INVALID_MOVE;
+                }
                 const idx = cps.selectedIndices.indexOf(cardIndex);
                 if (idx >= 0) cps.selectedIndices.splice(idx, 1);
                 else cps.selectedIndices.push(cardIndex);
@@ -1098,6 +1133,9 @@ export const NationalEconomy: Game<GameState> = {
             if (!G.discardState) return INVALID_MOVE;
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
             if (!pid) return INVALID_MOVE;
+            if (G.version === 'mecenat' && (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= G.players[pid].hand.length)) {
+                return INVALID_MOVE;
+            }
             const state = G.discardState;
 
             const idx = state.selectedIndices.indexOf(cardIndex);
@@ -1148,12 +1186,38 @@ export const NationalEconomy: Game<GameState> = {
             const p = G.players[pid];
 
             const modernism = usesModernismPayment(G);
+            if (G.version === 'mecenat') {
+                const seen = new Set<number>();
+                for (const idx of ds.selectedIndices) {
+                    if (!Number.isInteger(idx) || idx < 0 || idx >= p.hand.length || seen.has(idx)) {
+                        return INVALID_MOVE;
+                    }
+                    seen.add(idx);
+                }
+            }
             const currentCount = discardPaymentValue(p.hand, ds.selectedIndices, modernism);
             if (modernism ? !isValidModernismPayment(p.hand, ds.selectedIndices, ds.count) : currentCount !== ds.count) return INVALID_MOVE;
 
             if (ds.excludeCardUid) {
                 const exIdx = p.hand.findIndex(c => c.uid === ds.excludeCardUid);
                 if (ds.selectedIndices.includes(exIdx)) return INVALID_MOVE;
+            }
+            if (ds.excludeCardUids) {
+                for (const exUid of ds.excludeCardUids) {
+                    const exIdx = p.hand.findIndex(c => c.uid === exUid);
+                    if (exIdx < 0 || ds.selectedIndices.includes(exIdx)) return INVALID_MOVE;
+                }
+            }
+            if (G.version === 'mecenat' && ds.callbackAction === 'dual_build_cost') {
+                const bd = ds.callbackData as { buildCardUid1?: string; buildCardUid2?: string };
+                if (!bd.buildCardUid1 || !bd.buildCardUid2 || bd.buildCardUid1 === bd.buildCardUid2) {
+                    return INVALID_MOVE;
+                }
+                const i1 = p.hand.findIndex(c => c.uid === bd.buildCardUid1);
+                const i2 = p.hand.findIndex(c => c.uid === bd.buildCardUid2);
+                if (i1 < 0 || i2 < 0 || ds.selectedIndices.includes(i1) || ds.selectedIndices.includes(i2)) {
+                    return INVALID_MOVE;
+                }
             }
 
             const sorted = [...ds.selectedIndices].sort((a, b) => b - a);
@@ -1201,6 +1265,16 @@ export const NationalEconomy: Game<GameState> = {
                     advanceTurnOrPhase(G, ctx, events);
                     break;
                 }
+                case 'mc_discard_money': {
+                    const amount = data.amount as number;
+                    const wpName = String(data.name || '建物');
+                    G.household -= amount;
+                    p.money += amount;
+                    pushLog(G, `P${parseInt(pid) + 1}が${ds.count}枚を捨てて${wpName}を利用 → $${amount}獲得 (所持金: $${p.money}, 家計: $${G.household})`);
+                    G.phase = 'work';
+                    advanceTurnOrPhase(G, ctx, events);
+                    break;
+                }
                 case 'build_cost': {
                     const bd = data as { buildCardUid: string; drawAfterBuild: number };
                     // Find card based on UID (hand might have shifted if we didn't use UID, but we do)
@@ -1237,6 +1311,10 @@ export const NationalEconomy: Game<GameState> = {
                             logMsg += ` & (手札0枚ボーナス)2枚ドロー`;
                         }
                     }
+                    else if (buildAction === 'mc_shrine_carpenter') {
+                        p.vpTokens += 1;
+                        logMsg += ` & 勝利点カード1枚獲得`;
+                    }
 
                     pushLog(G, logMsg);
 
@@ -1247,6 +1325,7 @@ export const NationalEconomy: Game<GameState> = {
                 }
                 case 'dual_build_cost': {
                     const bd = data as { buildCardUid1: string; buildCardUid2: string };
+                    const isEarth = G.buildState?.action === 'mc_earth_construction';
                     const names: string[] = [];
                     for (const uid of [bd.buildCardUid1, bd.buildCardUid2]) {
                         const idx = p.hand.findIndex(c => c.uid === uid);
@@ -1256,7 +1335,14 @@ export const NationalEconomy: Game<GameState> = {
                             names.push(getCardDef(c.defId).name);
                         }
                     }
-                    pushLog(G, `P${parseInt(pid) + 1}が[二胡市建設]で[${names.join(']と[')}]を建設 (手札: ${p.hand.length}枚)`);
+                    let extraLog = '';
+                    if (isEarth && p.hand.length === 0) {
+                        const drawn = drawCards(G, 3);
+                        p.hand.push(...drawn);
+                        extraLog = ` & (手札0枚ボーナス)${drawn.length}枚ドロー`;
+                    }
+                    const label = isEarth ? '地球建設' : '二胡市建設';
+                    pushLog(G, `P${parseInt(pid) + 1}が[${label}]で[${names.join(']と[')}]を建設${extraLog} (手札: ${p.hand.length}枚)`);
                     G.dualConstructionState = null;
                     G.buildState = null;
                     G.phase = 'work';
@@ -1272,7 +1358,7 @@ export const NationalEconomy: Game<GameState> = {
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
-            if (cardIndex < 0 || cardIndex >= p.hand.length) return INVALID_MOVE;
+            if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= p.hand.length) return INVALID_MOVE;
 
             const card = p.hand[cardIndex];
             if (isConsumable(card)) return INVALID_MOVE;
@@ -1284,6 +1370,12 @@ export const NationalEconomy: Game<GameState> = {
                 if (!def.tags.includes('farm')) return INVALID_MOVE;
                 bs.selectedCardIndex = bs.selectedCardIndex === cardIndex ? null : cardIndex;
                 return;
+            }
+            if (bs.action === 'mc_architecture_firm' && !def.unsellable) {
+                return INVALID_MOVE;
+            }
+            if (bs.action === 'mc_prefab_builder' && def.vp > 10) {
+                return INVALID_MOVE;
             }
 
             const actualCost = getConstructionCost(p, card.defId, bs.costReduction);
@@ -1320,6 +1412,9 @@ export const NationalEconomy: Game<GameState> = {
                         p.hand.push(...drawn);
                         logMsg += ` & (手札0枚ボーナス)2枚ドロー`;
                     }
+                } else if (bs.action === 'mc_shrine_carpenter') {
+                    p.vpTokens += 1;
+                    logMsg += ` & 勝利点カード1枚獲得`;
                 }
 
                 pushLog(G, logMsg);
@@ -1377,9 +1472,22 @@ export const NationalEconomy: Game<GameState> = {
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
 
+            if (G.version === 'mecenat') {
+                if ((G.phase === 'build' && G.buildState) || (G.phase === 'discard' && G.discardState) || (G.phase === 'dualConstruction' && G.dualConstructionState)) {
+                    if (!restoreLastMecenatPlacement(G, pid)) return INVALID_MOVE;
+                    G.buildState = null;
+                    G.discardState = null;
+                    G.dualConstructionState = null;
+                    G.phase = 'work';
+                    pushLog(G, `P${parseInt(pid) + 1}がアクションをキャンセル`);
+                    return;
+                }
+                return INVALID_MOVE;
+            }
+
             if (G.phase === 'build' && G.buildState) {
                 const action = G.buildState.action;
-                const buildingDefIds = ['construction_co', 'pioneer', 'general_contractor', 'gl_colonist', 'gl_skyscraper', 'gl_modernism_construction', 'gl_teleporter'];
+                const buildingDefIds: string[] = ['construction_co', 'pioneer', 'general_contractor', 'gl_colonist', 'gl_skyscraper', 'gl_modernism_construction', 'gl_teleporter', ...MECENAT_BUILD_ACTIONS];
                 if (buildingDefIds.includes(action)) {
                     const slot = p.buildings.find(b => b.card.defId === action && b.workerPlaced);
                     if (slot) {
@@ -1424,7 +1532,7 @@ export const NationalEconomy: Game<GameState> = {
                     }
                 } else if (ds.callbackAction === 'draw') {
                     // callbackAction='draw'になるカード一覧（工場系）
-                    const drawFactoryDefIds = ['factory', 'auto_factory', 'gl_steam_factory', 'gl_locomotive_factory'];
+                    const drawFactoryDefIds: string[] = ['factory', 'auto_factory', 'gl_steam_factory', 'gl_locomotive_factory', ...MECENAT_DRAW_FACTORY_IDS];
                     let found = false;
                     for (const defId of drawFactoryDefIds) {
                         const slot = p.buildings.find(b => b.card.defId === defId && b.workerPlaced);
@@ -1464,39 +1572,68 @@ export const NationalEconomy: Game<GameState> = {
                             }
                         }
                     }
-                } else if (ds.callbackAction === 'build_cost') {
-                    G.buildState = null;
-                    for (const wp of G.publicWorkplaces) {
-                        if (wp.specialEffect === 'build' && wp.workers.includes(parseInt(pid))) {
-                            wp.workers = wp.workers.filter(w => w !== parseInt(pid));
-                            p.availableWorkers++;
-                            break;
-                        }
-                    }
-                    const allBuildDefIds = ['construction_co', 'pioneer', 'general_contractor', 'gl_colonist', 'gl_skyscraper', 'gl_modernism_construction', 'gl_teleporter'];
-                    let buildCostFound = false;
-                    for (const defId of allBuildDefIds) {
-                        const slot = p.buildings.find(b => b.card.defId === defId && b.workerPlaced);
-                        if (slot) { slot.workerPlaced = false; p.availableWorkers++; buildCostFound = true; break; }
-                    }
-                    // 売却建物（公共エリア）のフォールバック
-                    if (!buildCostFound) {
+                } else if (ds.callbackAction === 'mc_discard_money') {
+                    const targetDefId = String(ds.callbackData.defId || '');
+                    const slot = p.buildings.find(b => b.card.defId === targetDefId && b.workerPlaced);
+                    if (slot) { slot.workerPlaced = false; p.availableWorkers++; }
+                    else {
                         for (const wp of G.publicWorkplaces) {
-                            if (wp.fromBuildingDefId && allBuildDefIds.includes(wp.fromBuildingDefId) && wp.workers.includes(parseInt(pid))) {
+                            if (wp.fromBuildingDefId === targetDefId && wp.workers.includes(parseInt(pid))) {
                                 wp.workers = wp.workers.filter(w => w !== parseInt(pid));
                                 p.availableWorkers++;
                                 break;
                             }
                         }
                     }
+                } else if (ds.callbackAction === 'build_cost') {
+                    const prevAction = G.buildState?.action;
+                    G.buildState = null;
+                    if (prevAction && (MECENAT_BUILD_ACTIONS as readonly string[]).includes(prevAction)) {
+                        const slot = p.buildings.find(b => b.card.defId === prevAction && b.workerPlaced);
+                        if (slot) { slot.workerPlaced = false; p.availableWorkers++; }
+                        else {
+                            for (const wp of G.publicWorkplaces) {
+                                if (wp.fromBuildingDefId === prevAction && wp.workers.includes(parseInt(pid))) {
+                                    wp.workers = wp.workers.filter(w => w !== parseInt(pid));
+                                    p.availableWorkers++;
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        for (const wp of G.publicWorkplaces) {
+                            if (wp.specialEffect === 'build' && wp.workers.includes(parseInt(pid))) {
+                                wp.workers = wp.workers.filter(w => w !== parseInt(pid));
+                                p.availableWorkers++;
+                                break;
+                            }
+                        }
+                        const allBuildDefIds = ['construction_co', 'pioneer', 'general_contractor', 'gl_colonist', 'gl_skyscraper', 'gl_modernism_construction', 'gl_teleporter'];
+                        let buildCostFound = false;
+                        for (const defId of allBuildDefIds) {
+                            const slot = p.buildings.find(b => b.card.defId === defId && b.workerPlaced);
+                            if (slot) { slot.workerPlaced = false; p.availableWorkers++; buildCostFound = true; break; }
+                        }
+                        // 売却建物（公共エリア）のフォールバック
+                        if (!buildCostFound) {
+                            for (const wp of G.publicWorkplaces) {
+                                if (wp.fromBuildingDefId && allBuildDefIds.includes(wp.fromBuildingDefId) && wp.workers.includes(parseInt(pid))) {
+                                    wp.workers = wp.workers.filter(w => w !== parseInt(pid));
+                                    p.availableWorkers++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 } else if (ds.callbackAction === 'dual_build_cost') {
+                    const targetDefId = G.buildState?.action === 'mc_earth_construction' ? 'mc_earth_construction' : 'dual_construction';
                     G.dualConstructionState = null;
                     G.buildState = null;
-                    const slot = p.buildings.find(b => b.card.defId === 'dual_construction' && b.workerPlaced);
+                    const slot = p.buildings.find(b => b.card.defId === targetDefId && b.workerPlaced);
                     if (slot) { slot.workerPlaced = false; p.availableWorkers++; }
                     else {
                         for (const wp of G.publicWorkplaces) {
-                            if (wp.fromBuildingDefId === 'dual_construction' && wp.workers.includes(parseInt(pid))) {
+                            if (wp.fromBuildingDefId === targetDefId && wp.workers.includes(parseInt(pid))) {
                                 wp.workers = wp.workers.filter(w => w !== parseInt(pid));
                                 p.availableWorkers++;
                                 break;
@@ -1531,12 +1668,15 @@ export const NationalEconomy: Game<GameState> = {
             }
 
             if (G.phase === 'dualConstruction' && G.dualConstructionState) {
+                const isEarth = G.buildState?.action === 'mc_earth_construction';
+                const targetDefId = isEarth ? 'mc_earth_construction' : 'dual_construction';
                 G.dualConstructionState = null;
-                const slot = p.buildings.find(b => b.card.defId === 'dual_construction' && b.workerPlaced);
+                if (isEarth) G.buildState = null;
+                const slot = p.buildings.find(b => b.card.defId === targetDefId && b.workerPlaced);
                 if (slot) { slot.workerPlaced = false; p.availableWorkers++; }
                 else {
                     for (const wp of G.publicWorkplaces) {
-                        if (wp.fromBuildingDefId === 'dual_construction' && wp.workers.includes(parseInt(pid))) {
+                        if (wp.fromBuildingDefId === targetDefId && wp.workers.includes(parseInt(pid))) {
                             wp.workers = wp.workers.filter(w => w !== parseInt(pid));
                             p.availableWorkers++;
                             break;
@@ -1544,7 +1684,7 @@ export const NationalEconomy: Game<GameState> = {
                     }
                 }
                 G.phase = 'work';
-                pushLog(G, `P${parseInt(pid) + 1}が[二胡市建設]をキャンセル`);
+                pushLog(G, `P${parseInt(pid) + 1}が[${isEarth ? '地球建設' : '二胡市建設'}]をキャンセル`);
                 return;
             }
         },
@@ -1577,7 +1717,7 @@ export const NationalEconomy: Game<GameState> = {
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
             if (!pid) return INVALID_MOVE;
             const p = G.players[pid];
-            if (cardIndex < 0 || cardIndex >= p.hand.length) return INVALID_MOVE;
+            if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= p.hand.length) return INVALID_MOVE;
 
             const card = p.hand[cardIndex];
             if (isConsumable(card)) return INVALID_MOVE;
@@ -1591,7 +1731,8 @@ export const NationalEconomy: Game<GameState> = {
 
             if (ds.selectedCardIndices.length >= 2) return INVALID_MOVE;
 
-            if (ds.selectedCardIndices.length === 1) {
+            const isEarth = G.buildState?.action === 'mc_earth_construction';
+            if (!isEarth && ds.selectedCardIndices.length === 1) {
                 const firstCard = p.hand[ds.selectedCardIndices[0]];
                 const firstDef = getCardDef(firstCard.defId);
                 const thisDef = getCardDef(card.defId);
@@ -1601,7 +1742,7 @@ export const NationalEconomy: Game<GameState> = {
             ds.selectedCardIndices.push(cardIndex);
         },
 
-        // ============ 二胡市建設: 確定 ============
+        // ============ 二胡市建設 / 地球建設: 確定 ============
         confirmDualConstruction: ({ G, ctx, events, playerID }) => {
             if (G.phase !== 'dualConstruction' || !G.dualConstructionState) return INVALID_MOVE;
             const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
@@ -1610,14 +1751,24 @@ export const NationalEconomy: Game<GameState> = {
             const ds = G.dualConstructionState;
             if (ds.selectedCardIndices.length !== 2) return INVALID_MOVE;
 
-            const card1 = p.hand[ds.selectedCardIndices[0]];
-            const card2 = p.hand[ds.selectedCardIndices[1]];
+            const isEarth = G.buildState?.action === 'mc_earth_construction';
+            const [idx1, idx2] = ds.selectedCardIndices;
+            if (!Number.isInteger(idx1) || !Number.isInteger(idx2) || idx1 === idx2 || idx1 < 0 || idx1 >= p.hand.length || idx2 < 0 || idx2 >= p.hand.length) {
+                return INVALID_MOVE;
+            }
+            const card1 = p.hand[idx1];
+            const card2 = p.hand[idx2];
+            if (!card1 || !card2 || isConsumable(card1) || isConsumable(card2) || card1.uid === card2.uid) {
+                return INVALID_MOVE;
+            }
             const def1 = getCardDef(card1.defId);
             const def2 = getCardDef(card2.defId);
 
-            if (def1.cost !== def2.cost) return INVALID_MOVE;
+            if (!isEarth && def1.cost !== def2.cost) return INVALID_MOVE;
 
-            const cost = Math.min(def1.cost, def2.cost);
+            const cost = isEarth
+                ? getMecenatEarthConstructionTotalCost(p, ds.selectedCardIndices[0], ds.selectedCardIndices[1])
+                : Math.min(def1.cost, def2.cost);
             const remaining = p.hand.length - 2;
             if (remaining < cost) return INVALID_MOVE;
 
@@ -1629,8 +1780,15 @@ export const NationalEconomy: Game<GameState> = {
                     buildCard(G, pid, c);
                     names.push(getCardDef(c.defId).name);
                 }
-                pushLog(G, `P${parseInt(pid) + 1}が[二胡市建設]で[${names.join(']と[')}]を建設（コスト0）`);
+                let extraLog = '';
+                if (isEarth && p.hand.length === 0) {
+                    const drawn = drawCards(G, 3);
+                    p.hand.push(...drawn);
+                    extraLog = ` & (手札0枚ボーナス)${drawn.length}枚ドロー`;
+                }
+                pushLog(G, `P${parseInt(pid) + 1}が[${isEarth ? '地球建設' : '二胡市建設'}]で[${names.join(']と[')}]を建設（コスト0）${extraLog}`);
                 G.dualConstructionState = null;
+                if (isEarth) G.buildState = null;
                 G.phase = 'work';
                 advanceTurnOrPhase(G, ctx, events);
                 return;
@@ -1639,11 +1797,12 @@ export const NationalEconomy: Game<GameState> = {
             G.phase = 'discard';
             G.discardState = {
                 count: cost,
-                reason: `二胡市建設コスト（${cost}枚）`,
+                reason: isEarth ? `地球建設コスト（${cost}枚）` : `二胡市建設コスト（${cost}枚）`,
                 selectedIndices: [],
                 callbackAction: 'dual_build_cost',
                 callbackData: { buildCardUid1: card1.uid, buildCardUid2: card2.uid },
                 excludeCardUid: card1.uid,
+                ...(isEarth ? { excludeCardUids: [card1.uid, card2.uid] } : {}),
             };
         },
 
@@ -1787,6 +1946,7 @@ export const NationalEconomy: Game<GameState> = {
         }
         // デッキと捨て山の内容も隠蔽（枚数のみ公開）
         filtered.deck = filtered.deck.map(() => ({ uid: 'x', defId: 'HIDDEN' }));
+        delete filtered.dealRuntime;
         if (String(playerID) !== String(ctx.currentPlayer)) {
             filtered.discardState = null;
             filtered.buildState = null;
@@ -1883,6 +2043,13 @@ function applyPublicWPEffect(G: GameState, ctx: Ctx, events: any, wp: Workplace,
 // 建物効果適用
 // ============================================================
 function applyBuildingEffect(G: GameState, ctx: Ctx, events: any, pid: string, defId: string) {
+    if (isMecenatCard(defId)) {
+        const done = applyMecenatBuildingEffect(G, pid, defId, { drawCards, drawConsumables, pushLog });
+        if (done) {
+            advanceTurnOrPhase(G, ctx, events);
+        }
+        return;
+    }
     const p = G.players[pid];
 
     switch (defId) {

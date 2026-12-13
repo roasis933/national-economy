@@ -15,9 +15,9 @@ export interface CardDef {
     consumeOnUse: boolean;
     effectText: string;
     image?: string; // カード画像パス（public/cards/以下）
-    // Glory Expansion
+    // Glory / Mecenat Expansion
     workerReq?: number; // 複数ワーカー配置 (default: 1)
-    variableCostType?: 'vp_token' | 'hand_odd' | 'hand_zero';
+    variableCostType?: 'vp_token' | 'hand_odd' | 'hand_zero' | 'has_farm' | 'per_factory';
     variableCostParam?: number; // 閾値など
 }
 
@@ -61,6 +61,7 @@ export interface DiscardState {
     callbackAction: string;
     callbackData: Record<string, number | string>;
     excludeCardUid?: string; // 建設対象カード等、選択不可のカードUID
+    excludeCardUids?: string[]; // 同時建設対象カード等、複数選択不可のカードUID
 }
 
 /** 建設選択状態 */
@@ -139,9 +140,11 @@ export interface PlayerState {
     // Glory Expansion
     vpTokens: number;
     robotWorkers: number;
+    // Mecenat Expansion (version === 'mecenat' のみ使用)
+    deferredConsumables?: number;
 }
 
-export type GameVersion = 'base' | 'glory';
+export type GameVersion = 'base' | 'glory' | 'mecenat';
 
 export interface GameState {
     dealRuntime?: { rng: number; uid: number };

@@ -258,6 +258,21 @@ function GameSettingsPanel({
                         <span style={{ fontSize: 'var(--fs-xl3)', fontWeight: 700 }}>Basic</span>
                         <span style={{ fontSize: 'var(--fs-lg)', opacity: 0.7 }}>基本セット</span>
                     </button>
+                    <button aria-pressed={version === 'mecenat'} onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}
+                        style={{
+                            flex: 1, maxWidth: 140,
+                            background: version === 'mecenat' ? 'rgba(180, 148, 72, 0.22)' : 'transparent',
+                            border: version === 'mecenat' ? '1px solid #d4b96a' : '1px solid rgba(255,255,255,0.1)',
+                            color: version === 'mecenat' ? '#e7d089' : 'var(--text-dim)',
+                            padding: '12px', borderRadius: 12, cursor: 'pointer',
+                            display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: 4,
+                            transition: 'all 0.2s',
+                            transform: version === 'mecenat' ? 'scale(1.05)' : 'scale(1)',
+                        }}>
+                        <IconTrophy size={"calc(var(--fs) * 2.67)"} color={version === 'mecenat' ? '#e7d089' : 'var(--text-dim)'} />
+                        <span style={{ fontSize: 'var(--fs-xl3)', fontWeight: 700 }}>Mécénat</span>
+                        <span style={{ fontSize: 'var(--fs-lg)', opacity: 0.7 }}>メセナ</span>
+                    </button>
                     <button aria-pressed={version === 'glory'} onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}
                         style={{
                             flex: 1, maxWidth: 140,
@@ -614,9 +629,10 @@ function LocalSetupScreen({ onStart, onBack }: {
     onBack: () => void;
 }) {
     const [numPlayers, setNumPlayers] = useState<number>(4);
-    const [version, setVersion] = useState<GameVersion>('glory');
+    const [version, setVersion] = useState<GameVersion>('mecenat');
+    const [cpuDifficulty, setCpuDifficulty] = useState<AIDifficulty>('heuristic');
     const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
-    const [opponent, setOpponent] = useState<'learned' | 'passplay'>('learned');
+    const [opponent, setOpponent] = useState<'learned' | 'cpu' | 'passplay'>('learned');
     const [selection, setSelection] = useState<LearnedSelection>('argmax');
     const [searchEnabled, setSearchEnabled] = useState(false);
     const [assist, setAssist] = useState(() => {
@@ -651,6 +667,17 @@ function LocalSetupScreen({ onStart, onBack }: {
         }
 
         soundManager.setCPUMoveDelay(cpuMoveDelay);
+        if (opponent === 'cpu') {
+            const cpuPlayers = Array.from({ length: numPlayers - 1 }, (_, i) => String(i + 1));
+            onStart(numPlayers, version, {
+                enabled: true,
+                cpuPlayers,
+                difficulty: cpuDifficulty,
+                moveDelay: cpuMoveDelay,
+            });
+            return;
+        }
+
         onStart(numPlayers, version, { enabled: false, cpuPlayers: [], difficulty: 'heuristic', moveDelay: cpuMoveDelay });
     };
 
@@ -664,11 +691,13 @@ function LocalSetupScreen({ onStart, onBack }: {
             </div>
 
             <div className="local-setup-content">
-                <div className={`local-setup-card local-setup-card-${opponent}`}>
+                <div className={`local-setup-card local-setup-card-${opponent === 'learned' ? 'learned' : 'passplay'}`}>
                     <div className="local-setup-lead">
                         <div className="local-ai-options" role="group" aria-label="対戦形式">
                             <button type="button" className="btn-ghost" aria-pressed={opponent === 'learned'}
                                 disabled={loading} onClick={() => setOpponent('learned')}>{LEARNED_MODEL_NICKNAME} と対戦</button>
+                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'cpu'}
+                                disabled={loading} onClick={() => setOpponent('cpu')}>CPU と対戦</button>
                             <button type="button" className="btn-ghost" aria-pressed={opponent === 'passplay'}
                                 disabled={loading} onClick={() => setOpponent('passplay')}>みんなで対戦</button>
                         </div>
@@ -679,6 +708,11 @@ function LocalSetupScreen({ onStart, onBack }: {
                                 {savedReplay && <button type="button" className="btn-ghost local-replay-btn" onClick={() => downloadLearnedReplay(savedReplay)}>
                                     前の対局ログを書き出す
                                 </button>}
+                            </div>
+                        ) : opponent === 'cpu' ? (
+                            <div className="local-ai-summary">
+                                <span className="local-ai-badge">CPU対戦 · Basic / Mécénat / Glory</span>
+                                <p className="local-ai-matchup">P1があなた、P2〜P{numPlayers}がCPUです。メセナや基本版も1人で遊べます。</p>
                             </div>
                         ) : (
                             <div className="local-ai-summary">
@@ -745,10 +779,35 @@ function LocalSetupScreen({ onStart, onBack }: {
                                 <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
                                     <button type="button" className="btn-ghost" aria-pressed={version === 'base'}
                                         onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}>Basic（基本）</button>
+                                    <button type="button" className="btn-ghost" aria-pressed={version === 'mecenat'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}>Mécénat（メセナ）</button>
                                     <button type="button" className="btn-ghost" aria-pressed={version === 'glory'}
                                         onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}>Glory（拡張）</button>
                                 </div>
                             </div>
+                            {opponent === 'cpu' && (
+                                <>
+                                    <div className="local-field">
+                                        <span className="local-field-label">CPUの強さ</span>
+                                        <div className="local-seg-row" role="group" aria-label="CPUの強さ">
+                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'random'}
+                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('random'); }}>標準</button>
+                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'heuristic'}
+                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('heuristic'); }}>上級</button>
+                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'strategic'}
+                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('strategic'); }}>戦略</button>
+                                        </div>
+                                    </div>
+                                    <label className="local-field">
+                                        <span className="local-field-label-row">
+                                            <span>CPUの追加待ち時間</span>
+                                            <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
+                                        </span>
+                                        <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
+                                            onChange={event => setCpuMoveDelay(Number(event.target.value))} />
+                                    </label>
+                                </>
+                            )}
                         </div>
                     )}
                 </div>

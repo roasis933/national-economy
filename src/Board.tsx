@@ -5,6 +5,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import type { BoardProps } from 'boardgame.io/react';
 import type { GameState, Card, PlayerState, Workplace, PaydayPlayerState } from './types';
 import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo, getPaydaySale, usesModernismPayment, discardPaymentValue, isValidModernismPayment } from './game';
+import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -2283,7 +2284,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             discard: '🃏 カード選択',
             build: '🔨 建設',
             designOffice: '🔍 設計事務所',
-            dualConstruction: '🏗️ 二胡市建設',
+            dualConstruction: G.buildState?.action === 'mc_earth_construction' ? '🏗️ 地球建設' : '🏗️ 二胡市建設',
         };
         return (
             <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 16 }}>
@@ -2316,12 +2317,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const dualConstructionState = G.phase === 'dualConstruction' && G.dualConstructionState ? G.dualConstructionState : null;
     const isBuildPhase = !!buildState;
     const isDualConstructionPhase = !!dualConstructionState;
+    const isEarthConstruction = isDualConstructionPhase && G.buildState?.action === 'mc_earth_construction';
     const isPioneerBuild = !!(buildState && buildState.action === 'pioneer');
     const buildSelectedCardIndex = buildState?.selectedCardIndex ?? null;
     const buildCanConfirm = isPioneerBuild && buildSelectedCardIndex !== null;
     const dualSelectedCardIndices = dualConstructionState?.selectedCardIndices ?? [];
     const dualSelectableCosts = new Set<number>();
-    if (isDualConstructionPhase) {
+    if (isDualConstructionPhase && !isEarthConstruction) {
         const costGroups = new Map<number, number>();
         for (const card of myPlayer.hand) {
             if (isConsumable(card)) continue;
@@ -2340,6 +2342,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         const secondSelectedCard = myPlayer.hand[dualSelectedCardIndices[1]];
         if (!firstSelectedCard || !secondSelectedCard) {
             dualCanConfirm = false;
+        } else if (isEarthConstruction) {
+            const totalCost = getMecenatEarthConstructionTotalCost(myPlayer, dualSelectedCardIndices[0], dualSelectedCardIndices[1]);
+            dualCanConfirm = (myPlayer.hand.length - 2) >= totalCost;
         } else {
             const selectedCost = getCardDef(firstSelectedCard.defId).cost;
             const secondCost = getCardDef(secondSelectedCard.defId).cost;
@@ -2842,17 +2847,20 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     if (!pDef) return null;
                     const themedCardPath = getThemedCardImagePathForCard(previewData.card, currentTheme);
                     const imgSrc = themedCardPath ? toAssetUrl(themedCardPath) : null;
+                    const hasPaperPreview = paperTheme && Boolean(imgSrc);
                     const tagLabel = pDef.tags.includes('farm') ? '🌿 農場' : pDef.tags.includes('factory') ? '🏭 工場' : '🏢 施設';
                     return (
                         <div className={`card-preview-overlay${featureFlags.DARKEN_ON_PREVIEW ? '' : ' no-darken'}`} onPointerUp={closePreview} onClick={closePreview} onPointerMove={handlePreviewPointerMove}>
-                            <div className={`card-preview-card${paperTheme ? ' paper-preview-card' : ''}`} style={previewStyle || undefined}>
-                                <div className="card-preview-image">
-                                    {imgSrc && <img src={imgSrc} alt={pDef.name} style={{ width: '100%', height: '100%', objectFit: paperTheme ? 'contain' : 'cover' }} />}
-                                </div>
-                                {paperTheme && (pDef.id === 'gl_game_cafe' || pDef.id === 'gl_automaton') && (
+                            <div className={`card-preview-card${hasPaperPreview ? ' paper-preview-card' : ''}`} style={previewStyle || undefined}>
+                                {imgSrc && (
+                                    <div className="card-preview-image">
+                                        <img src={imgSrc} alt={pDef.name} style={{ width: '100%', height: '100%', objectFit: hasPaperPreview ? 'contain' : 'cover' }} />
+                                    </div>
+                                )}
+                                {hasPaperPreview && (pDef.id === 'gl_game_cafe' || pDef.id === 'gl_automaton') && (
                                     <div className="card-preview-effect">{renderEffectText(pDef.effectText)}</div>
                                 )}
-                                {!paperTheme && (
+                                {!hasPaperPreview && (
                                     <div className="card-preview-info">
                                         {/* ヘッダー: カード名 + タイプ */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
@@ -3200,7 +3208,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                             className={`opponent-building-sprite ${b.workerPlaced ? 'building-placed' : ''} ${opponentBuildingLayout.compact ? 'opponent-building-sprite-compact' : ''}`}
                                                             style={{ borderColor, width: opponentBuildingLayout.cardW, height: opponentBuildingLayout.cardH }}>
                                                             <CardBgImage card={getDisplayCardRef(b.card)} />
-                                                            {!paperTheme && (
+                                                            {!(paperTheme && getThemedCardImagePathForCard(getDisplayCardRef(b.card))) && (
                                                                 <>
                                                                     <div className={`opponent-building-title${opponentBuildingLayout.compact ? ' compact' : ''}`} style={{ color: b.workerPlaced ? 'var(--text-dim)' : 'var(--text-primary)' }}>{def.name}</div>
                                                                     <div className={`opponent-building-meta${opponentBuildingLayout.compact ? ' compact' : ''}`}>
@@ -3644,27 +3652,32 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                             }}>
                                                             {(() => {
                                                                 const soldCard = getSoldWorkplaceDisplayCard(wp);
-                                                                return soldCard ? <CardBgImage card={soldCard} /> : null;
+                                                                const hasSoldPaperFace = paperTheme && Boolean(soldCard && getThemedCardImagePathForCard(soldCard));
+                                                                return (
+                                                                    <>
+                                                                        {soldCard ? <CardBgImage card={soldCard} /> : null}
+                                                                        {renderPhoneWorkplaceDetails(wp)}
+                                                                        {!hasSoldPaperFace && (
+                                                                            <>
+                                                                                <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: ok ? 'var(--text-primary)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>
+                                                                                    {wp.name}
+                                                                                </div>
+                                                                                {def && (
+                                                                                    <>
+                                                                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, position: 'relative', zIndex: 1 }}>
+                                                                                            <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text-dim)', fontWeight: 600 }}>C{def.cost}</span>
+                                                                                            <span style={{ fontSize: 'var(--fs-md)', color: 'var(--gold-dim)', fontWeight: 600 }}>{def.vp}VP</span>
+                                                                                        </div>
+                                                                                        <TagBadges defId={wp.fromBuildingDefId!} compact={isMobileTouchUi} />
+                                                                                        {def.effectText && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-dim)', marginTop: 'auto', lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{def.effectText}</div>}
+                                                                                    </>
+                                                                                )}
+                                                                                {!def && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 1, lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{wp.effectText}</div>}
+                                                                            </>
+                                                                        )}
+                                                                    </>
+                                                                );
                                                             })()}
-                                                            {renderPhoneWorkplaceDetails(wp)}
-                                                            {!paperTheme && !isLandscapePhone && (
-                                                                <>
-                                                                    <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: ok ? 'var(--text-primary)' : 'var(--text-dim)', position: 'relative', zIndex: 1 }}>
-                                                                        {wp.name}
-                                                                    </div>
-                                                                    {def && (
-                                                                        <>
-                                                                            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, position: 'relative', zIndex: 1 }}>
-                                                                                <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text-dim)', fontWeight: 600 }}>C{def.cost}</span>
-                                                                                <span style={{ fontSize: 'var(--fs-md)', color: 'var(--gold-dim)', fontWeight: 600 }}>{def.vp}VP</span>
-                                                                            </div>
-                                                                            <TagBadges defId={wp.fromBuildingDefId!} compact={isMobileTouchUi} />
-                                                                            {def.effectText && <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-dim)', marginTop: 'auto', lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{def.effectText}</div>}
-                                                                        </>
-                                                                    )}
-                                                                    {!def && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 1, lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{wp.effectText}</div>}
-                                                                </>
-                                                            )}
                                                             {wp.workers.length > 0 && (
                                                                 <div style={{ marginTop: 2, display: 'flex', gap: 1, position: 'relative', zIndex: 1 }}>
                                                                     {wp.workers.map((w, i) => renderWorkerChip(w, i))}
@@ -3862,6 +3875,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     canClick = true;
                                                 } else if (dualSelectedCardIndices.length >= 2) {
                                                     canClick = false;
+                                                } else if (isEarthConstruction) {
+                                                    if (dualSelectedCardIndices.length === 1) {
+                                                        const totalCost = getMecenatEarthConstructionTotalCost(myPlayer, dualSelectedCardIndices[0], ci);
+                                                        canClick = (myPlayer.hand.length - 2) >= totalCost;
+                                                    } else {
+                                                        canClick = myPlayer.hand.some((other, oi) =>
+                                                            oi !== ci && !isConsumable(other)
+                                                            && (myPlayer.hand.length - 2) >= getMecenatEarthConstructionTotalCost(myPlayer, ci, oi)
+                                                        );
+                                                    }
                                                 } else if (dualFirstSelectedCost !== null) {
                                                     canClick = def.cost === dualFirstSelectedCost;
                                                 } else {
@@ -3873,6 +3896,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                 if (bs.action === 'pioneer') {
                                                     canClick = def.tags.includes('farm');
                                                     isSelected = buildSelectedCardIndex === ci;
+                                                } else if (bs.action === 'mc_architecture_firm') {
+                                                    const cost = getConstructionCost(myPlayer, c.defId, 0);
+                                                    canClick = def.unsellable && (myPlayer.hand.length - 1 >= cost);
+                                                } else if (bs.action === 'mc_prefab_builder') {
+                                                    canClick = def.vp <= 10;
                                                 } else {
                                                     const cost = getConstructionCost(myPlayer, c.defId, bs.costReduction);
                                                     const paymentValue = bs.action === 'gl_modernism_construction'
@@ -3891,6 +3919,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                 const ds = rawG.discardState!;
                                                 const excludeUids = new Set<string>();
                                                 if (ds.excludeCardUid) excludeUids.add(ds.excludeCardUid);
+                                                if (ds.excludeCardUids) ds.excludeCardUids.forEach(u => excludeUids.add(u));
                                                 if (ds.callbackAction === 'dual_build_cost' && ds.callbackData.buildCardUid2) {
                                                     excludeUids.add(ds.callbackData.buildCardUid2 as string);
                                                 }
@@ -3930,7 +3959,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     className={`hand-card ${isCons ? 'hand-card-consumable' : ''} ${canClick || isDragBuildHighlight ? 'hand-card-playable' : ''} ${workerDragRender?.hoveredUid?.startsWith('carpenter') && !isDragBuildHighlight && !isCons ? 'hand-card-drag-dimmed' : ''} ${pressingCardIdxRef.current === ci ? 'hand-card-pressing' : ''}`}
                                                     style={{ marginLeft: !isLandscapePhone && ci > 0 ? overlapMargin : 0, zIndex: isLandscapePhone && isSelected ? 40 : ci + 1, ...(isMobileTouchUi && !isLandscapePhone ? { height: 'var(--mobile-self-card-height)' } : {}), ...phoneCardStyle(ci), ...drawStyle, ...(isLandscapePhone ? (isExcluded ? { opacity: 0.6 } : {}) : selectedStyle) }}>
                                                     <CardBgImage card={getDisplayCardRef(c)} />
-                                                    {!paperTheme && !isLandscapePhone && (
+                                                    {!(paperTheme && getThemedCardImagePathForCard(getDisplayCardRef(c))) && (
                                                         <>
                                                             <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: isCons ? 'var(--text-secondary)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
                                                                 {cName(c.defId)}
@@ -4057,12 +4086,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                             canInteract && isDualConstructionPhase && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     {isLandscapePhone ? (
-                                        <PhoneActionPrompt title="二胡市建設" hint="同じコストの建物を手札から選択"
+                                        <PhoneActionPrompt
+                                            title={isEarthConstruction ? '地球建設' : '二胡市建設'}
+                                            hint={isEarthConstruction ? '建物を2枚選択（合計コスト支払い）' : '同じコストの建物を手札から選択'}
                                             progress={`${dualSelectedCardIndices.length}/2枚`} />
                                     ) : (
                                         <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
                                             <IconHammer size={"calc(var(--fs) * 1.11)"} />
-                                            {`同じコストの建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`}
+                                            {isEarthConstruction
+                                                ? `地球建設: 建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`
+                                                : `同じコストの建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`}
                                         </span>
                                     )}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -4136,7 +4169,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         }}
                                         title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
-                                        {!paperTheme && !isLandscapePhone && (
+                                        {!(paperTheme && getThemedCardImagePathForCard(getDisplayCardRef(b.card))) && (
                                             <>
                                                 <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: b.workerPlaced ? 'var(--text-dim)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
                                                     {def.name}
@@ -4174,6 +4207,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                 myPlayer.vpTokens > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
                                         <IconTrophy size={"var(--fs)"} color="var(--gold)" /><b style={{ color: 'var(--gold)' }}>{myPlayer.vpTokens}</b>
+                                    </span>
+                                )
+                            }
+                            {
+                                (myPlayer.deferredConsumables ?? 0) > 0 && (
+                                    <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--gold-40)' }} title="醸造所の予約消費財（次ラウンド開始時に手札へ追加）">
+                                        <b style={{ color: 'var(--gold-light)' }}>次R消費財+{myPlayer.deferredConsumables}</b>
                                     </span>
                                 )
                             }
@@ -4336,14 +4376,17 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
                 if (!pDef) return null;
                 const themedCardPath = getThemedCardImagePathForCard(getDisplayCardRef(previewCard), currentTheme);
                 const imgSrc = themedCardPath ? toAssetUrl(themedCardPath) : null;
+                const hasPaperPreview = paperTheme && Boolean(imgSrc);
                 const tagLabel = pDef.tags.includes('farm') ? '🌿 農場' : pDef.tags.includes('factory') ? '🏭 工場' : '🏢 施設';
                 return (
                     <div className="card-preview-overlay" onPointerUp={closeCardPreview} onClick={closeCardPreview}>
-                        <div className={`card-preview-card${paperTheme ? ' paper-preview-card' : ''}`}>
-                            <div className="card-preview-image">
-                                {imgSrc && <img src={imgSrc} alt={pDef.name} style={{ width: '100%', height: '100%', objectFit: paperTheme ? 'contain' : 'cover' }} />}
-                            </div>
-                            {!paperTheme && (
+                        <div className={`card-preview-card${hasPaperPreview ? ' paper-preview-card' : ''}`}>
+                            {imgSrc && (
+                                <div className="card-preview-image">
+                                    <img src={imgSrc} alt={pDef.name} style={{ width: '100%', height: '100%', objectFit: hasPaperPreview ? 'contain' : 'cover' }} />
+                                </div>
+                            )}
+                            {!hasPaperPreview && (
                                 <div className="card-preview-info">
                                     <div style={{ fontWeight: 700, fontSize: 'var(--fs-4xl)', color: 'var(--text-primary)', marginBottom: 4 }}>{pDef.name}</div>
                                     <div style={{ fontSize: 'var(--fs-xl2)', color: 'var(--text-secondary)', marginBottom: 6 }}>{tagLabel}</div>
@@ -4444,6 +4487,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
 function DualConstructionUI({ G, moves, pid }: { G: GameState; moves: any; pid: string }) {
     const ds = G.dualConstructionState!;
     const p = G.players[pid];
+    const isEarth = G.buildState?.action === 'mc_earth_construction';
 
     const costGroups: Record<number, number> = {};
     for (const c of p.hand) {
@@ -4460,10 +4504,15 @@ function DualConstructionUI({ G, moves, pid }: { G: GameState; moves: any; pid: 
 
     let canConfirm = ds.selectedCardIndices.length === 2;
     if (canConfirm) {
-        const c1 = p.hand[ds.selectedCardIndices[0]];
-        const cost = getCardDef(c1.defId).cost;
-        const remaining = p.hand.length - 2;
-        if (remaining < cost) canConfirm = false;
+        if (isEarth) {
+            const totalCost = getMecenatEarthConstructionTotalCost(p, ds.selectedCardIndices[0], ds.selectedCardIndices[1]);
+            canConfirm = (p.hand.length - 2) >= totalCost;
+        } else {
+            const c1 = p.hand[ds.selectedCardIndices[0]];
+            const cost = getCardDef(c1.defId).cost;
+            const remaining = p.hand.length - 2;
+            if (remaining < cost) canConfirm = false;
+        }
     }
 
     return (
@@ -4471,10 +4520,12 @@ function DualConstructionUI({ G, moves, pid }: { G: GameState; moves: any; pid: 
             <div className="modal-content animate-slide-up" style={{ position: 'relative' }}>
                 <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }} className="btn-ghost" style={{ position: 'absolute', top: 16, right: 16 }}>✕ キャンセル</button>
                 <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconHammer size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> 二胡市建設
+                    <IconHammer size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> {isEarth ? '地球建設' : '二胡市建設'}
                 </h2>
                 <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    同じコストの建物カードを<b style={{ color: 'var(--gold)' }}>2枚</b>選択してください（コストは1つ分のみ支払い）
+                    {isEarth
+                        ? <>建物カードを<b style={{ color: 'var(--gold)' }}>2枚</b>選択してください（合計コストを支払い、手札0枚で3枚ドロー）</>
+                        : <>同じコストの建物カードを<b style={{ color: 'var(--gold)' }}>2枚</b>選択してください（コストは1つ分のみ支払い）</>}
                 </p>
                 <p style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)', marginBottom: 16 }}>選択中: {ds.selectedCardIndices.length}/2枚</p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
@@ -4490,7 +4541,11 @@ function DualConstructionUI({ G, moves, pid }: { G: GameState; moves: any; pid: 
                         let selectable = false;
                         if (selected) selectable = true;
                         else if (ds.selectedCardIndices.length >= 2) selectable = false;
-                        else if (firstSelectedCost !== null) selectable = def.cost === firstSelectedCost;
+                        else if (isEarth) {
+                            selectable = ds.selectedCardIndices.length === 1
+                                ? (p.hand.length - 2) >= getMecenatEarthConstructionTotalCost(p, ds.selectedCardIndices[0], ci)
+                                : p.hand.some((other, oi) => oi !== ci && !isConsumable(other) && (p.hand.length - 2) >= getMecenatEarthConstructionTotalCost(p, ci, oi));
+                        } else if (firstSelectedCost !== null) selectable = def.cost === firstSelectedCost;
                         else selectable = validCosts.has(def.cost);
 
                         return (
@@ -4893,7 +4948,7 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRet
                                 <dt>所持金</dt>
                                 <dd>{selected.breakdown.moneyVP} VP</dd>
                             </div>
-                            {G.version === 'glory' && (
+                            {(G.version === 'glory' || G.version === 'mecenat') && (
                                 <div className="result-breakdown-major" data-zero={vpCardPoints === 0 || undefined}>
                                     <dt>勝利点カード {vpCards}枚</dt>
                                     <dd>{vpCardPoints} VP</dd>

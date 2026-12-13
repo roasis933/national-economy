@@ -4,6 +4,7 @@
 import type { CardDef, GameVersion } from './types';
 import { BASE_CARD_DEFS } from './base_cards';
 import { GLORY_CARD_DEFS } from './glory_cards';
+import { MECENAT_CARD_DEFS } from './mecenat_cards';
 
 /** 消費財のダミーカード定義ID */
 export const CONSUMABLE_DEF_ID = '__consumable__';
@@ -25,6 +26,7 @@ function registerCards(defs: CardDef[]) {
 // 初期化: 全カードを登録
 registerCards(BASE_CARD_DEFS);
 registerCards(GLORY_CARD_DEFS);
+registerCards(MECENAT_CARD_DEFS);
 
 /** カードIDからカード定義を取得 */
 export function getCardDef(defId: string): CardDef {
@@ -51,6 +53,9 @@ export function getCardDef(defId: string): CardDef {
 export function getDeckDefs(version: GameVersion): CardDef[] {
     if (version === 'glory') {
         return GLORY_CARD_DEFS;
+    }
+    if (version === 'mecenat') {
+        return MECENAT_CARD_DEFS;
     }
     return BASE_CARD_DEFS;
 }
