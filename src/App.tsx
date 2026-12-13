@@ -629,7 +629,7 @@ function LocalSetupScreen({ onStart, onBack }: {
     onBack: () => void;
 }) {
     const [numPlayers, setNumPlayers] = useState<number>(4);
-    const [version, setVersion] = useState<GameVersion>('mecenat');
+    const [version, setVersion] = useState<GameVersion>('glory');
     const [cpuDifficulty, setCpuDifficulty] = useState<AIDifficulty>('heuristic');
     const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
     const [opponent, setOpponent] = useState<'learned' | 'cpu' | 'passplay'>('learned');
