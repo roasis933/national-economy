@@ -152,12 +152,9 @@ try {
             const { logits, value } = web.forward(webNet, frame.x, frame.a);
             logits.forEach((l, k) => assert.ok(Math.abs(l - d.logits[k]) < 1e-4, 'logits: ' + at));
             assert.ok(Math.abs(value - d.value) < 1e-4, 'value: ' + at);
-            // 照合データは float32 で計算しているので、同じ特徴の候補（大工の2・3枠など）の同点の選び方だけが違いうる。
-            // Web の最有力の手と照合データの手が、同じ値（1e-4 以内）の同点であることを確かめる
+            // 照合データの index は研究側の Node の play が選んだ手（policy.ts の decide）。Web の最有力の手と完全に一致すること
             const best = web.decide(webNet, frame.x, frame.a, null).index;
-            assert.ok(best === d.index || (Math.abs(logits[best] - logits[d.index]) < 1e-4
-                && JSON.stringify(frame.a[best]) === JSON.stringify(frame.a[d.index])), 'argmax: ' + at);
-            if (best !== d.index) fixtureTies++;
+            if (best !== d.index) { fixtureTies++; if (fixtureTies <= 5) console.log(`mismatch ${at}: web ${best} vs fixture ${d.index}`); }
             assert.equal(game.moves[i], d.index, 'move index: ' + at);
             const [moveName, arg] = frame.candidates[d.index].move;
             const result = web.NationalEconomy.moves[moveName]({ G, ctx, events, playerID: String(d.actor) }, ...(arg === undefined ? [] : [arg]));
@@ -170,7 +167,8 @@ try {
         assert.deepEqual(points, game.result.points, `fixture points seed=${game.seed}`);
         console.log(`fixture seed=${game.seed}: ${game.decisions.length} decisions match, points ${points.join('/')}`);
     }
-    console.log(`Research fixture passed: ${fixture.games.length} games, ${fixtureDecisions} decisions (${fixtureTies} exact ties broken differently).`);
+    assert.equal(fixtureTies, 0, 'argmax must match the research Node play exactly');
+    console.log(`Research fixture passed: ${fixture.games.length} games, ${fixtureDecisions} decisions (${fixtureTies} argmax mismatches).`);
     console.log(`Mecenat parity passed: ${checked} decisions across ${phases.size} phases (${[...phases].join(', ')}).`);
 } finally {
     await rm(temp, { recursive: true, force: true });
