@@ -86,12 +86,14 @@ test('① タイトル画面が正しく表示される', async ({ page }) => {
 
 test('② ローカル対戦ボタンを押すと設定画面に移動する', async ({ page }) => {
     await openLocalSetup(page);
+    // 人数と版の選択は「CPU と対戦」の欄にある（最初に開くのは Garnet 戦の欄）
+    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).click();
 
     await expect(page.locator('button:has-text("2")').first()).toBeVisible();
     await expect(page.locator('button:has-text("3")').first()).toBeVisible();
     await expect(page.locator('button:has-text("4")').first()).toBeVisible();
-    await expect(page.locator('text=Basic')).toBeVisible();
-    await expect(page.locator('text=Glory')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Basic/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
 });
 
 test('③ ゲームを開始するとゲーム画面が表示される', async ({ page }) => {
@@ -116,27 +118,55 @@ test('⑤ 設定画面から「メニューに戻る」でトップに戻る', a
     await expect(titleScreen(page).locator(LOCAL_MENU_BUTTON)).toBeVisible();
 });
 
-test('⑥ CPU全員プレイで最後まで進んでゲーム終了画面が表示される', async ({ page }) => {
+// 人間の席（P1）を、画面のボタンだけで打つ。置ける職場を押し、案内が出たらカードを選んで確定する
+async function playHumanSeat(page: Page, timeout: number): Promise<void> {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+        if (await page.getByRole('heading', { name: '対局結果' }).isVisible().catch(() => false)) return;
+        await page.evaluate(() => {
+            const vis = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+            const bar = [...document.querySelectorAll('.inline-info-bar, .buildings-info-bar')].find(vis);
+            if (bar) {
+                const ok = [...bar.querySelectorAll<HTMLButtonElement>('button.btn-primary')].find(x => vis(x) && !x.disabled);
+                if (ok) { ok.click(); return; }
+                const pick = [...document.querySelectorAll<HTMLElement>('.hand-fan .hand-card:not([data-selected]), .my-buildings-scroll .hand-card-playable:not([data-selected])')].find(vis);
+                pick?.click();
+                return;
+            }
+            const target = [...document.querySelectorAll<HTMLElement>('.workplace-available, .hand-card-playable')].find(vis);
+            target?.click();
+        });
+        const place = page.getByRole('button', { name: 'ここに置く', exact: true });
+        if (await place.isVisible().catch(() => false)) await place.click().catch(() => {});
+        await page.waitForTimeout(150);
+    }
+}
+
+test('⑥ CPU戦を人間の席も操作して最後まで進め、ゲーム終了画面が表示される', async ({ page }) => {
     test.setTimeout(300000);
 
+    // ローカル対戦では P1 は必ず人間（全員 CPU の対戦はない）。P1 を画面から操作して最後まで進める
     await openLocalSetup(page);
+    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).click();
 
     const speedSlider = page.locator('input[type="range"]');
     if (await speedSlider.count() > 0) {
         await speedSlider.first().evaluate((el: HTMLInputElement) => {
-            el.value = '0';
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '0');
             el.dispatchEvent(new Event('input', { bubbles: true }));
-            el.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }
 
     await page.locator('text=ゲーム開始').click();
     await expect(page.locator(ROUND_LABEL).first()).toBeVisible({ timeout: 10000 });
-    await expect(page.getByRole('heading', { name: '対局結果' })).toBeVisible({ timeout: 300000 });
-    await expect(page.locator('text=P1')).toBeVisible();
+    await playHumanSeat(page, 280000);
+    await expect(page.getByRole('heading', { name: '対局結果' })).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=P1').first()).toBeVisible();
 
-    const pageText = await page.textContent('body');
-    expect(pageText).toMatch(/\d+VP/);
+    // 最終順位の各行に得点（例「41 VP」）が出る
+    const ranking = page.getByRole('list', { name: '最終順位' });
+    await expect(ranking.getByRole('listitem')).toHaveCount(4);
+    expect(await ranking.innerText()).toMatch(/-?\d+\s?VP/);
 });
 
 test('⑦ worker drag ghost matches worker token size', async ({ page }) => {
