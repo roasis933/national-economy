@@ -31,6 +31,8 @@ export interface MecenatAssistState {
     grades: Record<number, GradeInfo>;
     /** 調べられなかった局面（候補の食い違い・失敗） */
     errors: Record<number, 'mismatch' | 'failed'>;
+    /** 調べ物（判定のための追加を含む）を終えた局面 */
+    finished: Record<number, true>;
     toast: { position: number; grade: GradeInfo; key: number } | null;
     failed: boolean;
 }
@@ -45,6 +47,7 @@ export function useMecenatAssist(G: GameState, curPid: string, enabled: boolean)
     const [labels, setLabels] = useState<Record<number, string[]>>({});
     const [chosen, setChosen] = useState<Record<number, number>>({});
     const [errors, setErrors] = useState<Record<number, 'mismatch' | 'failed'>>({});
+    const [finished, setFinished] = useState<Record<number, true>>({});
     const [toast, setToast] = useState<MecenatAssistState['toast']>(null);
     const [failed, setFailed] = useState(false);
     const toasted = useRef(new Set<number>());
@@ -61,7 +64,10 @@ export function useMecenatAssist(G: GameState, curPid: string, enabled: boolean)
         }
         worker.current = w;
         w.addEventListener('message', ({ data }: MessageEvent<MecenatAssistWorkerReply>) => {
-            if (data.type === 'result') setResults(prev => ({ ...prev, [data.result.position]: data.result }));
+            if (data.type === 'result') {
+                setResults(prev => ({ ...prev, [data.result.position]: data.result }));
+                if (data.done) setFinished(prev => prev[data.result.position] ? prev : { ...prev, [data.result.position]: true });
+            }
             else setErrors(prev => ({ ...prev, [data.position]: data.error }));
         });
         w.addEventListener('error', () => setFailed(true));
@@ -102,15 +108,31 @@ export function useMecenatAssist(G: GameState, curPid: string, enabled: boolean)
         }
     }, [position, record, chosen]);
 
+    // 取り消した配置（置いたあと、次の確定より前に取り消した手）は、判定・振り返りから外す
+    const cancelled = useMemo(() => {
+        const out = new Set<number>();
+        if (!record) return out;
+        for (const p of Object.keys(chosen).map(Number)) {
+            for (let q = p + 1; q < record.actions.length; q++) {
+                const a = record.actions[q];
+                if (a.player !== HUMAN_SEAT) break;
+                if (a.move === 'cancelAction') { out.add(p); break; }
+                if (a.move.startsWith('placeWorker') || a.move.startsWith('confirm')) break;
+            }
+        }
+        return out;
+    }, [record, chosen, position]);
+
     const grades = useMemo(() => {
         const out: Record<number, GradeInfo> = {};
         for (const [p, index] of Object.entries(chosen)) {
+            if (cancelled.has(Number(p))) continue;
             const r = results[Number(p)];
             const g = r && gradeMecenatMove(r, index);
             if (g) out[Number(p)] = g;
         }
         return out;
-    }, [chosen, results]);
+    }, [chosen, results, cancelled]);
 
     // 直前に打った手の判定が出たら、短く知らせる
     useEffect(() => {
@@ -126,7 +148,8 @@ export function useMecenatAssist(G: GameState, curPid: string, enabled: boolean)
         return () => clearTimeout(t);
     }, [toast]);
 
-    return { enabled, position, humanTurn, phase: G.phase, results, labels, chosen, grades, errors, toast, failed };
+    const kept = useMemo(() => Object.fromEntries(Object.entries(chosen).filter(([p]) => !cancelled.has(Number(p)))), [chosen, cancelled]);
+    return { enabled, position, humanTurn, phase: G.phase, results, labels, chosen: kept, grades, errors, finished, toast, failed };
 }
 
 const shortName = (raw: string) => raw.replace(/に置く$/, '');
@@ -207,8 +230,8 @@ export function MecenatAssistHud({ assist, G }: { assist: MecenatAssistState; G:
             if (current && best !== null && !dialogOpen) {
                 const next: Badge[] = [];
                 const names = assist.labels[assist.position] ?? [];
-                const same = names[best] === undefined ? [best] : current.moves.map((_, j) => j).filter(j => names[j] === names[best]);
-                for (const j of same) {
+                // 印は推奨の手そのものだけに付ける（同じ名前の職場でも、打ち切った方には付けない）
+                for (const j of [best]) {
                     const selector = moveTargetSelector(G, current.moves[j]);
                     const el = selector ? document.querySelector(selector) : null;
                     if (!el) continue;
@@ -281,7 +304,7 @@ export function MecenatReview({ assist, onClose }: { assist: MecenatAssistState;
     const x = (i: number) => x0 + (points.length <= 1 ? 0 : i * (W - pad - x0) / (points.length - 1));
     const y = (rank: number) => pad + (rank - 1) / 3 * (H - pad * 2);
     const roundStarts = points.map((pt, i) => i === 0 || pt.round !== points[i - 1].round ? { i, round: pt.round } : null).filter(Boolean) as { i: number; round: number }[];
-    const detail = (r: MecenatAssistResult, i: number) => `平均${rankText(r.rank[i])} · 1位の見込み ${pct(r.win[i])}`;
+    const detail = (r: MecenatAssistResult, i: number) => `平均${rankText(r.rank[i])} · 1位の見込み ${pct(r.win[i])}（${r.n[i]}世界の見積もり）`;
 
     return (
         <div className="assist-review-backdrop" onClick={onClose}>
@@ -291,8 +314,8 @@ export function MecenatReview({ assist, onClose }: { assist: MecenatAssistState;
                     <button type="button" className="btn-ghost" onClick={onClose}>閉じる</button>
                 </header>
                 <p className="assist-note">労働フェーズの手を、Bronze の先読み（最大32世界）で調べた結果です。判定は、推奨の手と同じ世界どうしで比べた平均順位の差で決めます。</p>
-                {finished.length < searched.length && (
-                    <p className="assist-note">先読みの残り {searched.length - finished.length} 場面を調べています…</p>
+                {searched.some(p => !assist.finished[p]) && (
+                    <p className="assist-note">先読みの残り {searched.filter(p => !assist.finished[p]).length} 場面を調べています…</p>
                 )}
                 <div className="assist-review-counts">
                     {counts.map(([g, n]) => <span key={g} data-grade={g}>{g}<b>{n}</b></span>)}

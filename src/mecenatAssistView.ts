@@ -14,8 +14,8 @@ export function gradeMecenatMove(r: MecenatAssistResult, chosen: number): GradeI
     if (chosen < 0 || chosen >= r.moves.length || r.n[chosen] < r.worlds) return null;
     const loss = r.loss[chosen];
     if (loss === null) return null;
-    // 勝負が決まった局面（調べたどの手でも順位が変わらない）は判定しない
-    const ranks = r.evaluated.map(i => r.rank[i]).filter((v): v is number => v !== null);
+    // 勝負が決まった局面（調べたどの手でも、あなたの手でも順位が変わらない）は判定しない
+    const ranks = [...new Set([...r.evaluated, chosen])].map(i => r.rank[i]).filter((v): v is number => v !== null);
     if (ranks.length > 1 && Math.max(...ranks) - Math.min(...ranks) < 0.05 && (ranks[0] > 3.9 || ranks[0] < 1.1)) return null;
     const lossRank = Math.max(0, loss);
     const se = r.lossSe[chosen];

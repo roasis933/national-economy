@@ -21,6 +21,8 @@ let running = false;
 let generation = 0;
 /** 選んだ手を受け取った局面（判定のための追加を終えたら、世界を手放してよい） */
 const chosen = new Set<number>();
+/** ジョブができる前（モデルの読み込み中など）に届いた、選んだ手 */
+const early = new Map<number, number>();
 
 const post = (reply: MecenatAssistWorkerReply) => self.postMessage(reply);
 
@@ -73,6 +75,7 @@ self.addEventListener('message', async ({ data }: MessageEvent<MecenatAssistWork
         generation++;
         jobs.clear();
         chosen.clear();
+        early.clear();
         focus = -1;
         return;
     }
@@ -83,6 +86,8 @@ self.addEventListener('message', async ({ data }: MessageEvent<MecenatAssistWork
             chosen.add(data.position);
             if (job.done) job.release();
             void pump();
+        } else {
+            early.set(data.position, data.index);
         }
         return;
     }
@@ -95,6 +100,11 @@ self.addEventListener('message', async ({ data }: MessageEvent<MecenatAssistWork
         const job = createMecenatAssistJob(request, searchNet);
         if (!job) { post({ type: 'error', position: request.position, error: 'mismatch' }); return; }
         jobs.set(request.position, job);
+        if (early.has(request.position)) {
+            job.include(early.get(request.position)!);
+            chosen.add(request.position);
+            early.delete(request.position);
+        }
         post({ type: 'result', result: job.result(), done: job.done });
         void pump();
     } catch {

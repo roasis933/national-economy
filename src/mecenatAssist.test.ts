@@ -164,6 +164,14 @@ describe('メセナの上達モード：判定と表示の並べ方', () => {
         expect(gradeMecenatMove(base(), 1)?.grade).toBe('悪手');
     });
 
+    it('調べた手がどれも1位でも、あなたの手（対象外）がはっきり負けるなら判定する', async () => {
+        const { gradeMecenatMove } = await import('./mecenatAssistView');
+        const r = base({ worlds: 8, evaluated: [0, 1], pruned: [1], n: [8, 8, 0, 0, 8], rank: [1, 1, null, null, 3],
+            win: [1, 1, null, null, 0], loss: [0, 0, null, null, 2], lossSe: [0, 0, null, null, 0], lossN: [8, 8, 0, 0, 8] });
+        expect(gradeMecenatMove(r, 4)?.grade).toBe('悪手');
+        expect(gradeMecenatMove(r, 1)).toBeNull(); // 調べた手どうしは勝負が決まっている
+    });
+
     it('全部の世界で比べていない手・先読みを終えていない局面・先読みしない局面は判定しない', async () => {
         const { gradeMecenatMove } = await import('./mecenatAssistView');
         expect(gradeMecenatMove(base(), 2)).toBeNull(); // 8 世界で打ち切った手（判定のための追加がまだ）
