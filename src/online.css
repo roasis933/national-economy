@@ -1,0 +1,767 @@
+/* ============================================================
+   online.css — オンライン対戦（紙の質感・卓と駒のロビー）
+   対象: iPhone 17 (402x874) 最優先、Desk 共通トークン準拠
+   ============================================================ */
+
+.onl-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.onl-lead {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.55;
+}
+
+/* 招待・エラー・案内ストリップ（枠で囲わず紙の色味で伝える） */
+.onl-invite-note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: var(--radius);
+    background: #f0e8d7;
+    color: #56421d;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.onl-invite-note strong {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+}
+
+.onl-alert {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    background: #f8e9e6;
+    color: #7d2920;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.onl-alert-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.onl-alert-actions > button {
+    flex: 1 1 130px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+}
+
+/* 名前入力（紙の上に直接置くミニマル設計） */
+.onl-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.onl-field .desk-section {
+    margin: 0;
+}
+
+.onl-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    background: var(--paper);
+    box-shadow: 0 1px 2px rgba(41, 43, 40, 0.06), inset 0 0 0 1px var(--line);
+    transition: box-shadow var(--quick);
+}
+
+.onl-name-wrap:focus-within {
+    box-shadow: 0 1px 4px rgba(41, 43, 40, 0.1), inset 0 0 0 1.5px var(--ink);
+}
+
+.onl-name-input {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: transparent;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+    outline: none;
+    padding: 10px 0;
+}
+
+.onl-name-input::placeholder {
+    color: #9b968c;
+    font-weight: 500;
+}
+
+.onl-name-clear {
+    width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 18px;
+    margin-right: -10px;
+}
+
+/* 入口アクション区切り */
+.onl-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 2px 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.onl-divider::before,
+.onl-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+}
+
+/* 入口：ルーム作成・参加ブロック */
+.onl-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.onl-block-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.onl-block-head .desk-section {
+    margin: 0;
+}
+
+.onl-hint {
+    font-size: 12.5px;
+    color: var(--muted);
+}
+
+.onl-join-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: stretch;
+}
+
+.onl-code-input {
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 12px;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--paper);
+    box-shadow: 0 1px 2px rgba(41, 43, 40, 0.06), inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-size: 24px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.28em;
+    text-align: center;
+    text-indent: 0.28em;
+    outline: none;
+    transition: box-shadow var(--quick);
+}
+
+.onl-code-input:focus {
+    box-shadow: 0 2px 6px rgba(41, 43, 40, 0.1), inset 0 0 0 1.5px var(--ink);
+}
+
+.onl-code-input::placeholder {
+    color: #736d64;
+    font-weight: 700;
+}
+
+.onl-join-btn {
+    min-width: 118px;
+    min-height: 52px;
+    white-space: nowrap;
+}
+
+/* 入口の小さな卓プレビュー（親しみやすい佇まい） */
+.onl-entry-emblem {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 4px 0 2px;
+}
+
+.onl-entry-pieces {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.onl-entry-pieces svg {
+    filter: drop-shadow(0 2px 3px rgba(41, 43, 40, 0.16));
+}
+
+/* ============================================================
+   ロビー上部：ルーム番号＋コピー共有バー
+   ============================================================ */
+.onl-room-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.onl-room-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.onl-room-id-group {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+
+.onl-room-label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.onl-room-code-btn {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-height: 44px;
+    padding: 2px 8px;
+    margin-left: -8px;
+    border-radius: 10px;
+    color: var(--ink);
+}
+
+.onl-room-code-btn:hover {
+    background: rgba(41, 43, 40, 0.05);
+}
+
+.onl-room-code {
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: 0.18em;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.onl-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.onl-share-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.onl-share-btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: 0 1px 2px rgba(41, 43, 40, 0.06), inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.onl-share-btn:hover:not(:disabled) {
+    background: #fcfaf3;
+}
+
+.onl-share-btn.is-done {
+    background: #e6f2e8;
+    color: #21572a;
+    box-shadow: inset 0 0 0 1px #b8d8be;
+}
+
+/* ============================================================
+   中央の卓・カードと四方の既存駒席（アソビ大全の卓ビュー）
+   ============================================================ */
+.onl-arena {
+    display: grid;
+    grid-template-columns: minmax(74px, 1fr) minmax(162px, 212px) minmax(74px, 1fr);
+    grid-template-areas:
+        ". top ."
+        "left table right"
+        ". bottom .";
+    align-items: center;
+    justify-items: center;
+    gap: 10px 6px;
+    padding: 6px 0 4px;
+}
+
+.onl-arena[data-players="2"] {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+        "top"
+        "table"
+        "bottom";
+}
+
+.onl-arena[data-players="2"] .onl-table {
+    width: min(100%, 236px);
+}
+
+.onl-table {
+    grid-area: table;
+    width: 100%;
+    min-height: 128px;
+    padding: 14px 12px 11px;
+    border-radius: 18px;
+    background:
+        radial-gradient(ellipse 85% 75% at 50% 40%, #f3efe6 0%, #e7e0d2 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 254, 250, 0.8),
+        inset 0 0 0 1px rgba(173, 145, 96, 0.24),
+        0 4px 14px rgba(41, 43, 40, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.onl-table-cards {
+    position: relative;
+    width: 118px;
+    height: 76px;
+    display: grid;
+    place-items: center;
+}
+
+.onl-table-card {
+    grid-area: 1 / 1;
+    width: 46px;
+    aspect-ratio: 57 / 88;
+    border-radius: 4px;
+    object-fit: cover;
+    display: block;
+    box-shadow: 0 3px 8px rgba(41, 43, 40, 0.24);
+    transition: transform 220ms ease-out;
+    user-select: none;
+    pointer-events: none;
+}
+
+.onl-table-card.is-left {
+    transform: translate(-30px, 3px) rotate(-13deg);
+    opacity: 0.94;
+}
+
+.onl-table-card.is-right {
+    transform: translate(30px, 3px) rotate(13deg);
+    opacity: 0.94;
+}
+
+.onl-table-card.is-center {
+    width: 50px;
+    transform: translateY(-2px);
+    z-index: 2;
+    box-shadow: 0 5px 12px rgba(41, 43, 40, 0.3);
+}
+
+.onl-table-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 254, 250, 0.85);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.onl-table-meta span {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+/* 四方の席 */
+.onl-seat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    max-width: 100%;
+    text-align: center;
+}
+
+.onl-seat-top { grid-area: top; max-width: 220px; }
+.onl-seat-bottom { grid-area: bottom; max-width: 240px; }
+.onl-seat-left { grid-area: left; width: 100%; }
+.onl-seat-right { grid-area: right; width: 100%; }
+
+.onl-piece-spot {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--paper);
+    box-shadow: 0 2px 6px rgba(41, 43, 40, 0.08), inset 0 0 0 1px var(--line);
+    transition: transform var(--quick), box-shadow var(--quick);
+}
+
+.onl-seat.is-self .onl-piece-spot {
+    box-shadow:
+        0 2px 8px rgba(41, 43, 40, 0.12),
+        inset 0 0 0 2px var(--brass);
+}
+
+.onl-seat.is-empty .onl-piece-spot {
+    background: transparent;
+    box-shadow: none;
+    border: 1.5px dashed #cbc3b4;
+}
+
+.onl-seat.is-disconnected .onl-piece-spot {
+    background: #faf4f2;
+    box-shadow: inset 0 0 0 1.5px #d7a69f;
+}
+
+.onl-piece-spot > svg {
+    filter: drop-shadow(0 1px 2px rgba(41, 43, 40, 0.14));
+}
+
+.onl-seat-cpu-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(41, 43, 40, 0.2);
+    display: grid;
+    place-items: center;
+}
+
+.onl-seat-name {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.onl-seat.is-empty .onl-seat-name {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.onl-seat-sub {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.onl-seat.is-self .onl-seat-sub {
+    color: #6b5324;
+}
+
+.onl-seat.is-disconnected .onl-seat-sub {
+    color: #9e372b;
+}
+
+/* 状態ドット */
+.onl-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    background: #bab3a6;
+}
+
+.onl-dot.is-live { background: #3e8e4a; }
+.onl-dot.is-wait {
+    background: #c88a20;
+    animation: onl-pulse 1.5s ease-in-out infinite;
+}
+.onl-dot.is-off { background: #c0483a; }
+
+@keyframes onl-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.38; }
+}
+
+/* ============================================================
+   設定行（.desk-row 準拠・枠なし）とセグメント選択
+   ============================================================ */
+.onl-rules {
+    display: flex;
+    flex-direction: column;
+}
+
+.onl-rules .desk-row {
+    padding: 8px 0;
+}
+
+.onl-row-label {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    flex-shrink: 0;
+}
+
+.onl-row-label small {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.onl-row-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.onl-row-btn {
+    width: 100%;
+    text-align: left;
+}
+
+.onl-seg {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+    padding: 3px;
+    border-radius: var(--radius);
+    background: var(--line);
+}
+
+.onl-seg-wide {
+    flex: 1;
+    max-width: 264px;
+}
+
+.onl-seg button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border-radius: 9px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+.onl-seg button small {
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 1;
+}
+
+.onl-seg button[aria-pressed="true"] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(41, 43, 40, 0.12);
+}
+
+/* スイッチ風トグル */
+.onl-switch {
+    min-width: 72px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--line);
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.onl-switch[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+/* 開始アクション */
+.onl-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.onl-footer .desk-primary,
+.onl-footer .desk-secondary {
+    width: 100%;
+    min-height: 52px;
+    font-size: 16px;
+}
+
+.onl-sheet-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.onl-sheet-group:last-child {
+    border-bottom: none;
+}
+
+.onl-range-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 14px;
+}
+
+.onl-range-head strong {
+    font-variant-numeric: tabular-nums;
+}
+
+.onl-sheet-group input[type="range"] {
+    width: 100%;
+}
+
+/* ============================================================
+   対戦開始オーバーレイ（紙の質感）＆ 対戦中切断バナー
+   ============================================================ */
+.onl-start-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(25, 23, 17, 0.56);
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    backdrop-filter: blur(3px);
+}
+
+.onl-start-card {
+    width: min(100%, 340px);
+    padding: 26px 22px 22px;
+    border-radius: 18px;
+    background: #fffefa;
+    color: #292b28;
+    box-shadow: 0 14px 36px rgba(25, 23, 17, 0.3);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+}
+
+.onl-start-card h2 {
+    margin: 4px 0 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.onl-start-self {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.onl-start-first {
+    margin: 0;
+    font-size: 14px;
+    color: #68655f;
+}
+
+.onl-start-note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: #8a857c;
+}
+
+.onl-game-banner {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 400;
+    max-width: calc(100vw - 24px);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #fffefa;
+    color: #7d2920;
+    box-shadow: 0 4px 16px rgba(25, 23, 17, 0.22), inset 0 0 0 1px #e2b9b2;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+}
+
+/* 横向きスマホで高さが狭いとき */
+@media (orientation: landscape) and (max-height: 500px) {
+    .onl-stack { gap: 10px; }
+    .onl-arena { padding: 2px 0; gap: 6px; }
+    .onl-table { min-height: 106px; padding: 10px; gap: 6px; }
+    .onl-table-cards { height: 64px; }
+    .onl-table-card { width: 38px; }
+    .onl-table-card.is-center { width: 42px; }
+    .onl-piece-spot { width: 40px; height: 40px; }
+}

@@ -1,0 +1,818 @@
+/* Guide: warm paper illustrated rulebook (Clubhouse Games style) */
+
+.gd-root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 64px;
+}
+
+/* 3-edition segmented switcher */
+.gd-editions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--line);
+}
+
+.gd-editions button {
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--quick), color var(--quick), box-shadow var(--quick), transform var(--quick);
+}
+
+.gd-editions button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(41, 43, 40, 0.12);
+}
+
+/* Edition lead summary (no heavy box) */
+.gd-lead {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.gd-lead strong {
+  color: var(--ink);
+}
+
+/* Search bar */
+.gd-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.gd-search-icon {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.gd-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 44px 8px 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.gd-search::placeholder {
+  color: var(--muted);
+}
+
+.gd-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.gd-search-clear {
+  position: absolute;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+.gd-search-status {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gd-other-editions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.gd-other-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(41, 43, 40, 0.08);
+}
+
+/* Inline Table of Contents */
+.gd-toc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gd-toc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-toc-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.gd-toc-num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+/* Guide sections (no heavy card boxes, separated cleanly by hairlines) */
+.gd-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.gd-topic {
+  padding: 22px 0 20px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 68px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gd-topic[data-highlight="true"] .gd-topic-head {
+  color: #856029;
+}
+
+.gd-topic-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: color 300ms ease;
+}
+
+.gd-topic-num {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.gd-topic-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.gd-p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.gd-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.gd-bullets {
+  margin: 0;
+  padding-left: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.gd-bullets li::marker {
+  color: var(--brass);
+}
+
+/* Illustrated paper stage (soft warm surface without harsh border) */
+.gd-figure {
+  background: var(--paper);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gd-figure-caption {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Setup 3-up diagram */
+.gd-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  text-align: center;
+}
+
+.gd-setup-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.gd-piece-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+}
+
+.gd-deck-fan {
+  position: relative;
+  width: 54px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.gd-deck-fan img {
+  position: absolute;
+  width: 26px;
+  aspect-ratio: 57 / 88;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 2px 4px rgba(41, 43, 40, 0.2);
+}
+
+.gd-deck-fan img:nth-child(1) {
+  transform: translateX(-11px) rotate(-10deg);
+}
+
+.gd-deck-fan img:nth-child(2) {
+  transform: translateY(-2px);
+}
+
+.gd-deck-fan img:nth-child(3) {
+  transform: translateX(11px) rotate(10deg);
+}
+
+.gd-setup-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.gd-setup-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+/* Turn order money strip */
+.gd-seat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.gd-seat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.gd-seat-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+/* 3-step round flow */
+.gd-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-step {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.gd-step-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ground);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.gd-step-body strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 2px;
+}
+
+.gd-step-body p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* Workplace card visual grid */
+.gd-wp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .gd-wp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.gd-wp-card {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  background: var(--paper);
+  padding: 9px;
+  border-radius: 12px;
+}
+
+.gd-wp-img {
+  width: 46px;
+  aspect-ratio: 57 / 88;
+  border-radius: 5px;
+  object-fit: cover;
+  display: block;
+  box-shadow: 0 2px 5px rgba(41, 43, 40, 0.16);
+}
+
+.gd-wp-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gd-wp-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.gd-wp-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Card anatomy diagram */
+.gd-anatomy {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.gd-card-btn {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 3px 10px rgba(41, 43, 40, 0.16);
+}
+
+.gd-anatomy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.gd-anatomy-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gd-anatomy-list b {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.gd-anatomy-list span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* Build equation visual */
+.gd-equation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.gd-eq-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.gd-eq-card {
+  width: 44px;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 2px 5px rgba(41, 43, 40, 0.15);
+}
+
+.gd-eq-img {
+  width: 44px;
+  aspect-ratio: 57 / 88;
+  object-fit: cover;
+  display: block;
+  border-radius: 5px;
+  box-shadow: 0 2px 5px rgba(41, 43, 40, 0.15);
+}
+
+.gd-eq-op {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--brass);
+  padding-bottom: 16px;
+}
+
+/* 9-round table */
+.gd-round-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.gd-round-table th {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: left;
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gd-round-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.gd-round-num {
+  font-weight: 700;
+  white-space: nowrap;
+  width: 34px;
+}
+
+.gd-round-wage {
+  font-weight: 700;
+  color: #856029;
+  white-space: nowrap;
+  width: 48px;
+}
+
+.gd-round-wp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gd-round-wp img {
+  flex: none;
+  width: 26px;
+  aspect-ratio: 57 / 88;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(41, 43, 40, 0.16);
+}
+
+.gd-round-wp-info {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.gd-round-wp-info b {
+  font-size: 13.5px;
+}
+
+.gd-round-wp-info span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Payday money flow */
+.gd-flow-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  text-align: center;
+}
+
+.gd-flow-box {
+  background: var(--ground);
+  border-radius: 10px;
+  padding: 9px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.gd-flow-box b {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.gd-flow-box span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Edition showcase cards (tappable to open CardDetailModal) */
+.gd-card-showcase {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gd-showcase-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.gd-showcase-btn {
+  width: 100%;
+  max-width: 96px;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 2px 7px rgba(41, 43, 40, 0.16);
+}
+
+.gd-showcase-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.gd-showcase-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+/* Feature callout row with piece + text */
+.gd-feature-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.gd-feature-block + .gd-feature-block {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.gd-feature-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* VP conversion strip */
+.gd-vp-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+}
+
+.gd-vp-cell {
+  background: var(--ground);
+  border-radius: 10px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.gd-vp-cell b {
+  font-size: 14px;
+  color: #856029;
+}
+
+/* Score breakdown visual */
+.gd-score-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gd-score-item {
+  background: var(--ground);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gd-score-item.is-minus {
+  background: #f5ebe7;
+}
+
+.gd-score-item b {
+  display: block;
+  font-size: 13.5px;
+}
+
+.gd-score-item span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Related topics strip */
+.gd-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-top: 4px;
+}
+
+.gd-related-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.gd-related-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Manual scan link footer */
+.gd-manual-box {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gd-manual-box h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* Empty search state */
+.gd-empty {
+  padding: 32px 8px;
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Floating quick TOC button */
+.desk-head .gd-toc-button { font-size: 15px; font-weight: 700; }
+
+.gd-sheet-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-sheet-list button {
+  width: 100%;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+  padding: 8px 2px;
+}

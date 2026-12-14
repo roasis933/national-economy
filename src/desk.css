@@ -1,0 +1,46 @@
+/* Paper surfaces are scoped so board themes retain their own palette. */
+:is(.desk,.desk-sheet,.ne-home,.rules-screen){
+ --ink:#292b28;--paper:#fffefa;--line:#e7e2d8;--muted:#68655f;--ground:#f5f2eb;--brass:#ad9160;
+ --space:clamp(14px,4.48vw,18px);--radius:12px;--tap:44px;--quick:140ms;--slide:230ms;
+ color-scheme:light;color:var(--ink);background:var(--ground);text-align:left;
+ font: 500 16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif;
+ letter-spacing:.015em;text-shadow:none;box-sizing:border-box;
+}
+:is(.desk,.desk-sheet,.ne-home) *{box-sizing:border-box}
+:is(.desk,.desk-sheet,.ne-home) :where(button,input,select){font:inherit;color:inherit;min-width:0;min-height:var(--tap);accent-color:var(--ink);touch-action:manipulation}
+:is(.desk,.desk-sheet,.ne-home) :where(button){cursor:pointer;border:none;background:none;padding:0;transition:transform var(--quick),background-color var(--quick);-webkit-tap-highlight-color:transparent}
+:is(.desk,.desk-sheet,.ne-home) button:active:not(:disabled){transform:scale(.975)}
+:is(.desk,.desk-sheet,.ne-home) button:disabled{opacity:.48;cursor:default}
+:is(.desk,.desk-sheet,.ne-home) :focus-visible{outline:3px solid #856029;outline-offset:2px}
+.desk,.ne-home{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.desk-head{display:flex;align-items:center;position:sticky;top:0;background:var(--ground);z-index:5;min-height:58px;max-width:680px;margin:auto;border-bottom:1px solid var(--line);padding:0 8px}
+.desk-head :is(h1,h2){line-height:1.3;font-family:inherit;font-size:19px;font-weight:700;margin:0;text-align:center;flex:1;letter-spacing:.05em}
+.desk-head h1{padding-right:44px}
+.desk-head h2{padding-left:44px}.desk-head h2:focus{outline:none}
+.desk-head button{width:44px;display:grid;place-items:center;font-size:26px}
+.desk-body,.sheet-scroll{width:100%;max-width:680px;margin:0 auto;padding:var(--space) var(--space) 24px}
+.desk-body{animation:desk-enter var(--slide) ease-out}
+.desk-primary,.desk-secondary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;background:var(--ink);color:var(--paper);font-weight:700;padding:10px 16px;border-radius:var(--radius)}
+.desk-secondary{color:var(--ink);background:var(--line)}
+.desk-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;border-bottom:1px solid var(--line)}
+.desk-section{font-size:14px;font-weight:700;color:var(--muted);margin:18px 0 6px}
+dialog.desk-sheet{position:fixed;inset:auto 0 0;margin:0 auto;max-height:min(90dvh,840px);width:min(100%,620px);max-width:100%;border:0;padding:0;border-radius:20px 20px 0 0;overflow:hidden}
+.desk-sheet[open]{display:flex;flex-direction:column;animation:desk-sheet-in var(--slide) ease-out}
+.desk-sheet::backdrop{background:rgb(25 23 17/.48)}
+.desk-sheet .desk-head{width:100%;flex:none}
+.sheet-scroll{overflow:auto;overscroll-behavior:contain;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+@keyframes desk-enter{from{opacity:.45;transform:translateY(5px)}}
+@keyframes desk-sheet-in{from{transform:translateY(24%);opacity:.6}}
+@media(prefers-reduced-motion:reduce){:is(.desk,.desk-sheet,.ne-home),:is(.desk,.desk-sheet,.ne-home) *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+body:has(:is(.ne-home,.desk,.rules-screen)){background:#f5f2eb}
+.game-bg.rules-screen:is(.rules-portrait,.rules-landscape){background:var(--ground)!important;color:var(--ink)}
+.game-bg.rules-screen :is(.rules-header,.rules-portrait-header,.rules-portrait-bar){background:var(--ground)!important;border-color:var(--line)}
+.game-bg.rules-screen :is(.rules-header h1,.rules-portrait-header h1,.rules-count,.rules-portrait-count,.rules-portrait-hint){color:var(--ink)!important;text-shadow:none}
+.game-bg.rules-screen :is(.rules-back,.rules-portrait-back,.rules-portrait-bar button){background:var(--paper)!important;color:var(--ink)!important;border:1px solid var(--line)!important;min-height:44px}
+
+dialog.match-reference{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;margin:0;background:#f5f2eb}
+
+.rules-page-nav { background: var(--surface, #fffefa) !important; color: var(--ink) !important; }
+.rules-page-dot { background: #918c81 !important; }
+.rules-page-dot.active, .rules-portrait-zoom[aria-pressed="true"] { background: #292b28 !important; color: #fffefa !important; }

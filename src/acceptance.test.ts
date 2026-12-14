@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 const BASE_URL = 'http://localhost:5173/national-economy/';
-const titleScreen = (page: Page) => page.frameLocator('iframe[title="タイトル画面"]');
+const titleScreen = (page: Page) => page.locator('.ne-home');
 const LOCAL_MENU_BUTTON = '[data-go="ローカル対戦"]';
 const ONLINE_MENU_BUTTON = '[data-go="オンライン対戦"]';
 const ROUND_LABEL = 'div.household-meta-label:has-text("ROUND")';
@@ -10,35 +10,38 @@ const LOG_TOGGLE_BUTTON = 'button[aria-label="LOG"]';
 test('@landscape-phone タイトルを切り替えて選択を保存する', async ({ page }) => {
     await page.goto(BASE_URL);
     await titleScreen(page).getByRole('button', { name: '設定' }).tap();
-    await page.getByRole('tab', { name: 'その他' }).tap();
+    await expect(page.getByRole('heading', {name:'表示'})).toBeVisible();
     for (const [name, id] of [['人形', '1'], ['街', '2'], ['壁', '3'], ['時代', '4']] as const) {
         await page.getByRole('button', { name, exact: true }).tap();
         await expect(page.locator('iframe[title="タイトル画面"]')).toHaveAttribute('src', new RegExp(`/title/t${id}\\.html$`));
         await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await expect(titleScreen(page).getByRole('button', { name: '設定' })).toBeVisible();
+        await expect(page.getByRole('dialog', { name: '設定' })).toBeVisible();
     }
     await page.getByRole('button', { name: '壁', exact: true }).tap();
     await page.reload();
     await expect(page.locator('iframe[title="タイトル画面"]')).toHaveAttribute('src', /\/title\/t3\.html$/);
     await titleScreen(page).locator('[data-go="カード一覧"]').tap();
-    await expect(page.getByRole('heading', { name: 'カード一覧' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'カード図鑑' })).toBeVisible();
 });
 
 test('@landscape-phone 設定は最後までスクロールでき、読込中に閉じても演出が再開する', async ({ page }) => {
     await page.goto(BASE_URL);
     await titleScreen(page).getByRole('button', { name: '設定' }).tap();
-    const body = page.locator('.ne-settings-body');
+    const body = page.locator('.sheet-scroll');
+    await page.locator('.desk-sheet').evaluate(async dialog => {
+        await Promise.all(dialog.getAnimations().map(animation => animation.finished));
+    });
     const dimensions = await body.evaluate(element => ({
         height: element.clientHeight,
         content: element.scrollHeight,
-        panelBottom: element.closest('.ne-settings')!.getBoundingClientRect().bottom,
+        panelBottom: element.closest('.desk-sheet')!.getBoundingClientRect().bottom,
     }));
     expect(dimensions.content).toBeGreaterThan(dimensions.height);
     expect(dimensions.panelBottom).toBeLessThanOrEqual(402);
     await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
     expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
 
-    await page.getByRole('tab', { name: 'その他' }).tap();
+    await expect(page.getByRole('heading', {name:'表示'})).toBeVisible();
     let releaseImage!: () => void;
     const imageBlocked = new Promise<void>(resolve => { releaseImage = resolve; });
     let imageRequested!: () => void;
@@ -63,8 +66,13 @@ test('@landscape-phone 設定は最後までスクロールでき、読込中に
 async function openLocalSetup(page: Page): Promise<void> {
     await page.goto(BASE_URL);
     await titleScreen(page).locator(LOCAL_MENU_BUTTON).click();
-    await expect(page.locator('.local-setup-screen')).toBeVisible();
+    await expect(page.locator('.desk')).toBeVisible();
     await expect(page.getByRole('button', { name: 'ゲーム開始', exact: true })).toBeVisible();
+}
+
+async function openDetails(page: Page) {
+    const toggle = page.locator('.ls-details-toggle');
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
 }
 
 async function startDefaultLocalGame(page: Page): Promise<void> {
@@ -112,7 +120,7 @@ test('④ ゲーム画面に公共職場が表示される', async ({ page }) =>
 
 test('⑤ 設定画面から「メニューに戻る」でトップに戻る', async ({ page }) => {
     await openLocalSetup(page);
-    await page.locator('text=メニューに戻る').click();
+    await page.getByRole('button',{name:'戻る',exact:true}).click();
 
     await expect(titleScreen(page).locator('h1')).toBeVisible();
     await expect(titleScreen(page).locator(LOCAL_MENU_BUTTON)).toBeVisible();
@@ -149,6 +157,7 @@ test('⑥ CPU戦を人間の席も操作して最後まで進め、ゲーム終�
     await openLocalSetup(page);
     await page.getByRole('button', { name: 'CPU と対戦', exact: true }).click();
 
+    await openDetails(page);
     const speedSlider = page.locator('input[type="range"]');
     if (await speedSlider.count() > 0) {
         await speedSlider.first().evaluate((el: HTMLInputElement) => {
@@ -215,17 +224,20 @@ test('@tablet tablet touch ui is applied on iPad landscape', async ({ page }) =>
 });
 
 test('@phone phone touch ui is applied on iPhone 12', async ({ page }) => {
-    await startDefaultLocalGame(page);
+    await openLocalSetup(page);
+    await page.getByRole('button',{name:'ゲーム開始',exact:true}).click();
 
-    const boardRoot = page.locator('.game-layout.mobile-touch-ui');
+    const boardRoot = page.locator('.game-layout.phone-portrait');
     await expect(boardRoot).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.public-top-bar')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator(LOG_TOGGLE_BUTTON)).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.area-opponents .inline-log')).toHaveCount(0);
-    await expect(page.locator(ROUND_LABEL).first()).toBeVisible({ timeout: 10000 });
-
-    const opponentScrollTouchAction = await page.locator('.opponent-buildings-scroll').first().evaluate((el) => getComputedStyle(el).touchAction);
-    expect(opponentScrollTouchAction).toContain('pan-x');
+    await expect(boardRoot.locator('.ph-topbar')).toBeVisible();
+    await expect(boardRoot.locator('.ph-topbar')).toContainText('ラウンド');
+    await expect(boardRoot.locator('.ph-opp')).toHaveCount(3);
+    await page.getByRole('button',{name:'メニュー',exact:true}).tap();
+    await expect(page.getByRole('button',{name:'対戦の記録'})).toBeVisible();
+    await page.getByRole('button',{name:'閉じる',exact:true}).tap();
+    await boardRoot.locator('.ph-opp').first().tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button',{name:'閉じる',exact:true}).tap();
 
     const myBuildingsStyles = await page.locator('.my-buildings-scroll').evaluate((el) => {
         const scrollTouchAction = getComputedStyle(el).touchAction;
@@ -305,11 +317,13 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
         };
     });
     await openLocalSetup(page);
-    await page.getByText('P1があなた、P2〜P4が強化学習AI「Garnet」です。').waitFor();
+    await expect(page.locator('.ls-seat-chip-role')).toHaveText(['あなた', 'Garnet', 'Garnet', 'Garnet']);
     await page.getByRole('button', { name: 'みんなで対戦', exact: true }).tap();
     await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
     await page.getByRole('button', { name: 'Garnet と対戦', exact: true }).tap();
+    await openDetails(page);
     await page.getByRole('combobox', { name: 'AIの手の選び方' }).selectOption('sample');
+    await openDetails(page);
     await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('2000');
     const model = page.waitForResponse(response => response.url().endsWith('/ai/glory-r3-v3.json'));
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
@@ -349,7 +363,7 @@ test('@landscape-phone カード一覧で絞り込み、詳細を閉じても検
     await search.fill('蒸気工場');
     const result = page.getByRole('button', { name: '蒸気工場', exact: true });
     await expect(result).toBeVisible();
-    await expect(result.locator('.gallery-card-caption')).toHaveCount(0);
+    await expect(result.locator('.cg-list-name')).toHaveCount(0);
     await result.tap();
     const details = page.getByRole('dialog', { name: '蒸気工場' });
     await expect(details).not.toContainText('基本コスト');
@@ -357,10 +371,10 @@ test('@landscape-phone カード一覧で絞り込み、詳細を閉じても検
     await details.getByRole('button', { name: '閉じる', exact: true }).tap();
     await expect(details).not.toBeVisible();
     await expect(search).toHaveValue('蒸気工場');
-    await page.getByRole('button', { name: 'テキスト表示', exact: true }).tap();
-    await expect(page.locator('.gallery-grid')).toContainText('建物カード4枚引く');
+    await page.getByRole('button', { name: 'リスト', exact: true }).tap();
+    await expect(page.locator('.cg-list')).toContainText('建物カード4枚引く');
     await expect(result).toContainText('コスト 2');
-    await page.getByRole('button', { name: 'タイトルへ', exact: true }).tap();
+    await page.getByRole('button', { name: '戻る', exact: true }).tap();
     await expect(titleScreen(page).locator(LOCAL_MENU_BUTTON)).toBeVisible();
 });
 
@@ -403,6 +417,7 @@ for (const [workerMode, description] of [['working', 'Workerで'], ['unavailable
         await openLocalSetup(page);
         await expect(page.getByRole('button', { name: '速い（探索なし）', exact: true })).toHaveAttribute('aria-pressed', 'true');
         await page.getByRole('button', { name: '強い（先読みあり）', exact: true }).tap();
+        await openDetails(page);
         await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
         await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
         if (workerMode !== 'unavailable') {
@@ -453,6 +468,7 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
     });
     await openLocalSetup(page);
     await page.getByRole('button', { name: '強い（先読みあり）', exact: true }).tap();
+    await openDetails(page);
     await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('html')).toHaveAttribute('data-cpu-flight', 'started');
@@ -529,6 +545,7 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
     await page.getByRole('button', { name: 'Mécénat（メセナ）' }).tap();
     await page.getByRole('button', { name: /Bronze/ }).tap();
     await page.getByRole('button', { name: 'オン', exact: true }).tap();
+    await openDetails(page);
     await page.locator('input[type="range"]').first().fill('1500');
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 20_000 });
@@ -588,6 +605,7 @@ test('@landscape-phone 上達モード：候補手の勝率がカードの札に
     test.setTimeout(120_000);
     await openLocalSetup(page);
     await page.getByRole('button', { name: 'オン', exact: true }).tap();
+    await openDetails(page);
     await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await page.locator('.game-layout').waitFor({ timeout: 20_000 });
@@ -611,4 +629,63 @@ test('@landscape-phone 上達モード：候補手の勝率がカードの札に
     const toastBox = (await toast.boundingBox())!;
     const topbarBox = (await page.locator('.ph-topbar').boundingBox())!;
     expect(toastBox.y).toBeGreaterThanOrEqual(topbarBox.y + topbarBox.height);
+});
+
+test('@landscape-phone ホームから設定の階層を戻り、音量と演出を復元する', async ({page}) => {
+    await page.setViewportSize({width:402,height:874});
+    await page.goto(BASE_URL);
+    await page.getByRole('button',{name:'設定',exact:true}).tap();
+    const settings = page.getByRole('dialog',{name:'設定',exact:true});
+    await settings.getByRole('slider').first().fill('0.42');
+    await settings.getByRole('button',{name:'街',exact:true}).tap();
+    await settings.getByRole('button',{name:/BGMの曲/}).tap();
+    await expect(page.getByRole('dialog',{name:'BGMの曲'})).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('dialog',{name:'BGMの曲'})).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await page.goBack();
+    await expect(settings).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.home-scene iframe')).toHaveAttribute('src',/t2.html$/);
+    await page.getByRole('button',{name:'設定',exact:true}).tap();
+    await expect(settings.getByRole('slider').first()).toHaveValue('0.42');
+});
+
+test('@landscape-phone 席別設定を復元し、対戦中の図鑑から同じ盤面に戻る',async ({page})=>{
+    await page.setViewportSize({width:402,height:874});
+    await openLocalSetup(page);
+    await page.getByRole('button',{name:/Basic/}).tap();
+    await page.getByRole('button',{name:'4人',exact:true}).tap();
+    const seats = (n:number)=>page.getByRole('group',{name:'P'+n+'の担当'});
+    await seats(2).getByText('人間',{exact:true}).tap();
+    await seats(3).getByText('戦略',{exact:true}).tap();
+    await page.reload();
+    await expect(seats(2).getByText('人間',{exact:true})).toHaveAttribute('aria-pressed','true');
+    await expect(seats(3).getByText('戦略',{exact:true})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'みんなで対戦'}).tap();
+    await page.getByRole('button',{name:'ゲーム開始'}).tap();
+    const board = page.locator('.game-layout');
+    await expect(board).toBeVisible();
+    await board.evaluate(el=>el.setAttribute('data-qa-instance','original'));
+    await page.getByRole('button',{name:'メニュー',exact:true}).tap();
+    await page.getByRole('button',{name:'設定',exact:true}).tap();
+    await page.getByRole('button',{name:'カード一覧',exact:true}).tap();
+    await expect(page.locator('.cg-grid-item').first()).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('dialog',{name:'設定',exact:true})).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.desk-sheet')).toHaveCount(0);
+    await expect(board).toHaveAttribute('data-qa-instance','original');
+});
+
+test('@landscape-phone 図鑑の詳細で再読込した後も一度でホームに戻れる', async ({page})=>{
+    await page.setViewportSize({width:402,height:874});
+    await page.goto('./');
+    await page.getByRole('button',{name:'カード一覧'}).click();
+    await page.locator('.cg-grid-item').first().click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('.cg-grid-item').first()).toBeVisible();
+    await page.getByRole('button',{name:'戻る',exact:true}).click();
+    await expect(page.locator('.ne-home')).toBeVisible();
 });

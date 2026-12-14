@@ -1,168 +1,20 @@
-/* 設定パネル（タイトル・対戦中で共通）。落ち着いた深い青緑 × 白文字 × ミント強調。 */
-.ne-settings-backdrop {
-  --s-surface: #0d2429;
-  --s-panel: #122d33;
-  --s-ink: #f2f7f7;
-  --s-muted: #9ab8be;
-  --s-accent: #2dd4bf;
-  --s-accent-hi: #5eead4;
-  --s-line: rgba(180, 225, 230, 0.16);
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr);
-  place-items: center;
-  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  background: rgba(5, 14, 17, 0.78);
-  animation: ne-settings-fade 160ms ease-out;
-}
-
-.ne-settings {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  width: min(100%, 560px);
-  max-height: 100%;
-  min-height: 0;
-  color: var(--s-ink);
-  background: linear-gradient(180deg, #143239, var(--s-surface));
-  border: 1px solid rgba(180, 225, 230, 0.22);
-  border-radius: 12px;
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.65);
-  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
-  animation: ne-settings-rise 200ms cubic-bezier(.2, .8, .2, 1);
-}
-
-.ne-settings button, .ne-settings input { font: inherit; }
-.ne-settings :is(button, input):focus-visible { outline: 2px solid var(--s-accent-hi); outline-offset: 2px; }
-
-.ne-settings-head {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 8px 6px 16px;
-  border-bottom: 1px solid var(--s-line);
-}
-
-.ne-settings-head h2 {
-  margin: 0;
-  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--s-accent-hi);
-}
-
-.ne-settings-tabs { display: flex; gap: 4px; }
-
-.ne-settings-tabs button, .ne-settings-close {
-  min-height: 44px;
-  padding: 0 14px;
-  color: var(--s-muted);
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.ne-settings-tabs button[aria-selected="true"] {
-  color: var(--s-ink);
-  border-bottom-color: var(--s-accent);
-}
-
-.ne-settings-close { color: var(--s-ink); }
-
-.ne-settings-body {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 16px 14px;
-}
-
-.ne-settings-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  border-bottom: 1px solid var(--s-line);
-  font-size: 14px;
-}
-
-.ne-settings-row:has(input[type="range"]) { grid-template-columns: 7em minmax(0, 1fr) 2.5em; }
-.ne-settings-row small { display: block; color: var(--s-muted); font-size: 12.5px; line-height: 1.45; }
-.ne-settings-row output { color: var(--s-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.ne-settings-row input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--s-accent); cursor: pointer; }
-
-.ne-switch {
-  min-width: 64px;
-  min-height: 44px;
-  color: var(--s-muted);
-  background: var(--s-panel);
-  border: 1px solid var(--s-line);
-  border-radius: 22px;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.ne-switch[aria-pressed="true"] { color: #211c13; background: var(--s-accent); border-color: var(--s-accent); font-weight: 700; }
-.ne-switch:disabled { opacity: .45; cursor: default; }
-
-.ne-settings-group { display: grid; gap: 8px; padding: 12px 0 4px; }
-.ne-settings-label { color: var(--s-muted); font-size: 13px; }
-.ne-settings-note { margin: 0; font-size: 14px; line-height: 1.7; }
-
-.ne-track-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px; }
-
-.ne-track {
-  display: grid;
-  gap: 1px;
-  min-height: 44px;
-  padding: 5px 10px;
-  text-align: left;
-  color: var(--s-ink);
-  background: var(--s-panel);
-  border: 1px solid transparent;
-  border-radius: 5px;
-  cursor: pointer;
-}
-
-.ne-track[aria-pressed="true"] { border-color: var(--s-accent); }
-.ne-track-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
-.ne-track-cat { color: var(--s-muted); font-size: 12px; }
-.ne-track[aria-pressed="true"] .ne-track-cat { color: var(--s-accent); }
-
-.ne-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-
-.ne-chip {
-  min-height: 44px;
-  padding: 0 14px;
-  color: var(--s-muted);
-  background: var(--s-panel);
-  border: 1px solid var(--s-line);
-  border-radius: 20px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.ne-chip[aria-pressed="true"] { color: var(--s-ink); border-color: var(--s-accent); }
-
-/* スマホ（縦・横とも）：盤面は紙のテーマに固定しているので、テーマの選択は出さない */
-@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
-  .ne-settings { width: min(100%, 640px); }
-  .ne-settings-theme { display: none; }
-}
-
-@media (orientation: portrait) and (max-width: 560px) {
-  .ne-settings-theme { display: none; }
-}
-
-@keyframes ne-settings-fade { from { opacity: 0; } }
-@keyframes ne-settings-rise { from { opacity: 0; transform: translateY(10px); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .ne-settings-backdrop, .ne-settings { animation: none; }
-}
+﻿.ne-settings-body h3{font-size:14px;color:var(--muted);margin:16px 0 4px}
+.ne-settings-body h3:first-child{margin-top:0}
+.ne-settings-body h4{font-size:15px;margin:12px 0}
+.ne-settings-row{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.ne-settings-row small{display:block;color:var(--muted);font-size:12px}
+.ne-settings-row input{flex:1;width:0;margin-left:auto}
+.ne-settings-row output{font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+.ne-settings-row .ne-switch{margin-left:auto;min-width:66px;position:relative;font-size:14px;font-weight:700}
+.ne-switch:before{content:"";position:absolute;inset:6px 0;border-radius:18px;background:var(--line);z-index:-1}
+.ne-switch{isolation:isolate}
+.ne-switch[aria-pressed=true]:before{background:var(--ink)}
+.ne-switch[aria-pressed=true]{color:var(--paper)}
+.ne-settings-body button.desk-row,.ne-choice{width:100%;text-align:left;min-height:56px}
+.ne-settings-body button.desk-row span{color:var(--muted);text-align:right;max-width:60%}
+.ne-choice[aria-pressed=true]{font-weight:bold}
+.scene-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding-bottom:16px}
+.scene-choices button{font-size:12px;letter-spacing:0}
+.scene-choices :is(img,strong){aspect-ratio:1.2;display:grid;place-items:center;width:100%;object-fit:cover;border-radius:6px;background:var(--line);font-size:20px;margin-bottom:6px}
+.scene-choices [aria-pressed=true] :is(img,strong){outline:2px solid var(--ink);outline-offset:2px}
+.scene-choices [aria-pressed=true]{font-weight:800}

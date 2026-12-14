@@ -1,0 +1,607 @@
+/* ============================================================
+   localSetup.css — ローカル対戦設定（紙の質感・1画面完結）
+   対象: iPhone 17 (402x874) 最優先、Desk 共通トークン準拠
+   ============================================================ */
+
+.ls-root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ls-main-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ls-col-rules,
+.ls-col-seats {
+    display: flex;
+    flex-direction: column;
+}
+
+/* ============================================================
+   3作品 実カード裏面 横並びセレクタ（枠なし・紙の影とリフト）
+   ============================================================ */
+.ls-editions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 4px 0 12px;
+    border-bottom: 1px solid var(--line);
+}
+
+.ls-edition {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 6px 4px 8px;
+    border-radius: var(--radius);
+    background: transparent;
+    transition: transform var(--quick), opacity var(--quick), background-color var(--quick);
+}
+
+.ls-edition:not(.is-selected) {
+    opacity: 0.68;
+}
+
+.ls-edition:not(.is-selected):hover {
+    opacity: 0.9;
+}
+
+.ls-edition.is-selected {
+    background: var(--paper);
+    box-shadow: 0 2px 0 #dcd6ca, 0 6px 14px rgba(41, 43, 40, 0.08);
+    transform: translateY(-2px);
+}
+
+.ls-card-frame {
+    position: relative;
+    display: block;
+    height: 76px;
+    aspect-ratio: 57 / 88;
+    margin-bottom: 3px;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 3px 8px rgba(41, 43, 40, 0.22);
+    transition: transform var(--quick), box-shadow var(--quick);
+}
+
+.ls-edition.is-selected .ls-card-frame {
+    box-shadow: 0 0 0 2px var(--ink), 0 6px 14px rgba(41, 43, 40, 0.24);
+}
+
+.ls-card-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ls-edition-name {
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+}
+
+.ls-edition-ja {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--muted);
+}
+
+.ls-edition.is-selected .ls-edition-ja {
+    color: #7c6336;
+}
+
+/* ============================================================
+   行ラベル・セグメント共通
+   ============================================================ */
+.ls-row-head {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.ls-row-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+}
+
+.ls-row-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.25;
+}
+
+.ls-fixed-badge {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #7c6336;
+    line-height: 1.25;
+}
+
+.ls-players-row,
+.ls-option-row {
+    padding: 6px 0;
+}
+
+.ls-seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--line);
+}
+
+.ls-seg-players {
+    width: min(196px, 55%);
+    flex-shrink: 0;
+}
+
+.ls-seg-two {
+    width: min(196px, 55%);
+    flex-shrink: 0;
+}
+
+.ls-seg-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--muted);
+    background: transparent;
+    transition: background-color var(--quick), color var(--quick), box-shadow var(--quick), transform var(--quick);
+}
+
+.ls-seg-btn[aria-pressed="true"] {
+    color: var(--paper);
+    background: var(--ink);
+    box-shadow: 0 1px 2px rgba(41, 43, 40, 0.2);
+}
+
+.ls-seg-stacked {
+    flex-direction: column;
+    gap: 1px;
+    line-height: 1.15;
+    padding: 4px 6px;
+}
+
+.ls-seg-stacked small {
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.78;
+}
+
+/* ============================================================
+   対戦相手プリセット
+   ============================================================ */
+.ls-mode-section {
+    padding: 6px 0 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.ls-section-tight {
+    margin: 4px 0 6px;
+}
+
+.ls-mode-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+
+.ls-mode-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-height: 46px;
+    padding: 5px 4px;
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 1px 0 #dcd6ca;
+    transition: background-color var(--quick), color var(--quick), box-shadow var(--quick), transform var(--quick);
+}
+
+.ls-mode-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 0 2px 6px rgba(41, 43, 40, 0.22);
+}
+
+.ls-mode-main {
+    font-size: 13.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.ls-mode-sub {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.ls-mode-btn[aria-pressed="true"] .ls-mode-sub {
+    color: #d8d4c8;
+}
+
+/* ============================================================
+   学習AIモード：4人固定の席表示・設定
+   ============================================================ */
+.ls-learned-block {
+    display: flex;
+    flex-direction: column;
+    padding-top: 8px;
+}
+
+.ls-learned-seats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.ls-seat-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: 0 1px 0 #e2dcd0;
+    text-align: center;
+}
+
+.ls-seat-chip.is-human {
+    background: #eef3f8;
+}
+
+.ls-seat-chip-pid {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.1;
+}
+
+.ls-seat-chip-role {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--ink);
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+
+.ls-assist-desc {
+    margin: 6px 0 2px;
+    font-size: 12.5px;
+    color: #5d4a26;
+    line-height: 1.4;
+}
+
+/* ============================================================
+   従来CPU / 全員人間：CPU一括 + 席別設定（4列縦揃え）
+   ============================================================ */
+.ls-seats-block {
+    display: flex;
+    flex-direction: column;
+}
+
+.ls-bulk-row {
+    padding: 6px 0;
+    gap: 8px;
+}
+
+.ls-seat-col-label {
+    width: 58px;
+    flex-shrink: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.ls-seat-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.ls-seat-row {
+    padding: 5px 0;
+    gap: 8px;
+    min-height: 48px;
+}
+
+.ls-seat-id {
+    width: 58px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ls-seat-name {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.ls-seat-name small {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.ls-seat-seg {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.ls-bulk-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 2px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--line);
+    white-space: nowrap;
+    transition: background-color var(--quick), color var(--quick), transform var(--quick);
+}
+
+.ls-bulk-btn[aria-pressed="true"] {
+    background: var(--brass);
+    color: var(--paper);
+}
+
+.ls-seat-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 2px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--paper);
+    box-shadow: 0 1px 0 #e0dad0;
+    white-space: nowrap;
+    transition: background-color var(--quick), color var(--quick), box-shadow var(--quick), transform var(--quick);
+}
+
+.ls-seat-btn[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: 0 1px 3px rgba(41, 43, 40, 0.24);
+}
+
+.ls-seat-btn.is-human[aria-pressed="true"] {
+    background: #2f5785;
+    color: var(--paper);
+}
+
+/* ============================================================
+   詳細設定（折り畳み）
+   ============================================================ */
+.ls-details {
+    display: flex;
+    flex-direction: column;
+}
+
+.ls-details-toggle {
+    width: 100%;
+    padding: 6px 0;
+}
+
+.ls-details-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    min-width: 0;
+}
+
+.ls-chevron {
+    flex-shrink: 0;
+    transition: transform var(--quick);
+}
+
+.ls-chevron.is-open {
+    transform: rotate(180deg);
+}
+
+.ls-details-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 0 8px;
+    border-bottom: 1px solid var(--line);
+}
+
+.ls-delay-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ls-delay-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.ls-delay-head strong {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+}
+
+.ls-delay-field input[type="range"] {
+    width: 100%;
+    margin: 0;
+    cursor: pointer;
+}
+
+.ls-delay-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: -6px;
+}
+
+.ls-select-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ls-select-row select {
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid #d7d1c4;
+    background: var(--paper);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ls-detail-note {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.ls-replay-btn {
+    width: 100%;
+    font-size: 14px;
+}
+
+.ls-passplay-note {
+    margin: 10px 0 4px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+/* ============================================================
+   即開始フッター
+   ============================================================ */
+.ls-footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 0 2px;
+    background: linear-gradient(180deg, rgba(245, 242, 235, 0) 0%, var(--ground) 18%);
+}
+
+.ls-error {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8e9e6;
+    color: #7d2920;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.ls-start-btn {
+    width: 100%;
+    min-height: 52px;
+    font-size: 17px;
+    letter-spacing: 0.06em;
+    box-shadow: 0 3px 10px rgba(41, 43, 40, 0.18);
+}
+
+/* ============================================================
+   横向きスマホ（874x402 / 780x340 等）：2カラムで1画面に収める
+   ============================================================ */
+@media (orientation: landscape) and (max-height: 500px) {
+    .ls-root {
+        gap: 6px;
+    }
+
+    .ls-main-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.18fr);
+        gap: 16px;
+        align-items: start;
+    }
+
+    .ls-editions {
+        padding: 2px 0 8px;
+        gap: 6px;
+    }
+
+    .ls-card-frame {
+        height: 62px;
+    }
+
+    .ls-seg-players {
+        width: 162px;
+    }
+
+    .ls-seg-two {
+        width: 168px;
+    }
+
+    .ls-mode-section {
+        padding: 0 0 8px;
+    }
+
+    .ls-section-tight {
+        margin: 0 0 5px;
+    }
+
+    .ls-footer {
+        padding-top: 6px;
+    }
+
+    .ls-start-btn {
+        min-height: 46px;
+        font-size: 15.5px;
+    }
+}

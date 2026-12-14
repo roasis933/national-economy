@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
     testDir: './src',
-    testMatch: /acceptance\.test\.ts$/,
+    testMatch: process.env.LIVE_PEER === '1' ? /online\.e2e\.spec\.ts$/ : /acceptance\.test\.ts$/,
     /* ヘッドレス（画面なし）で高速実行 */
     use: {
         headless: true,

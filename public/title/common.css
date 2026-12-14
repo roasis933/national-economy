@@ -87,3 +87,15 @@ html.title-paused *, html.title-paused *::before, html.title-paused *::after { a
   .plate { white-space: nowrap; height: 44px; min-height: 44px; padding: 0 16px; font-size: 14px; }
   .plate.primary { height: 48px; padding: 0 22px; font-size: 16px; }
 }
+
+/* Embedded in a single action. Parent owns all navigation and focus. */
+html.scene :is(.logo,.gear,.menu,.side,.shade,.eras,.era-card,.hint,.toast,.wp .name,.wp .sub){display:none!important}
+html.scene .wall{left:-8vw;opacity:1}
+html.scene .street{bottom:24vh}
+html.scene .row{top:20vh}
+html.scene .wp{width:min(29vh,20vw)}
+html.scene .slot{pointer-events:none}
+html.scene .deck{right:2vw}
+html.scene .hand{opacity:0}
+html.scene .pool{bottom:6vh}
+@media(prefers-reduced-motion:reduce){html.scene *{animation-play-state:paused!important;transition:none!important}}

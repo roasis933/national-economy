@@ -68,6 +68,9 @@ class SoundManager {
 
     constructor() {
         // LocalStorageから設定をロード
+        const trackId = localStorage.getItem('ne_bgm_track');
+        const trackIndex = this.bgmTracks.findIndex(t => t.id === trackId);
+        if (trackIndex >= 0) this.currentBgmIndex = trackIndex;
         const savedMute = localStorage.getItem('ne_muted');
         if (savedMute !== null) this.isMuted = savedMute === 'true';
 

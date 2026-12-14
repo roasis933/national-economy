@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ja">
 <head>
+<script>if(window.parent !== window) document.documentElement.classList.add('scene')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -219,6 +220,7 @@
   let timers = [];
   const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   function showEra(k) {
+    if (document.documentElement.classList.contains('scene')) return;
     if (k === cur) return;
     const first = cur < 0;
     cur = k;
@@ -245,8 +247,17 @@
   const total = STEP * ERAS.length;
   let t0 = 0;
   let previousFrame = 0;
+  let waiting = false;
+  function resumeScene() {
+    if (!waiting || window.titlePaused || document.hidden) return;
+    waiting = false;
+    if (t0 && previousFrame) t0 += performance.now() - previousFrame;
+    requestAnimationFrame(frame);
+  }
+  document.addEventListener('visibilitychange', resumeScene);
+  window.addEventListener('title-resume', resumeScene);
   function frame(now) {
-    if (window.titlePaused || document.hidden) { if (t0 && previousFrame) t0 += now - previousFrame; previousFrame = now; requestAnimationFrame(frame); return; }
+    if (window.titlePaused || document.hidden) { waiting = true; return; }
     previousFrame = now;
     if (!t0) t0 = now;
     const t = now - t0;

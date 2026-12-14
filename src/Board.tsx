@@ -1878,7 +1878,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 } else if (cpuConfig.mecenatLearned && G.version === 'mecenat') {
                     action = chooseMecenatMove(cpuConfig.mecenatLearned.net, G, activePid);
                 } else {
-                    action = decideCPUMove(G, activePid, cpuConfig.difficulty);
+                    action = decideCPUMove(G, activePid, cpuConfig.difficultyBySeat?.[activePid] ?? cpuConfig.difficulty);
                 }
             } catch (error) {
                 if (!cpuConfig.learned && !cpuConfig.mecenatLearned) throw error;
@@ -3001,7 +3001,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 </div>
 
                 {/* 設定・モーダル系 */}
-                {showSettings && <SettingsPanel onClose={() => { setShowSettings(false); setMuted(soundManager.getSettings().isMuted); }} />}
+                {showSettings && <SettingsPanel edition={rawG.version} onClose={() => { setShowSettings(false); setMuted(soundManager.getSettings().isMuted); }} />}
                 {showCpuSettings && <CPUSettings onClose={() => setShowCpuSettings(false)} />}
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
