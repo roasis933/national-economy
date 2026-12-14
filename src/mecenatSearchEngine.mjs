@@ -1,4 +1,4 @@
-// Generated from glory-rl 394c6ff with scripts/import-mecenat-search.mjs.
+// Generated from glory-rl 2ad5873 with scripts/import-mecenat-search.mjs.
 var __defProp = Object.defineProperty;
 var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
@@ -5999,7 +5999,7 @@ function searchDecide(match, net, options, rng) {
     return Math.sqrt(d.reduce((s, v) => s + (v - m) ** 2, 0) / (gainN[i] - 1) / gainN[i]);
   });
   const value = samples[best].reduce((s, v) => s + v, 0) / Math.max(samples[best].length, 1);
-  return { index: best, logProb: 0, value, searched: true, gains, gainSe, gainN, rollouts };
+  return { index: best, logProb: 0, value, searched: true, policyIndex: plain.index, gains, gainSe, gainN, rollouts };
 }
 export {
   DeterminizeError,

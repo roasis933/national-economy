@@ -1,5 +1,5 @@
 // メセナの先読み（研究側 glory-rl の mecenat/match.ts・search.ts・policy.ts）を、ブラウザ用の1ファイルにまとめる。
-// 研究の採用版（394c6ff、docs/research-log.md 2026-12-14 M3）をそのまま使い、手で書き換えない。
+// 研究の採用版（2ad5873、M4b：64 世界。コードは 394c6ff と同じで、search.ts の戻り値に policyIndex が足されただけ）をそのまま使い、手で書き換えない。
 // ブラウザ向けに変えるのは次の2つだけ（Glory の import-learned-search.mjs と同じ考え方）。
 //   1. policy.ts の Buffer を atob と DataView に置き換える。
 //   2. MecenatMatch に replayAcceptedMove を足す。Web で受け付けた手（取り消し・選び直しなど、研究の合法手の一覧に
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
-export const MECENAT_SEARCH_REVISION = '394c6ff';
+export const MECENAT_SEARCH_REVISION = '2ad5873';
 const gitFile = (repo, file) => execFileSync('git', ['-C', repo, 'show', `${MECENAT_SEARCH_REVISION}:${file}`]);
 
 async function replaceSource(temp, file, before, after) {

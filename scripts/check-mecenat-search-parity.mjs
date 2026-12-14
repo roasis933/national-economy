@@ -1,9 +1,9 @@
-// メセナの上達モード（先読み）の一致確認。研究側 glory-rl の採用版（394c6ff）の mecenat/search.ts・match.ts・policy.ts と、
+// メセナの上達モード（先読み）の一致確認。研究側 glory-rl の採用版（2ad5873、64 世界）の mecenat/search.ts・match.ts・policy.ts と、
 // Web の src/mecenatAssistAnalysis.ts（＋写し src/mecenatSearchEngine.mjs）を比べる。
 //  1. 写しが、研究の採用版から作り直したものと同じ（手で書き換えていない）。
 //  2. 記録した手の打ち直し（replayAcceptedMove）が、研究の step() と同じ局面・同じ混ぜ直しの追跡・同じ世界を作る。
 //  3. 同じ局面・同じ探索の乱数で、Web の調べ物が研究の searchDecide と、選ぶ手・gains・gainSe・gainN・
-//     ロールアウトの数まで一致する（刈り込みで早く終わる局面・32 世界まで調べる局面・第一候補から離れる局面・
+//     ロールアウトの数まで一致する（刈り込みで早く終わる局面・64 世界まで調べる局面・第一候補から離れる局面・
 //     混ぜ直しの後の局面を含む）。
 //  4. 隠れた情報（相手の手札・山札の順と中身・配りの乱数）を変えても、Web の調べ物の結果は変わらない。
 // 使い方：node scripts/check-mecenat-search-parity.mjs [../glory-rl]
@@ -51,7 +51,7 @@ try {
     const refNet = ref.loadNet(spec);
     const webNet = web.engineLoadNet(spec);
     const opts = { ...web.MECENAT_SEARCH_OPTIONS, phases: [...web.MECENAT_SEARCH_OPTIONS.phases], stages: [...web.MECENAT_SEARCH_OPTIONS.stages] };
-    assert.deepEqual(opts, { worlds: 32, phases: ['work'], margin: 2, topk: 4, minWorlds: 8, stages: [16] }, 'adopted settings');
+    assert.deepEqual(opts, { worlds: 64, phases: ['work'], margin: 2, topk: 4, minWorlds: 8, stages: [16, 32] }, 'adopted settings');
 
     const runJob = (match, request, rng) => {
         const job = new web.MecenatAssistJob(request, match, webNet, rng);

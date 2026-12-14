@@ -1,6 +1,6 @@
 // メセナの上達モード：ヒント（推奨と、その根拠・見積もり）・一手ごとの判定・対局後の振り返り。
 // Glory の上達モード（AssistLayer.tsx）と同じ見た目の部品に、メセナの先読みの区別を足したもの。
-//  - 推奨は、研究で採用した先読み（Bronze ＋ 32 世界）が選ぶ手。Bronze の第一候補から離れるのは、順位報酬の対の差が
+//  - 推奨は、研究で採用した先読み（Bronze ＋ 64 世界）が選ぶ手。Bronze の第一候補から離れるのは、順位報酬の対の差が
 //    ぶれ（標準誤差）の2倍を超えたときだけ。1位の割合は「見積もり」として分けて出し、推奨の根拠には使わない。
 //  - 途中で打ち切った手は、世界の数を添えて薄く出す。最後まで調べた手とは数字を並べない。
 //  - 先読みの対象外の手・労働フェーズ以外は、先読みしていないとだけ書く（方策の推し度で並べた表示はしない）。
@@ -382,7 +382,7 @@ export function MecenatReview({ assist, onClose }: { assist: MecenatAssistState;
                     <h2>振り返り</h2>
                     <button type="button" className="btn-ghost" onClick={onClose}>閉じる</button>
                 </header>
-                <p className="assist-note">労働フェーズの手を、Bronze の先読み（最大32世界）で調べた結果です。判定は、推奨の手と同じ世界どうしで比べた平均順位の差で決めます。</p>
+                <p className="assist-note">労働フェーズの手を、Bronze の先読み（最大64世界）で調べた結果です。判定は、推奨の手と同じ世界どうしで比べた平均順位の差で決めます。</p>
                 {searched.some(p => !assist.finished[p]) && (
                     <p className="assist-note">先読みの残り {searched.filter(p => !assist.finished[p]).length} 場面を調べています…</p>
                 )}

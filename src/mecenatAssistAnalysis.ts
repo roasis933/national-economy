@@ -1,4 +1,4 @@
-// メセナの上達モード：あなたの手番の局面を、研究で採用した先読み（glory-rl 394c6ff の mecenat/search.ts）で調べる。
+// メセナの上達モード：あなたの手番の局面を、研究で採用した先読み（glory-rl 2ad5873 の mecenat/search.ts）で調べる。
 // Web Worker の中で動く。研究の searchDecide と同じ順番で世界を引き、同じ候補を同じ順に調べ、同じ規則で刈り込み・推奨を
 // 決める（scripts/check-mecenat-search-parity.mjs で一致を確かめる）。違うのは次の2点だけで、推奨の選び方は変えない。
 //   1. 1世界ずつ進める（途中経過を返し、合間にほかのメッセージを受け取れるように）。
@@ -10,9 +10,9 @@ import type { MecenatRecordedAction } from './mecenatRecord';
 type Move = [string, (string | number)?];
 type Runtime = { rng: number; uid: number };
 
-/** 研究で採用した設定（docs/research-log.md 2026-12-14 M3、Bronze ＋ 32 世界） */
+/** 研究で採用した設定（glory-rl 2ad5873 M4b、Bronze ＋ 64 世界。刈り込みは 8・16・32 世界の時点） */
 export const MECENAT_SEARCH_OPTIONS = {
-    worlds: 32, phases: ['work'], margin: 2, topk: 4, minWorlds: 8, stages: [16],
+    worlds: 64, phases: ['work'], margin: 2, topk: 4, minWorlds: 8, stages: [16, 32],
 } as const;
 
 export interface MecenatAssistRequest {
