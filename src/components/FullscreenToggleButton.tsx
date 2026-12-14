@@ -40,7 +40,7 @@ export function FullscreenToggleButton({
                 target?.webkitRequestFullscreen
             )
         ));
-        setShowFallbackButton(shouldUseIPhoneFallback);
+        setShowFallbackButton(false);
     }, [targetRef]);
 
     useEffect(() => {

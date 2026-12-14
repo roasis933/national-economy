@@ -725,26 +725,18 @@ function RulesScreen({ onBack }: { onBack: () => void }) {
     };
 
     return (
-        <div className="game-bg rules-screen phone-text" style={{ minHeight: '100vh', overflowY: 'auto', padding: '20px 16px 32px' }}>
+        <div className="game-bg rules-screen rules-landscape phone-text">
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
-            <div className="animate-slide-up" style={{ margin: '0 auto', width: '100%' }}>
-                <div className="rules-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-                    <button className="rules-back" onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
-                        background: 'none',
-                        border: '1px solid var(--glass-border)',
-                        borderRadius: 999,
-                        color: 'var(--text-secondary)',
-                        cursor: 'pointer',
-                        padding: '8px 14px',
-                        fontSize: 'var(--fs-xl)',
-                    }}>
+            <div className="animate-slide-up rules-landscape-inner">
+                <div className="rules-header">
+                    <button type="button" className="rules-back" onClick={() => { soundManager.playSFX('click'); onBack(); }}>
                         ← 戻る
                     </button>
-                    <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: 'var(--fs-4xl)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <h1>
                         <IconClipboard size={'1em'} /> 遊び方
                     </h1>
-                    <div style={{ width: 76, textAlign: 'right', color: 'var(--gold-light)', fontSize: 'var(--fs-2xl)', fontWeight: 800 }}>
-                        {pageIndex + 1}/{RULE_PAGES.length}
+                    <div className="rules-count">
+                        {pageIndex + 1} / {RULE_PAGES.length}
                     </div>
                 </div>
 
@@ -875,6 +867,22 @@ function LocalSetupScreen({ onStart, onBack }: {
         onStart(numPlayers, version, { enabled: false, cpuPlayers: [], difficulty: 'heuristic', moveDelay: cpuMoveDelay });
     };
 
+    const selectVersion = (nextVersion: GameVersion) => {
+        soundManager.playSFX('click');
+        setVersion(nextVersion);
+        if (nextVersion !== 'glory' && opponent === 'learned') {
+            setOpponent('cpu');
+        }
+    };
+
+    const selectOpponent = (nextOpponent: 'learned' | 'cpu' | 'passplay') => {
+        soundManager.playSFX('click');
+        setOpponent(nextOpponent);
+        if (nextOpponent === 'learned') {
+            setVersion('glory');
+        }
+    };
+
     return (
         <div className="game-bg local-setup-screen" style={{ position: 'relative', display: 'flex', flexDirection: 'column' as const, overflow: 'auto' }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
@@ -887,102 +895,118 @@ function LocalSetupScreen({ onStart, onBack }: {
             <div className="local-setup-content">
                 <div className={`local-setup-card local-setup-card-${opponent === 'learned' ? 'learned' : 'passplay'}`}>
                     <div className="local-setup-lead">
-                        <div className="local-ai-options" role="group" aria-label="対戦形式">
-                            <button type="button" className="btn-ghost" aria-label={`${LEARNED_MODEL_NICKNAME} と対戦`} aria-pressed={opponent === 'learned'}
-                                disabled={loading} onClick={() => setOpponent('learned')}><span className="nw">{LEARNED_MODEL_NICKNAME}</span> <span className="nw">と対戦</span></button>
-                            <button type="button" className="btn-ghost" aria-label="CPU と対戦" aria-pressed={opponent === 'cpu'}
-                                disabled={loading} onClick={() => setOpponent('cpu')}><span className="nw">CPU</span> <span className="nw">と対戦</span></button>
-                            <button type="button" className="btn-ghost" aria-label="みんなで対戦" aria-pressed={opponent === 'passplay'}
-                                disabled={loading} onClick={() => setOpponent('passplay')}><span className="nw">みんなで</span><span className="nw">対戦</span></button>
+                        <div className="local-field">
+                            <span className="local-field-label">ゲームの版</span>
+                            <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
+                                <button type="button" className="btn-ghost" aria-label="Basic（基本）" aria-pressed={version === 'base'}
+                                    disabled={loading} onClick={() => selectVersion('base')}>
+                                    <span className="seg-main">Basic</span><span className="seg-sub">基本</span>
+                                </button>
+                                <button type="button" className="btn-ghost" aria-label="Mécénat（メセナ）" aria-pressed={version === 'mecenat'}
+                                    disabled={loading} onClick={() => selectVersion('mecenat')}>
+                                    <span className="seg-main">Mécénat</span><span className="seg-sub">メセナ</span>
+                                </button>
+                                <button type="button" className="btn-ghost" aria-label="Glory（拡張）" aria-pressed={version === 'glory'}
+                                    disabled={loading} onClick={() => selectVersion('glory')}>
+                                    <span className="seg-main">Glory</span><span className="seg-sub">拡張</span>
+                                </button>
+                            </div>
                         </div>
-                        {opponent === 'learned' ? (
-                            <div className="local-ai-summary">
-                                <span className="local-ai-badge">Glory・4人戦 · AI {LEARNED_MODEL_NICKNAME}</span>
-                                <p className="local-ai-matchup">P1があなた、P2〜P4が強化学習AI「{LEARNED_MODEL_NICKNAME}」です。</p>
-                                {savedReplay && <button type="button" className="btn-ghost local-replay-btn" onClick={() => downloadLearnedReplay(savedReplay)}>
-                                    前の対局ログを書き出す
-                                </button>}
+
+                        <div className="local-field">
+                            <span className="local-field-label">対戦形式</span>
+                            <div className="local-ai-options" role="group" aria-label="対戦形式">
+                                <button type="button" className="btn-ghost" aria-label={`${LEARNED_MODEL_NICKNAME} と対戦`} aria-pressed={opponent === 'learned'}
+                                    disabled={loading} onClick={() => selectOpponent('learned')}>
+                                    <span className="seg-main">{LEARNED_MODEL_NICKNAME}</span>
+                                    <span className="seg-sub">学習AI・Glory</span>
+                                </button>
+                                <button type="button" className="btn-ghost" aria-label="CPU と対戦" aria-pressed={opponent === 'cpu'}
+                                    disabled={loading} onClick={() => selectOpponent('cpu')}>
+                                    <span className="seg-main">CPU と対戦</span>
+                                    <span className="seg-sub">{version === 'mecenat' ? '従来 / 学習AI' : '従来CPU'}</span>
+                                </button>
+                                <button type="button" className="btn-ghost" aria-label="みんなで対戦" aria-pressed={opponent === 'passplay'}
+                                    disabled={loading} onClick={() => selectOpponent('passplay')}>
+                                    <span className="seg-main">みんなで対戦</span>
+                                    <span className="seg-sub">1台で2〜4人</span>
+                                </button>
                             </div>
-                        ) : opponent === 'cpu' ? (
-                            <div className="local-ai-summary">
-                                <span className="local-ai-badge">CPU対戦 · Basic / Mécénat / Glory</span>
-                                <p className="local-ai-matchup">P1があなた、P2〜P{numPlayers}がCPUです。メセナや基本版も1人で遊べます。</p>
-                            </div>
-                        ) : (
-                            <div className="local-ai-summary">
-                                <span className="local-ai-badge">オフライン対戦</span>
-                                <p className="local-ai-matchup">1台の端末を順番に回して、人間同士で遊びます。</p>
-                            </div>
-                        )}
+                        </div>
+
+                        <div className="local-ai-summary">
+                            {opponent === 'learned' ? (
+                                <>
+                                    <p className="local-ai-matchup">P1があなた、P2〜P4が強化学習AI「{LEARNED_MODEL_NICKNAME}」です。</p>
+                                    {savedReplay && <button type="button" className="btn-ghost local-replay-btn" onClick={() => downloadLearnedReplay(savedReplay)}>
+                                        前の対局ログを書き出す
+                                    </button>}
+                                </>
+                            ) : opponent === 'cpu' ? (
+                                <p className="local-ai-matchup">
+                                    {useCopper
+                                        ? `P1があなた、P2〜P4が強化学習AI「${mecenatModel!.nickname}」の4人戦です。`
+                                        : `P1があなた、P2〜P${numPlayers}が従来のCPUです。`}
+                                </p>
+                            ) : (
+                                <p className="local-ai-matchup">1台の端末を順番に回して、{numPlayers}人で対戦します。</p>
+                            )}
+                        </div>
                     </div>
 
                     {opponent === 'learned' ? (
                         <div className="local-ai-settings">
                             <div className="local-field">
-                                <span className="local-field-label">AIの強さ</span>
+                                <span className="local-field-label">強さ</span>
                                 <div className="local-seg-row" role="group" aria-label="探索モード">
                                     <button type="button" className="btn-ghost" aria-label="速い（探索なし）" aria-pressed={!searchEnabled}
-                                        disabled={loading} onClick={() => setSearchEnabled(false)}><span className="nw">速い</span><span className="nw">（探索なし）</span></button>
+                                        disabled={loading} onClick={() => setSearchEnabled(false)}>
+                                        <span className="seg-main">速い</span><span className="seg-sub">探索なし</span>
+                                    </button>
                                     <button type="button" className="btn-ghost" aria-label="強い（先読みあり）" aria-pressed={searchEnabled}
-                                        disabled={loading} onClick={() => setSearchEnabled(true)}><span className="nw">強い</span><span className="nw">（先読みあり）</span></button>
+                                        disabled={loading} onClick={() => setSearchEnabled(true)}>
+                                        <span className="seg-main">強い</span><span className="seg-sub">先読みあり</span>
+                                    </button>
                                 </div>
                             </div>
-                            {searchEnabled ? (
-                                <p className="local-ai-note">労働者を置く前に先を読みます。研究版と局面が合わない手番では、探索なしで打ちます。</p>
-                            ) : (
-                                <label className="local-field">
-                                    <span className="local-field-label">AIの手の選び方</span>
-                                    <select value={selection} aria-label="AIの手の選び方" onChange={event => setSelection(event.target.value as LearnedSelection)}>
-                                        <option value="argmax">最有力の手を選ぶ</option>
-                                        <option value="sample">評価に応じて抽選する</option>
-                                    </select>
-                                </label>
-                            )}
                             <div className="local-field">
-                                <span className="local-field-label">上達モード</span>
+                                <span className="local-field-label">上達モード（ヒント）</span>
                                 <div className="local-seg-row" role="group" aria-label="上達モード">
                                     <button type="button" className="btn-ghost" aria-pressed={!assist}
                                         disabled={loading} onClick={() => setAssist(false)}>オフ</button>
                                     <button type="button" className="btn-ghost" aria-pressed={assist}
                                         disabled={loading} onClick={() => setAssist(true)}>オン</button>
                                 </div>
-                                {assist && <p className="local-ai-note">候補のカードに勝率が出ます。一手ごとの判定と、対局後の振り返りもあります。</p>}
+                                {assist && <p className="local-ai-note">候補に勝率を表示し、一手ごとの判定と振り返りが見られます。</p>}
                             </div>
-                            <label className="local-field">
-                                <span className="local-field-label-row">
-                                    <span>AIの追加待ち時間</span>
-                                    <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
-                                </span>
-                                <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
-                                    onChange={event => setCpuMoveDelay(Number(event.target.value))} />
-                            </label>
+                            <div className="local-advanced">
+                                <span className="local-advanced-title">詳細設定</span>
+                                {searchEnabled ? (
+                                    <p className="local-ai-note">配置前に先読みします（局面不一致時は探索なし）。</p>
+                                ) : (
+                                    <label className="local-field local-field-inline">
+                                        <span className="local-field-label">AIの手の選び方</span>
+                                        <select value={selection} aria-label="AIの手の選び方" onChange={event => setSelection(event.target.value as LearnedSelection)}>
+                                            <option value="argmax">最有力の手を選ぶ</option>
+                                            <option value="sample">評価に応じて抽選する</option>
+                                        </select>
+                                    </label>
+                                )}
+                                <label className="local-field local-field-compact">
+                                    <span className="local-field-label-row">
+                                        <span>AIの追加待ち時間</span>
+                                        <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
+                                    </span>
+                                    <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
+                                        onChange={event => setCpuMoveDelay(Number(event.target.value))} />
+                                </label>
+                            </div>
                         </div>
                     ) : (
                         <div className="local-passplay-settings">
-                            <div className="local-field">
-                                <span className="local-field-label">プレイヤー数</span>
-                                <div className="local-seg-row" role="group" aria-label="プレイヤー数">
-                                    {[2, 3, 4].map(n => (
-                                        <button key={n} type="button" className="btn-ghost" aria-pressed={useCopper ? n === 4 : numPlayers === n}
-                                            disabled={useCopper && n !== 4}
-                                            onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}>{n}人</button>
-                                    ))}
-                                </div>
-                            </div>
-                            <div className="local-field">
-                                <span className="local-field-label">ゲームバージョン</span>
-                                <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
-                                    <button type="button" className="btn-ghost" aria-label="Basic（基本）" aria-pressed={version === 'base'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}><span className="nw">Basic</span><span className="nw">（基本）</span></button>
-                                    <button type="button" className="btn-ghost" aria-label="Mécénat（メセナ）" aria-pressed={version === 'mecenat'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}><span className="nw">Mécénat</span><span className="nw">（メセナ）</span></button>
-                                    <button type="button" className="btn-ghost" aria-label="Glory（拡張）" aria-pressed={version === 'glory'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}><span className="nw">Glory</span><span className="nw">（拡張）</span></button>
-                                </div>
-                            </div>
                             {opponent === 'cpu' && version === 'mecenat' && (
                                 <div className="local-field">
-                                    <span className="local-field-label">メセナの相手（強さ）</span>
+                                    <span className="local-field-label">強さ</span>
                                     <div className="local-seg-row local-seg-strength" role="group" aria-label="メセナの相手">
                                         {([
                                             ['classic', 'やさしい', '従来のCPU'],
@@ -991,27 +1015,39 @@ function LocalSetupScreen({ onStart, onBack }: {
                                         ] as const).map(([id, level, name]) => (
                                             <button key={id} type="button" className="btn-ghost" aria-label={`${level}：${name}`} aria-pressed={mecenatOpponent === id}
                                                 disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent(id); }}>
-                                                <span className="seg-level">{level}</span><span className="seg-name">{name}</span>
+                                                <span className="seg-main">{level}</span><span className="seg-sub">{name}</span>
                                             </button>
                                         ))}
                                     </div>
-                                    {mecenatModel && <p className="local-ai-note">P2〜P4を強化学習AI「{mecenatModel.nickname}」が打ちます。4人戦で遊びます。{mecenatModel.id === 'bronze' && 'Copper を学習で鍛え直した、いちばん強い相手です。'}</p>}
                                 </div>
                             )}
+                            {opponent === 'cpu' && !useCopper && (
+                                <div className="local-field">
+                                    <span className="local-field-label">CPUの強さ</span>
+                                    <div className="local-seg-row" role="group" aria-label="CPUの強さ">
+                                        <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'random'}
+                                            onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('random'); }}>標準</button>
+                                        <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'heuristic'}
+                                            onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('heuristic'); }}>上級</button>
+                                        <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'strategic'}
+                                            onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('strategic'); }}>戦略</button>
+                                    </div>
+                                </div>
+                            )}
+                            <div className="local-field">
+                                <span className="local-field-label">プレイヤー数{useCopper ? '（学習AIは4人固定）' : ''}</span>
+                                <div className="local-seg-row" role="group" aria-label="プレイヤー数">
+                                    {[2, 3, 4].map(n => (
+                                        <button key={n} type="button" className="btn-ghost" aria-pressed={useCopper ? n === 4 : numPlayers === n}
+                                            disabled={useCopper && n !== 4}
+                                            onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}>{n}人</button>
+                                    ))}
+                                </div>
+                            </div>
                             {opponent === 'cpu' && (
-                                <>
-                                    {!useCopper && <div className="local-field">
-                                        <span className="local-field-label">CPUの強さ</span>
-                                        <div className="local-seg-row" role="group" aria-label="CPUの強さ">
-                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'random'}
-                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('random'); }}>標準</button>
-                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'heuristic'}
-                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('heuristic'); }}>上級</button>
-                                            <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'strategic'}
-                                                onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('strategic'); }}>戦略</button>
-                                        </div>
-                                    </div>}
-                                    <label className="local-field">
+                                <div className="local-advanced">
+                                    <span className="local-advanced-title">詳細設定</span>
+                                    <label className="local-field local-field-compact">
                                         <span className="local-field-label-row">
                                             <span>CPUの追加待ち時間</span>
                                             <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
@@ -1019,7 +1055,7 @@ function LocalSetupScreen({ onStart, onBack }: {
                                         <input type="range" min={0} max={2000} step={50} value={cpuMoveDelay}
                                             onChange={event => setCpuMoveDelay(Number(event.target.value))} />
                                     </label>
-                                </>
+                                </div>
                             )}
                         </div>
                     )}
@@ -1044,25 +1080,22 @@ function LocalSetupScreen({ onStart, onBack }: {
 // ============================================================
 function OnlineMenuScreen({ onHost, onJoin, onBack }: { onHost: () => void; onJoin: () => void; onBack: () => void }) {
     return (
-        <div className="game-bg local-setup-screen phone-text" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', padding: 16 }}>
+        <div className="game-bg local-setup-screen online-screen phone-text">
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
-            <div className="animate-slide-up" style={{ maxWidth: 420, width: '100%' }}>
-                <div className="local-setup-title" style={{ textAlign: 'center', marginBottom: 20 }}>
-                    <LogoFactory size={"calc(var(--fs) * 5.2)"} color="#d9b45f" />
-                    <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 800, marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconGlobe size={'1em'} /> オンライン対戦</h1>
-                    <p style={{ color: '#a89c86', fontSize: 'var(--fs-xl2)', marginTop: 4 }}>PeerJS P2P接続</p>
+            <div className="animate-slide-up online-shell">
+                <div className="local-setup-title online-title">
+                    <LogoFactory size={"40px"} color="#d9b45f" />
+                    <h1><IconGlobe size={'1em'} /> オンライン対戦</h1>
+                    <p className="online-subtitle">ルームIDを共有して2〜4人で対戦</p>
                 </div>
-                <div className="local-setup-card" style={{ padding: 20, display: 'flex', flexDirection: 'column' as const, gap: 12, width: '100%' }}>
-                    <button type="button" onClick={onHost} className="local-setup-start" style={{ width: '100%', padding: '12px 0' }}>
+                <div className="local-setup-card online-card">
+                    <button type="button" onClick={() => { soundManager.playSFX('click'); onHost(); }} className="local-setup-start online-primary-btn">
                         <IconHome size={'1em'} /> ゲームを作成（ホスト）
                     </button>
-                    <button type="button" onClick={onJoin} className="local-setup-back" style={{ width: '100%', padding: '12px 0' }}>
+                    <button type="button" onClick={() => { soundManager.playSFX('click'); onJoin(); }} className="local-setup-back online-secondary-btn">
                         <IconLink size={'1em'} /> ゲームに参加
                     </button>
-                    <button type="button" onClick={onBack} style={{
-                        background: 'none', border: 'none', color: '#a89c86',
-                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 4, minHeight: 44,
-                    }}>
+                    <button type="button" onClick={() => { soundManager.playSFX('click'); onBack(); }} className="online-text-back">
                         ← メニューに戻る
                     </button>
                 </div>
@@ -1359,126 +1392,105 @@ function HostLobby({ onBack }: { onBack: () => void }) {
     };
 
     return (
-        <div className="game-bg phone-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16, overflowY: 'auto' }}>
-            <div className="animate-slide-up" style={{ maxWidth: 480, width: '100%' }}>
-                <div style={{ textAlign: 'center', marginBottom: 24 }}>
-                    <LogoFactory size={"calc(var(--fs) * 6.67)"} color="var(--gold)" />
-                    <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--text-primary)', marginTop: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconHome size={'1em'} /> ホストロビー</h1>
+        <div className="game-bg local-setup-screen online-screen phone-text">
+            <div className="animate-slide-up online-shell online-shell-wide">
+                <div className="local-setup-title online-title">
+                    <h1><IconHome size={'1em'} /> ホストロビー</h1>
+                    <p className="online-status">状態：<span>{status}</span></p>
                 </div>
 
-                <div className="glass-card" style={{ padding: 24, marginBottom: 16 }}>
-                    {/* ステータスとPeer ID */}
-                    <div style={{ marginBottom: 16 }}>
-                        <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xl2)' }}>ステータス: </span>
-                        <span style={{ color: 'var(--teal)', fontSize: 'var(--fs-xl3)', fontWeight: 600 }}>{status}</span>
-                    </div>
-
-                    <div style={{ marginBottom: 16 }}>
-                        <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-xl)', marginBottom: 6 }}>あなたの名前</div>
+                <div className="local-setup-card online-card">
+                    <label className="local-field">
+                        <span className="local-field-label">あなたの名前</span>
                         <input
                             type="text"
+                            className="online-input"
                             value={hostName}
                             onChange={e => setHostName(e.target.value)}
                             placeholder="プレイヤー名を入力"
                             maxLength={20}
-                            style={{
-                                width: '100%',
-                                background: 'rgba(255,255,255,0.05)',
-                                border: '1px solid var(--glass-border)',
-                                borderRadius: 12,
-                                padding: '12px 16px',
-                                color: 'var(--text-primary)',
-                                textAlign: 'center',
-                                fontSize: 'var(--fs-2xl)',
-                                outline: 'none',
-                            }}
                         />
-                    </div>
+                    </label>
 
                     {peerID && (
-                        <div style={{ background: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: 16, marginBottom: 16 }}>
-                            <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-xl)', marginBottom: 6 }}>Room ID</div>
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                                <code style={{ color: 'var(--gold)', fontSize: 'var(--fs-xl2)', fontFamily: 'monospace', flex: 1, wordBreak: 'break-all' as const }}>{peerID}</code>
-                                <button onClick={() => navigator.clipboard.writeText(peerID)} style={{
-                                    background: 'var(--teal)', color: '#000', border: 'none',
-                                    padding: '4px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 'var(--fs-xl)', fontWeight: 700,
-                                }}>
-                                    <IconClipboard size={'1em'} />コピー
+                        <div className="online-room-box">
+                            <span className="local-field-label">ルームID</span>
+                            <div className="online-room-row">
+                                <code className="online-room-code">{peerID}</code>
+                                <button type="button" className="local-setup-back online-copy-btn" onClick={() => navigator.clipboard.writeText(peerID)}>
+                                    <IconClipboard size={'1em'} /> コピー
                                 </button>
                             </div>
                         </div>
                     )}
 
-                    {/* 接続状況 */}
-                    <div style={{ marginBottom: 16 }}>
-                        <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xl2)' }}>接続中: </span>
-                        <span style={{ color: 'var(--teal)', fontWeight: 700 }}>{humanSlots}/{numPlayers}人</span>
-                        <div style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)', marginTop: 4 }}>
-                            <div>
-                                P1: {hostDisplayName}（ホスト） {autoPlay && <IconRobot size={'1em'} />}
-                            </div>
+                    <div className="online-members">
+                        <div className="online-members-head">
+                            <span className="local-field-label">接続中</span>
+                            <strong>{humanSlots} / {numPlayers}人</strong>
+                        </div>
+                        <div className="online-members-list">
+                            <div>P1: {hostDisplayName}（ホスト）{autoPlay && <IconRobot size={'1em'} />}</div>
                             {Array.from({ length: numPlayers - 1 }, (_, i) => {
                                 const pid = String(i + 1);
                                 const guest = connectedPlayers[pid];
                                 return (
                                     <div key={pid}>
-                                        P{i + 2}: {guest ? `${guest.name} 接続済み ✅` : '待機中...'}
+                                        P{i + 2}: {guest ? `${guest.name}（接続済み）` : '待機中…'}
                                     </div>
                                 );
                             })}
                         </div>
                     </div>
-                </div>
 
-                {/* ゲーム設定（ホットシートと同一のUI、CPU設定は非表示） */}
-                <div className="glass-card" style={{ padding: 24, marginBottom: 16 }}>
-                    <h2 style={{ fontSize: 'var(--fs-2xl)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconGear size={'1em'} /> ゲーム設定</h2>
-                    <GameSettingsPanel
-                        numPlayers={numPlayers} setNumPlayers={handleSetLobbyNumPlayers}
-                        version={version} setVersion={setVersion}
-                        showCpuSettings={false}
-                    />
-                </div>
+                    <div className="local-field">
+                        <span className="local-field-label">プレイヤー数</span>
+                        <div className="local-seg-row" role="group" aria-label="プレイヤー数">
+                            {[2, 3, 4].map(n => (
+                                <button key={n} type="button" className="btn-ghost" aria-pressed={numPlayers === n}
+                                    onClick={() => { soundManager.playSFX('click'); handleSetLobbyNumPlayers(n); }}>{n}人</button>
+                            ))}
+                        </div>
+                    </div>
 
-                {/* ホストオートプレイ */}
-                <div className="glass-card" style={{ padding: 24, marginBottom: 16 }}>
-                    <h2 style={{ fontSize: 'var(--fs-2xl)', fontWeight: 700, color: 'var(--text-primary)', marginBottom: 16, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}><IconRobot size={'1em'} /> ホスト設定</h2>
-                    <div>
-                        <button onClick={() => setAutoPlay(!autoPlay)} style={{
-                            width: '100%', padding: '10px', borderRadius: 10, fontWeight: 700, fontSize: 'var(--fs-xl3)',
-                            background: autoPlay ? 'rgba(139, 92, 246, 0.3)' : 'rgba(255,255,255,0.05)',
-                            color: autoPlay ? '#a78bfa' : 'var(--text-dim)',
-                            border: autoPlay ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid rgba(255,255,255,0.1)',
-                            cursor: 'pointer', transition: 'all 0.2s',
-                        }}>
-                            {autoPlay ? <><IconRobot size={'1em'} /> ホスト自動プレイ: ON</> : <><IconRobot size={'1em'} /> ホスト自動プレイ: OFF</>}
-                        </button>
-                        {autoPlay && <div style={{ fontSize: 'var(--fs-lg)', color: '#a78bfa', marginTop: 4 }}>自分の手番をCPUが自動操作します</div>}
+                    <div className="local-field">
+                        <span className="local-field-label">ゲームの版</span>
+                        <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
+                            <button type="button" className="btn-ghost" aria-pressed={version === 'base'}
+                                onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}>
+                                <span className="seg-main">Basic</span><span className="seg-sub">基本</span>
+                            </button>
+                            <button type="button" className="btn-ghost" aria-pressed={version === 'mecenat'}
+                                onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}>
+                                <span className="seg-main">Mécénat</span><span className="seg-sub">メセナ</span>
+                            </button>
+                            <button type="button" className="btn-ghost" aria-pressed={version === 'glory'}
+                                onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}>
+                                <span className="seg-main">Glory</span><span className="seg-sub">拡張</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="local-field">
+                        <span className="local-field-label">ホスト自動プレイ（CPU代行）</span>
+                        <div className="local-seg-row">
+                            <button type="button" className="btn-ghost" aria-pressed={!autoPlay} onClick={() => setAutoPlay(false)}>オフ</button>
+                            <button type="button" className="btn-ghost" aria-pressed={autoPlay} onClick={() => setAutoPlay(true)}>オン</button>
+                        </div>
+                        {autoPlay && <p className="local-ai-note">自分の手番をCPUが自動操作します。</p>}
                     </div>
                 </div>
 
-                {/* ゲーム開始ボタン */}
-                <button onClick={startGame} disabled={!canStart} style={{
-                    width: '100%', padding: '14px', borderRadius: 12, fontWeight: 700, fontSize: 'var(--fs-3xl)',
-                    background: canStart ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                    color: canStart ? '#000' : 'var(--text-dim)',
-                    border: 'none', cursor: canStart ? 'pointer' : 'not-allowed',
-                    transition: 'all 0.2s',
-                    boxShadow: canStart ? '0 0 15px var(--teal-glow)' : 'none',
-                    marginBottom: 12,
-                }}>
-                    {canStart
-                        ? <><IconRocket size={'1em'} /> ゲーム開始！</>
-                        : `あと${missingCount}人の接続を待っています...`}
-                </button>
-
-                <button onClick={onBack} style={{
-                    background: 'none', border: 'none', color: 'var(--text-dim)',
-                    cursor: 'pointer', fontSize: 'var(--fs-xl2)', display: 'block', margin: '0 auto 24px',
-                }}>
-                    ← 戻る
-                </button>
+                <div className="local-setup-actions online-actions">
+                    <button type="button" onClick={startGame} disabled={!canStart} className="local-setup-start online-primary-btn">
+                        {canStart
+                            ? <><IconRocket size={'1em'} /> ゲーム開始</>
+                            : `あと${missingCount}人の接続を待機中…`}
+                    </button>
+                    <button type="button" onClick={() => { soundManager.playSFX('click'); onBack(); }} className="local-setup-back online-secondary-btn">
+                        ← 戻る
+                    </button>
+                </div>
             </div>
         </div>
     );
@@ -1609,80 +1621,59 @@ function JoinLobby({ onBack }: { onBack: () => void }) {
 
     // 参加画面
     return (
-        <div className="game-bg phone-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16 }}>
+        <div className="game-bg local-setup-screen online-screen phone-text">
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
-            <div className="animate-slide-up" style={{ maxWidth: 420, width: '100%' }}>
-                <div className="glass-card" style={{ padding: 24, textAlign: 'center' }}>
-                    <h1 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 900, color: 'var(--gold)', marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><IconLink size={'1em'} /> ゲームに参加</h1>
+            <div className="animate-slide-up online-shell">
+                <div className="local-setup-title online-title">
+                    <h1><IconLink size={'1em'} /> ゲームに参加</h1>
+                    <p className="online-status">状態：<span>{status}</span></p>
+                </div>
+                <div className="local-setup-card online-card">
+                    <label className="local-field">
+                        <span className="local-field-label">あなたの名前</span>
+                        <input
+                            type="text"
+                            className="online-input"
+                            value={playerName}
+                            onChange={e => setPlayerName(e.target.value)}
+                            placeholder="プレイヤー名を入力"
+                            maxLength={20}
+                        />
+                    </label>
 
-                    <div style={{ marginBottom: 16 }}>
-                        <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xl2)' }}>ステータス: </span>
-                        <span style={{ color: 'var(--teal)', fontSize: 'var(--fs-xl3)', fontWeight: 600 }}>{status}</span>
-                    </div>
+                    <label className="local-field">
+                        <span className="local-field-label">ルームID（4桁）</span>
+                        <input
+                            type="tel"
+                            className="online-input online-input-code"
+                            value={hostID}
+                            onChange={e => setHostID(sanitizeRoomId(e.target.value))}
+                            placeholder="0000"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            maxLength={ROOM_ID_LENGTH}
+                            enterKeyHint="done"
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                        />
+                    </label>
 
-                    <input
-                        type="text"
-                        value={playerName}
-                        onChange={e => setPlayerName(e.target.value)}
-                        placeholder="あなたの名前"
-                        maxLength={20}
-                        style={{
-                            width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--glass-border)',
-                            borderRadius: 12, padding: '12px 16px', color: 'var(--text-primary)',
-                            textAlign: 'center', fontSize: 'var(--fs-2xl)',
-                            marginBottom: 12, outline: 'none',
-                        }}
-                    />
-
-                    <input
-                        type="tel"
-                        value={hostID}
-                        onChange={e => setHostID(sanitizeRoomId(e.target.value))}
-                        placeholder="Room ID"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={ROOM_ID_LENGTH}
-                        enterKeyHint="done"
-                        autoComplete="off"
-                        autoCapitalize="characters"
-                        style={{
-                            width: '100%', background: 'rgba(255,255,255,0.05)', border: '1px solid var(--glass-border)',
-                            borderRadius: 12, padding: '12px 16px', color: 'var(--text-primary)',
-                            textAlign: 'center', fontFamily: 'monospace', fontSize: 'var(--fs-2xl)',
-                            marginBottom: 12, outline: 'none',
-                        }}
-                    />
-
-                    {/* CPUオートプレイ切替（接続前のみ表示） */}
                     {!connected && (
-                        <div style={{ marginBottom: 12 }}>
-                            <button onClick={() => setAutoPlay(!autoPlay)} style={{
-                                width: '100%', padding: '10px', borderRadius: 10, fontWeight: 700, fontSize: 'var(--fs-xl3)',
-                                background: autoPlay ? 'rgba(139, 92, 246, 0.3)' : 'rgba(255,255,255,0.05)',
-                                color: autoPlay ? '#a78bfa' : 'var(--text-dim)',
-                                border: autoPlay ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid rgba(255,255,255,0.1)',
-                                cursor: 'pointer', transition: 'all 0.2s',
-                            }}>
-                                {autoPlay ? <><IconRobot size={'1em'} /> CPUオートプレイ: ON</> : <><IconRobot size={'1em'} /> CPUオートプレイ: OFF</>}
-                            </button>
-                            {autoPlay && <div style={{ fontSize: 'var(--fs-lg)', color: '#a78bfa', marginTop: 4 }}>自分の手番をCPUが自動操作します</div>}
+                        <div className="local-field">
+                            <span className="local-field-label">CPU自動プレイ</span>
+                            <div className="local-seg-row">
+                                <button type="button" className="btn-ghost" aria-pressed={!autoPlay} onClick={() => setAutoPlay(false)}>オフ</button>
+                                <button type="button" className="btn-ghost" aria-pressed={autoPlay} onClick={() => setAutoPlay(true)}>オン</button>
+                            </div>
+                            {autoPlay && <p className="local-ai-note">自分の手番をCPUが自動操作します。</p>}
                         </div>
                     )}
 
-                    <button onClick={connect} disabled={!hostID.trim() || connected} style={{
-                        width: '100%', padding: '12px', borderRadius: 12, fontWeight: 700, fontSize: 'var(--fs-3xl)',
-                        background: (hostID.trim() && !connected) ? 'var(--teal)' : 'rgba(255,255,255,0.05)',
-                        color: (hostID.trim() && !connected) ? '#000' : 'var(--text-dim)',
-                        border: 'none', cursor: (hostID.trim() && !connected) ? 'pointer' : 'not-allowed',
-                        transition: 'all 0.2s',
-                    }}>
+                    <button type="button" onClick={connect} disabled={!hostID.trim() || connected} className="local-setup-start online-primary-btn">
                         {connected ? <><IconCheck size={'1em'} /> 接続済み</> : <><IconLink size={'1em'} /> 接続する</>}
                     </button>
 
-                    <button onClick={onBack} style={{
-                        background: 'none', border: 'none', color: 'var(--text-dim)',
-                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 12,
-                    }}>
+                    <button type="button" onClick={() => { soundManager.playSFX('click'); onBack(); }} className="online-text-back">
                         ← 戻る
                     </button>
                 </div>

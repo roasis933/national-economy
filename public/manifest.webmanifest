@@ -5,11 +5,11 @@
   "description": "National Economy digital board game",
   "start_url": "/national-economy/",
   "scope": "/national-economy/",
-  "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
-  "orientation": "landscape",
-  "background_color": "#050911",
-  "theme_color": "#050911",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen"],
+  "orientation": "any",
+  "background_color": "#17140f",
+  "theme_color": "#17140f",
   "icons": [
     {
       "src": "logo.png",

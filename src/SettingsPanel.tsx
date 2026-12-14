@@ -43,7 +43,7 @@ export function SettingsPanel({ onClose, theme, themeOptions, onThemeChange, tit
                                 onClick={() => { click(); setTab(id); }}>{label}</button>
                         ))}
                     </div>
-                    <button type="button" className="ne-settings-close" onClick={close} autoFocus>閉じる</button>
+                    <button type="button" className="ne-settings-close" onClick={close}>閉じる</button>
                 </header>
 
                 <div className="ne-settings-body">

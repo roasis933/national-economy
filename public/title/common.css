@@ -37,10 +37,11 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
   filter: drop-shadow(0 .25vh 0 #3a2a10) drop-shadow(0 1vh 1.6vh rgba(0,0,0,.6));
 }
 .logo .ed {
-  display: inline-flex; align-items: center; gap: 1.6vh; margin-top: .8vh;
-  font-family: 'Shippori Mincho B1', serif; font-weight: 700; letter-spacing: .5em; color: var(--gold);
+  display: inline-flex; align-items: center; gap: clamp(8px, 1.4vh, 14px); margin-top: .9vh;
+  font-family: 'Shippori Mincho B1', serif; font-weight: 700; letter-spacing: .2em; color: var(--gold);
+  white-space: nowrap;
 }
-.logo .ed::before, .logo .ed::after { content: ''; width: 8vh; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.logo .ed::before, .logo .ed::after { content: ''; width: clamp(18px, 5.5vh, 44px); height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .logo .ed::after { transform: scaleX(-1); }
 .shine { display: inline-block; }
 

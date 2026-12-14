@@ -40,11 +40,11 @@
   --ph-safe-r: max(env(safe-area-inset-right), 16px);
   --ph-top-h: 46px;
   --ph-deck-w: 64px;
-  --ph-opp-w: 158px;
+  --ph-opp-w: 162px;
   --ph-gap: 6px;
-  --ph-wp-h: clamp(58px, calc((100dvh - var(--ph-top-h) - 64px) * 0.54 / 2 - 5px), 84px);
+  --ph-wp-h: clamp(62px, calc((100dvh - var(--ph-top-h) - 56px) * 0.56 / 2 - 4px), 88px);
   --ph-wp-w: calc(var(--ph-wp-h) * 57 / 88);
-  --ph-bld-h: min(74px, 19dvh);
+  --ph-bld-h: min(76px, 20dvh);
   --ph-bld-w: calc(var(--ph-bld-h) * 57 / 88);
   position: fixed;
   inset: 0;
@@ -181,9 +181,11 @@
 }
 
 .ph-turn.mine {
-  color: #f5dfa3;
-  background: #2c2315;
-  border-color: rgba(230, 198, 124, 0.72);
+  color: #fff2cc;
+  background: linear-gradient(180deg, rgba(217, 180, 95, 0.34), rgba(138, 106, 44, 0.28));
+  border-color: rgba(243, 214, 142, 0.92);
+  box-shadow: 0 0 12px rgba(217, 180, 95, 0.25), inset 0 1px 0 rgba(255, 248, 224, 0.22);
+  font-size: 13px;
 }
 
 .ph-turn.garnet {
@@ -543,10 +545,18 @@
 .ph-opp-row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   height: 20px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ph-sub);
+}
+
+.ph-opp-name {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  filter: brightness(1.22);
 }
 
 .ph-opp-cell {
@@ -556,7 +566,7 @@
 }
 
 .ph-opp-cell.zero {
-  opacity: 0.4;
+  display: none;
 }
 
 .ph-opp-workers {
@@ -664,15 +674,32 @@
 }
 
 .game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-section {
-  position: static;
+  position: relative;
   flex: 0 0 auto;
+  min-width: 110px;
   max-width: min(236px, 44%);
-  min-width: 0;
   display: block;
   padding: 0;
   border: none;
   background: none;
   overflow: visible;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape:not(.phone-portrait) .my-buildings-section:not(:has(.building-card-in-field)) {
+  border-radius: 6px;
+  background: rgba(12, 9, 6, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(217, 180, 95, 0.16);
+  display: grid;
+  place-items: center;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape:not(.phone-portrait) .my-buildings-section:not(:has(.building-card-in-field))::after {
+  content: '自分の建物';
+  font-size: 11px;
+  color: var(--ph-sub);
+  opacity: 0.6;
+  letter-spacing: 0.08em;
+  pointer-events: none;
 }
 
 .ph-field-label {
@@ -1049,47 +1076,70 @@
   min-width: 0;
 }
 
-.ph-sheet-text h2 {
-  margin: 0 0 8px;
-  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
-  font-weight: 800;
-  font-size: 22px;
-  color: #f4ead6;
+.ph-sheet-text h2,
+.ph-sheet-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .ph-sheet-body p {
-  margin: 0 0 8px;
-  font-size: 15.5px;
-  line-height: 1.65;
-  color: #f4ead6;
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #cbbda6;
+}
+
+/* カード効果内の派手な装飾色を黒・金トーンに調和させる */
+.ph-sheet-body * {
+  color: inherit !important;
+}
+.ph-sheet-body strong,
+.ph-sheet-body b {
+  color: #f3d68e !important;
+  font-weight: 700;
 }
 
 .ph-sheet-stats {
-  color: #e6c67c;
+  color: #e6c67c !important;
+  font-size: 13px !important;
   font-weight: 700;
 }
 
 .ph-sheet-status {
-  margin: 10px 0 0;
-  font-size: 14.5px;
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 180, 95, 0.36);
+  background: rgba(217, 180, 95, 0.12);
+  font-size: 13px;
   font-weight: 700;
-  color: #f4ead6;
+  color: #f3d68e;
 }
 
 .ph-sheet-status.muted {
+  border-color: rgba(242, 138, 122, 0.45);
+  background: rgba(242, 138, 122, 0.12);
   color: #f28a7a;
 }
 
 .ph-sheet-buttons {
   display: flex;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
 .ph-btn {
   min-height: 44px;
   min-width: 88px;
-  padding: 0 18px;
+  padding: 0 14px;
   border: 0;
   border-radius: 6px;
   background: linear-gradient(180deg, #2a241b, #1a160f);
@@ -1098,6 +1148,7 @@
   font-size: 14px;
   font-weight: 700;
   font-family: inherit;
+  white-space: nowrap;
 }
 
 .ph-btn-primary {
@@ -1479,6 +1530,16 @@
   margin-top: 3px;
 }
 
+.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-cards[data-empty="true"] {
+  height: 6px;
+  margin-top: 0;
+}
+
+.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-cards[data-empty="true"]:has(.ph-opp-shovel) {
+  height: 22px;
+  margin-top: 2px;
+}
+
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-shovel {
   left: -4px;
   top: -6px;
@@ -1752,22 +1813,23 @@
   gap: 3px;
 }
 
-/* 縦向き時のカード詳細シート：縦並びにして読みやすく */
+/* 縦向き時のカード詳細シート：縦並びにしてカード画像を主役に */
 @media (orientation: portrait) and (max-width: 560px) {
   .ph-sheet {
     flex-direction: column;
     text-align: center;
-    gap: 14px;
-    max-width: 340px;
+    gap: 12px;
+    max-width: 344px;
+    padding: 16px 16px 14px;
   }
   .ph-sheet-art {
-    height: min(300px, 42dvh);
-  }
-  .ph-sheet-text h2 {
-    font-size: 21px;
+    height: min(330px, 47dvh);
   }
   .ph-sheet-buttons {
     justify-content: center;
+  }
+  .ph-sheet-buttons .ph-btn {
+    flex: 1 1 0;
   }
   .ph-opp-sheet-head {
     flex-wrap: wrap;

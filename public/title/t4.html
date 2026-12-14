@@ -75,48 +75,24 @@
                        radial-gradient(ellipse 120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.45)); }
 
   /* ロゴ：空に直接置く */
-  .logo { position: fixed; left: 50%; top: 13vh; transform: translateX(-50%); z-index: 4; }
-  .logo h1 { font-size: 12vh; filter: drop-shadow(0 .3vh 0 #3a2a10) drop-shadow(0 0 3vh rgba(0,0,0,.75)) drop-shadow(0 1vh 1.6vh rgba(0,0,0,.6)); }
-  .logo .ed { font-size: 2.6vh; color: var(--gold-hi); text-shadow: 0 0 .6vh #000, 0 0 1.6vh rgba(0,0,0,.9); }
+  .logo { position: fixed; left: 50%; top: max(12vh, calc(var(--title-safe-top, env(safe-area-inset-top)) + 20px)); transform: translateX(-50%); z-index: 4; }
+  .logo h1 { font-size: clamp(32px, 11.5vh, 66px); filter: drop-shadow(0 .3vh 0 #3a2a10) drop-shadow(0 0 3vh rgba(0,0,0,.75)) drop-shadow(0 1vh 1.6vh rgba(0,0,0,.6)); }
+  .logo .ed { font-size: clamp(10.5px, 2.3vh, 14px); color: var(--gold-hi); text-shadow: 0 0 .6vh #000, 0 0 1.6vh rgba(0,0,0,.9); }
 
-  /* 時代の進み：I〜IX の細い目盛り */
-  .eras { position: fixed; left: 50%; top: max(2.4vh, var(--title-safe-top, env(safe-area-inset-top))); transform: translateX(-50%); z-index: 4; display: flex; gap: 2.2vh;
-          font-family: 'Shippori Mincho B1', serif; font-weight: 700; font-size: 1.9vh; letter-spacing: .1em; color: rgba(244, 234, 214, .45); text-shadow: 0 0 .8vh #000; }
-  .eras { pointer-events: none; }
-  .eras span { position: relative; transition: color .6s; }
-  .eras span.on { color: var(--gold-hi); }
-  .eras span.on::after { content: ''; position: absolute; left: 50%; top: 2.6vh; width: .7vh; height: .7vh; margin-left: -.35vh; border-radius: 50%; background: var(--gold); box-shadow: 0 0 .8vh var(--gold); }
+  /* 時代の目盛りと浮いたカードは画面の整理のため非表示にし、産業革命の風景とメニューに集中する */
+  .eras, .era-card { display: none !important; }
 
-  /* その時代のカード1枚：左に（右から流れてくる景色や汽車を隠さないように）、絵が見える大きさで出て、めくれ、次へ入れ替わる */
-  .era-card { position: fixed; left: max(4vw, var(--title-safe-left, env(safe-area-inset-left))); bottom: max(4vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); width: 21vh; aspect-ratio: 570 / 880; perspective: 900px; z-index: 3; }
-  .era-card { transition: opacity .2s, translate .4s; pointer-events: none; }
-  .era-card.out { transition: opacity .35s, translate .4s; }
-  /* 裏返し：裏面のまま90度まで回し、そこで表に差し替えて、残りの90度を戻す。
-     （iPhone の描画は「裏側を隠す」指定が効かないことがあるので、それに頼らない） */
-  .era-card .in { position: absolute; inset: 0; transform: rotate(-5deg) rotateY(0deg); }
-  .era-card .in.half { transition: transform .28s cubic-bezier(.5, 0, .9, .6); transform: rotate(-5deg) rotateY(90deg) scale(1.06); }
-  .era-card .in.from { transition: none; transform: rotate(-5deg) rotateY(-90deg) scale(1.06); }
-  .era-card .in.land { transition: transform .55s cubic-bezier(.2, 1.3, .4, 1); transform: rotate(-5deg) rotateY(0deg); }
-  .era-card i { position: absolute; inset: 0; border-radius: 4.5% / 3%; background-size: cover;
-                box-shadow: 0 1.6vh 3vh rgba(0,0,0,.65), 0 0 0 1px rgba(0,0,0,.5); }
-  .era-card i.back { background-image: url(../cards/paper_png/common/glory_back.png); }
-  .era-card i.face { visibility: hidden; }
-  .era-card.up i.face { visibility: visible; }
-  .era-card.up i.back { visibility: hidden; }
-  .era-card.out { opacity: 0; translate: -4vh 2vh; }
-  .era-card.reset { transition: none; opacity: 0; translate: 0 -3vh; }
-  .era-card.enter { translate: 0 0; }
-
-  .menu { position: fixed; left: 50%; bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); transform: translateX(-50%); display: flex; gap: 1.6vh; align-items: flex-end; z-index: 5; }
+  .menu { position: fixed; left: 50%; bottom: max(3vh, calc(var(--title-safe-bottom, env(safe-area-inset-bottom)) + 12px)); transform: translateX(-50%); display: flex; gap: 1.6vh; align-items: flex-end; z-index: 5; }
 
 @media (prefers-reduced-motion: reduce) { .cloud { display: none; } }
 @media (orientation: portrait) {
- .logo { top: 14vh; } .logo h1 { font-size: 7vw; }
- .eras { gap: 2vw; font-size: 10px; }
- .era-card { width: 21vw; bottom: 35vh; }
- .menu { width: min(88vw, 320px); bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
- .menu .plate { padding: 0 8px; font-size: 13px; height: 48px; min-height: 48px; }
- .menu .plate.primary { grid-column: 1 / -1; font-size: 16px; }
+ .logo { top: max(12vh, calc(var(--title-safe-top, env(safe-area-inset-top)) + 56px)); width: 92vw; }
+ .logo h1 { font-size: clamp(28px, 8.2vw, 40px); }
+ .logo .ed { font-size: clamp(10px, 2.6vw, 12.5px); letter-spacing: .16em; margin-top: 8px; }
+ .menu { width: min(88vw, 336px); bottom: max(22px, calc(var(--title-safe-bottom, env(safe-area-inset-bottom)) + 16px)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+ .menu .plate { padding: 0 10px; font-size: 14px; height: 46px; min-height: 46px; border-radius: 7px; }
+ .menu .plate.primary { grid-column: 1 / -1; height: 52px; min-height: 52px; font-size: 16px; }
+ .menu .plate[data-go="オンライン対戦"] { grid-column: 1 / -1; height: 48px; min-height: 48px; }
 }
 </style>
 </head>
@@ -148,7 +124,7 @@
 
 
 <div class="eras" id="eras" aria-hidden="true"></div>
-<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">GLORY</div></div>
+<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">BASIC · MÉCÉNAT · GLORY</div></div>
 <div class="era-card" id="card" aria-hidden="true"><div class="in"><i class="back"></i><i class="face" id="face"></i></div></div>
 
 <nav class="menu">

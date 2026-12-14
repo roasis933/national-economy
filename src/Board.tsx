@@ -2388,8 +2388,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : isCopperMatch ? ` の手番 · ${mecenatNickname}` : ' の手番 · AI';
     const localTurnLabel = G.phase === 'payday'
         ? (isMyTurn && !isCpuTurn ? '給料日 · あなた' : '給料日 · ' + playerName(displayCurPid))
-        : isMyTurn && !isCpuTurn ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
-            : playerName(displayCurPid) + (searching ? ' · 探索中' : isCpuTurn ? cpuTurnSuffix : ' のターン');
+        : isMyTurn && !isCpuTurn ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : playerName(displayCurPid) + ' の手番')
+            : playerName(displayCurPid) + (searching ? ' · 探索中' : isCpuTurn ? cpuTurnSuffix : ' の手番');
     const canConfirmDiscard = !!discardState && (paysWithModernism
         ? isValidModernismPayment(myPlayer.hand, discardState.selectedIndices, discardState.count)
         : discardSelectionValue === discardState.count);
@@ -2596,7 +2596,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 <div className="ph-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
                     <div className="ph-sheet-art">{art}</div>
                     <div className="ph-sheet-text">
-                        <h2>{title}</h2>
+                        <h2 className="ph-sheet-title">{title}</h2>
                         <div className="ph-sheet-body">{body}</div>
                         {status && <p className={`ph-sheet-status${place ? '' : ' muted'}`}>{status}</p>}
                         <div className="ph-sheet-buttons">
@@ -3089,10 +3089,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                     const moneyDelta = phoneDeltas?.[pid]?.money;
                                     return (
                                         <button type="button" key={pid} data-player-id={pid}
-                                            className={`ph-opp${active ? ' active' : ''}`}
+                                            className={`ph-opp${active ? ' active' : ''}${p.buildings.length === 0 ? ' ph-opp-empty' : ''}`}
                                             aria-label={`${playerName(pid)}の情報`}
                                             onClick={() => { soundManager.playSFX('click'); setOpponentDetailsPid(pid); }}>
                                             <span className="ph-opp-row">
+                                                <span className="ph-opp-name" style={{ color: seatColor(pid) }}>{playerName(pid)}</span>
                                                 <span className="ph-opp-cell ph-opp-workers" data-player-origin={pid}><Meeple color={seatColor(pid)} size={14} />{humans}</span>
                                                 <span className={`ph-opp-cell${p.robotWorkers ? '' : ' zero'}`}><Robot size={11} />{p.robotWorkers}</span>
                                                 <span className="ph-opp-cell"><HandIcon />{p.hand.length}</span>
@@ -3104,7 +3105,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     </span>}
                                                 </span>
                                             </span>
-                                            <span className="ph-opp-cards">
+                                            <span className="ph-opp-cards" data-empty={p.buildings.length === 0 ? 'true' : undefined}>
                                                 {stacked.slice(-2).map((b, si) => (
                                                     <span key={b.card.uid} className="ph-opp-card stacked" data-building-uid={b.card.uid}
                                                         style={{ left: `calc(var(--ph-opp-step) * 2 + ${(si + 1) * 2}px)` }}>

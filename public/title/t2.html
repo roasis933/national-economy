@@ -44,12 +44,13 @@
   .menu.in { opacity: 1; translate: 0 0; }
 
 @media (orientation: portrait) {
- .logo h1 { font-size: 7vw; } .logo .ed { font-size: 2vh; }
+ .logo h1 { font-size: clamp(28px, 8vw, 40px); } .logo .ed { font-size: clamp(10px, 2.6vw, 12.5px); letter-spacing: .16em; }
  .street { bottom: 39vh; transform: scale(.42); transform-origin: bottom center; }
  .deck, .meeple { display: none; }
- .menu { width: min(88vw, 320px); bottom: max(3vh, var(--title-safe-bottom, env(safe-area-inset-bottom))); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
- .menu .plate { padding: 0 8px; font-size: 13px; height: 48px; min-height: 48px; }
- .menu .plate.primary { grid-column: 1 / -1; font-size: 16px; }
+ .menu { width: min(88vw, 336px); bottom: max(22px, calc(var(--title-safe-bottom, env(safe-area-inset-bottom)) + 16px)); display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+ .menu .plate { padding: 0 10px; font-size: 14px; height: 46px; min-height: 46px; border-radius: 7px; }
+ .menu .plate.primary { grid-column: 1 / -1; height: 52px; min-height: 52px; font-size: 16px; }
+ .menu .plate[data-go="オンライン対戦"] { grid-column: 1 / -1; height: 48px; min-height: 48px; }
 }
 </style>
 </head>
@@ -57,7 +58,7 @@
 <div class="table"></div>
 
 
-<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">GLORY</div></div>
+<div class="logo"><div class="shine"><h1>ナショナルエコノミー</h1></div><div class="ed">BASIC · MÉCÉNAT · GLORY</div></div>
 
 <div class="deck"><i></i><i></i><i></i></div>
 <div class="street" id="street"></div>

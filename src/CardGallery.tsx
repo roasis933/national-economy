@@ -75,8 +75,14 @@ export function CardGallery({ onBack }: { onBack: () => void }) {
                                 onClick={() => setEdition(key)}>{EDITIONS[key]}</button>
                         ))}
                     </div>
-                    <input type="search" aria-label="カードを検索" placeholder="名前・効果で検索"
-                        value={query} onChange={event => setQuery(event.target.value)} />
+                    <div className="gallery-search-wrap">
+                        <input type="search" aria-label="カードを検索" placeholder="名前・効果で検索"
+                            value={query} onChange={event => setQuery(event.target.value)} />
+                        {query && (
+                            <button type="button" className="gallery-search-clear" aria-label="検索をクリア"
+                                onClick={() => setQuery('')}>×</button>
+                        )}
+                    </div>
                     <label className="gallery-order">
                         <select aria-label="並び順" value={sortByCost ? 'cost' : 'set'}
                             onChange={event => setSortByCost(event.target.value === 'cost')}>

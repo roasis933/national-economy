@@ -150,9 +150,13 @@
 
 .ne-chip[aria-pressed="true"] { color: var(--s-ink); border-color: var(--s-accent); }
 
-/* スマホ横向き：盤面は紙のテーマに固定しているので、テーマの選択は出さない */
+/* スマホ（縦・横とも）：盤面は紙のテーマに固定しているので、テーマの選択は出さない */
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .ne-settings { width: min(100%, 640px); }
+  .ne-settings-theme { display: none; }
+}
+
+@media (orientation: portrait) and (max-width: 560px) {
   .ne-settings-theme { display: none; }
 }
 
