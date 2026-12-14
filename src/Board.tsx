@@ -17,6 +17,8 @@ import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, LEARNED_MO
 import { learnedFrame } from './learnedObservation';
 import { createLearnedSearchClient } from './learnedSearchClient';
 import { AssistHintBar, AssistHud, AssistReview, AssistReviewButton, useAssist, type AssistState } from './AssistLayer';
+import { MecenatAssistHud, MecenatHintBar, MecenatReview, MecenatReviewButton, useMecenatAssist, type MecenatAssistState } from './MecenatAssistLayer';
+import { mecenatRecord } from './mecenatRecord';
 import type { CPUConfig } from './App';
 import { soundManager } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
@@ -904,6 +906,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const soldBuildingsRef = useRef<HTMLDivElement>(null);
     const curPid = ctx.currentPlayer;
     const assist = useAssist(rawG, curPid, !!cpuConfig?.learned?.assist && !!rawG.learnedMatch);
+    // メセナの上達モード（労働フェーズの先読み）。学習AI戦で、設定でオンにしたときだけ
+    const mecenatAssist = useMecenatAssist(rawG, curPid,
+        rawG.version === 'mecenat' && !!cpuConfig?.mecenatLearned?.assist && !!mecenatRecord(rawG)?.assist);
     const curIdx = parseInt(curPid);
     // CPU対戦: 最後に手番だった人間プレイヤーIDを保持（CPUターン中のmyPid固定用）
     const lastHumanPidRef = useRef(
@@ -2297,7 +2302,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     // ゲーム終了
     if (G.phase === 'gameEnd' && G.finalScores) {
         return <GameOver G={G} ownSeat={rawG.learnedMatch ? 0 : isOnline ? Number(myPid) : undefined}
-            onRematch={onRematch} onExit={onExit} previousReplay={previousReplay} assist={assist} onRetry={onRetry} />;
+            onRematch={onRematch} onExit={onExit} previousReplay={previousReplay} assist={assist} onRetry={onRetry}
+            mecenatAssist={mecenatAssist.enabled ? mecenatAssist : undefined} />;
     }
 
     // P2P: 自分のターンでない場合のモーダル系は「待機中」表示
@@ -2733,6 +2739,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     return (
         <div className={boardLayoutClassName} data-my-turn={isMyTurn && !isCpuTurn ? 'true' : undefined} ref={boardLayoutRef}>
             {assist.enabled && <AssistHud assist={assist} G={rawG} />}
+            {mecenatAssist.enabled && <MecenatAssistHud assist={mecenatAssist} G={rawG} />}
             {showExitConfirm && <dialog ref={exitDialog} className="match-exit-dialog" aria-labelledby="match-exit-title"
                 onClose={() => {
                     setShowExitConfirm(false);
@@ -3338,6 +3345,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         </div>
 
                         {/* デッキ + 職場の横並びエリア */}
+                        {/* PC：メセナの先読みのヒントは、職場の上に1行で出す（スマホは職場の下） */}
+                        {!isLandscapePhone && mecenatAssist.enabled && <MecenatHintBar assist={mecenatAssist} />}
                         <div className="public-cards-area" ref={publicCardsAreaRef}>
                             {/* デッキ列（左縦列） */}
                             <div className="deck-column">
@@ -3719,6 +3728,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                 )}
                             </div>
                                 {isLandscapePhone && assist.enabled && <AssistHintBar assist={assist} />}
+                                {isLandscapePhone && mecenatAssist.enabled && <MecenatHintBar assist={mecenatAssist} />}
                             </div>
                             {/* /public-cards-area */}
                         </div>
@@ -4902,7 +4912,7 @@ function DiscardPileModal({ discard, onClose }: { discard: GameState['discard'];
 // ============================================================
 // ゲーム終了
 // ============================================================
-function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRetry }: {
+function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRetry, mecenatAssist }: {
     G: GameState;
     ownSeat?: number;
     onRematch?: (replay?: string) => void;
@@ -4910,6 +4920,7 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRet
     previousReplay?: string;
     assist?: AssistState;
     onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void;
+    mecenatAssist?: MecenatAssistState;
 }) {
     const [detailSeat, setDetailSeat] = useState<number | null>(null);
     const [showReview, setShowReview] = useState(false);
@@ -4943,6 +4954,7 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRet
                 )}
                 <div className="result-actions">
                     {assist && <AssistReviewButton assist={assist} onOpen={() => setShowReview(true)} />}
+                    {mecenatAssist && <MecenatReviewButton assist={mecenatAssist} onOpen={() => setShowReview(true)} />}
                     <button type="button" onClick={() => setShowFinalLog(true)} className="btn-ghost">ゲームログ</button>
                     <button type="button" className="btn-primary" onClick={() => {
                         if (onRematch) {
@@ -5003,6 +5015,7 @@ function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRet
             })()}
             {showReview && assist && G.learnedMatch && <AssistReview assist={assist} actions={G.learnedMatch.actions}
                 onRetry={onRetry} onClose={() => setShowReview(false)} />}
+            {showReview && mecenatAssist && <MecenatReview assist={mecenatAssist} onClose={() => setShowReview(false)} />}
             {showFinalLog && <LogModal log={G.log} learnedMatch={G.learnedMatch} finalScores={G.finalScores}
                 previousReplay={previousReplay} onClose={() => setShowFinalLog(false)} />}
         </div>

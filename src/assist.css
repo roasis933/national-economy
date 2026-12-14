@@ -234,3 +234,18 @@
 }
 
 .assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #D6C9B8; }
+
+/* メセナの先読み：推奨（1行目）・選び方（2行目）・ほかの候補（3行目）。数字の取り違えを防ぐため折り返して並べる */
+.assist-hint-bar.assist-hint-mecenat {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: 2px;
+  overflow-x: visible;
+}
+.assist-hint-mecenat .assist-hint-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.assist-mecenat-stat { white-space: nowrap; }
+.assist-mecenat-estimate small { margin-left: 1px; font-size: 11px; color: #d9c9a8; }
+.assist-hint-mecenat .assist-mecenat-reason { flex-basis: 100%; margin-left: 0; padding-left: 0; border-left: none; font-size: 11px; color: #d9c9a8; }
+.assist-mecenat-others { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; color: #e6dac4; }
+.assist-mecenat-other { white-space: nowrap; }
+.assist-mecenat-pruned { color: #a89c88; }

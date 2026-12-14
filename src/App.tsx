@@ -29,6 +29,7 @@ import { buildRetryState, createLearnedGame, downloadLearnedReplay, latestLearne
 import { startLearnedReplayUpload } from './learnedReplayUpload';
 import type { Net } from './learnedPolicy';
 import { loadMecenatPolicy, MECENAT_MODELS, mecenatModelLogText, type MecenatModelId } from './mecenatModel';
+import { createMecenatRecordedGame } from './mecenatRecord';
 import './frontDesk.css';
 
 // ============================================================
@@ -49,7 +50,8 @@ export type CPUConfig = {
         retry?: NonNullable<GameState['learnedMatch']>['actions'];
     };
     /** メセナの学習AI（Copper）。P2〜P4 を Copper が打つ（4人戦・方策だけ、先読みなし） */
-    mecenatLearned?: { net: Net; seed: number; model: MecenatModelId };
+    /** assist：上達モード（労働フェーズの先読みの推奨・判定・振り返り。先読みは Bronze） */
+    mecenatLearned?: { net: Net; seed: number; model: MecenatModelId; assist?: boolean };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
@@ -802,6 +804,9 @@ function LocalSetupScreen({ onStart, onBack }: {
     const [mecenatOpponent, setMecenatOpponent] = useState<MecenatModelId | 'classic'>('copper');
     const mecenatModel = mecenatOpponent === 'classic' ? null : MECENAT_MODELS[mecenatOpponent];
     const useCopper = opponent === 'cpu' && version === 'mecenat' && mecenatModel !== null;
+    const [mecenatAssist, setMecenatAssist] = useState(() => {
+        try { return localStorage.getItem('ne-mecenat-assist') === '1'; } catch { return false; }
+    });
     const [selection, setSelection] = useState<LearnedSelection>('argmax');
     const [searchEnabled, setSearchEnabled] = useState(false);
     const [assist, setAssist] = useState(() => {
@@ -842,9 +847,10 @@ function LocalSetupScreen({ onStart, onBack }: {
             try {
                 const net = await loadMecenatPolicy(mecenatModel!.id);
                 const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+                try { localStorage.setItem('ne-mecenat-assist', mecenatAssist ? '1' : '0'); } catch { /* 保存できなくても始められる */ }
                 onStart(4, 'mecenat', {
                     enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: cpuDifficulty,
-                    moveDelay: cpuMoveDelay, mecenatLearned: { net, seed, model: mecenatModel!.id },
+                    moveDelay: cpuMoveDelay, mecenatLearned: { net, seed, model: mecenatModel!.id, assist: mecenatAssist },
                 });
             } catch {
                 setStartError(`${mecenatModel!.nickname} を読み込めませんでした。もう一度お試しください。`);
@@ -1019,6 +1025,18 @@ function LocalSetupScreen({ onStart, onBack }: {
                                             </button>
                                         ))}
                                     </div>
+                                </div>
+                            )}
+                            {useCopper && (
+                                <div className="local-field">
+                                    <span className="local-field-label">上達モード（ヒント）</span>
+                                    <div className="local-seg-row" role="group" aria-label="上達モード">
+                                        <button type="button" className="btn-ghost" aria-pressed={!mecenatAssist}
+                                            disabled={loading} onClick={() => setMecenatAssist(false)}>オフ</button>
+                                        <button type="button" className="btn-ghost" aria-pressed={mecenatAssist}
+                                            disabled={loading} onClick={() => setMecenatAssist(true)}>オン</button>
+                                    </div>
+                                    {mecenatAssist && <p className="local-ai-note">ワーカーを置く場面で、{MECENAT_MODELS.bronze.nickname} の先読みが推奨の手と平均順位を出します。一手ごとの判定と振り返りも見られます。</p>}
                                 </div>
                             )}
                             {opponent === 'cpu' && !useCopper && (
@@ -1788,16 +1806,10 @@ export default function App() {
                 ? createLearnedGame(learnedConfig.seed, learnedConfig.selection, learnedConfig.searchSeed,
                     { assist: learnedConfig.assist, retryFrom: learnedConfig.retry?.length })
                 : config.cpuConfig.mecenatLearned
-                ? {
-                    ...NationalEconomy,
-                    setup: (ctx: any) => {
-                        // メセナの学習AI戦：研究側と同じ配り方（dealSeed）。対局ログの最初に、使ったモデルとハッシュを残す
-                        const { seed, model } = config.cpuConfig.mecenatLearned!;
-                        const G = NationalEconomy.setup!(ctx, { version: 'mecenat', dealSeed: seed });
-                        G.log.unshift({ round: G.round, text: mecenatModelLogText(seed, model) });
-                        return G;
-                    },
-                }
+                // メセナの学習AI戦：研究側と同じ配り方（dealSeed）。対局ログの最初に、使ったモデルとハッシュを残す。
+                // 手を記録する（上達モードの先読みが、配りの番号と記録から局面を作り直すため）
+                ? createMecenatRecordedGame(config.cpuConfig.mecenatLearned.seed, !!config.cpuConfig.mecenatLearned.assist,
+                    mecenatModelLogText(config.cpuConfig.mecenatLearned.seed, config.cpuConfig.mecenatLearned.model))
                 : {
                     ...NationalEconomy,
                     setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config.version }),
