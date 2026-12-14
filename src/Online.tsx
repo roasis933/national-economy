@@ -466,7 +466,6 @@ function HostView({
     const [version, setVersion] = useState<GameVersion>('base');
     const [autoPlay, setAutoPlay] = useState(false);
     const [difficulty, setDifficulty] = useState<AIDifficulty>('heuristic');
-    const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
     const [showSettingsSheet, setShowSettingsSheet] = useState(false);
     const [copiedKind, setCopiedKind] = useState<'code' | 'link' | null>(null);
 
@@ -801,7 +800,6 @@ function HostView({
             if (!connections.has(info.pid)) sessionRegistryRef.current.delete(token);
         }
         soundManager.playSFX('click');
-        soundManager.setCPUMoveDelay(cpuMoveDelay);
         const playerNames = buildPlayerNames(numPlayers, playerName, connectedPlayers);
         const gameWithVersion = {
             ...NationalEconomy,
@@ -848,7 +846,7 @@ function HostView({
         setDisconnectedPlayers({});
         setGameStarted(true);
         setShowStartNotification(true);
-    }, [connectedPlayers, cpuMoveDelay, numPlayers, playerName, version]);
+    }, [connectedPlayers, numPlayers, playerName, version]);
 
     const hostMoves = useMemo(() => {
         if (!gameStarted || !clientsRef.current[0]) return {};
@@ -911,7 +909,7 @@ function HostView({
     // 対戦中画面
     if (gameStarted && hostState) {
         const cpuConf: CPUConfig | undefined = autoPlay
-            ? { enabled: true, cpuPlayers: ['0'], difficulty, moveDelay: cpuMoveDelay }
+            ? { enabled: true, cpuPlayers: ['0'], difficulty, moveDelay: 0 }
             : undefined;
         const missingNames = Object.values(disconnectedPlayers).map(p => p.name);
         return (
@@ -937,6 +935,7 @@ function HostView({
                         playerID: '0',
                         cpuConfig: cpuConf,
                         onExit: onLeave,
+                        exitLabel: 'オンライン対戦へ',
                     } as any}
                 />
             </>
@@ -1151,7 +1150,7 @@ function HostView({
                     </div>
 
                     <div className="onl-sheet-group">
-                        <div className="desk-row" style={{ borderBottom: 'none', minHeight: 44 }}>
+                        <div className="desk-row onl-sheet-row">
                             <span className="onl-row-label">ホスト自動プレイ（CPU代行）</span>
                             <button
                                 type="button"
@@ -1165,7 +1164,7 @@ function HostView({
 
                         {autoPlay && (
                             <>
-                                <span className="desk-section" style={{ marginTop: 6 }}>CPUの強さ</span>
+                                <span className="desk-section onl-sheet-subhead">CPUの強さ</span>
                                 <div className="onl-seg" role="group" aria-label="CPUの強さ">
                                     {(['random', 'heuristic', 'strategic'] as const).map(level => (
                                         <button
@@ -1178,21 +1177,6 @@ function HostView({
                                         </button>
                                     ))}
                                 </div>
-
-                                <label className="onl-field" style={{ marginTop: 8 }}>
-                                    <span className="onl-range-head">
-                                        <span>CPUの追加待ち時間</span>
-                                        <strong>{(cpuMoveDelay / 1000).toFixed(2).replace(/\.?0+$/, '')}秒</strong>
-                                    </span>
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={2000}
-                                        step={50}
-                                        value={cpuMoveDelay}
-                                        onChange={e => setCpuMoveDelay(Number(e.target.value))}
-                                    />
-                                </label>
                             </>
                         )}
                     </div>
@@ -1484,7 +1468,7 @@ function GuestView({
     // 対戦中画面
     if (phase === 'playing' && gameState && playerID) {
         const cpuConf: CPUConfig | undefined = autoPlay
-            ? { enabled: true, cpuPlayers: [playerID], difficulty: 'heuristic', moveDelay: 500 }
+            ? { enabled: true, cpuPlayers: [playerID], difficulty: 'heuristic', moveDelay: 0 }
             : undefined;
         return (
             <>
@@ -1504,6 +1488,7 @@ function GuestView({
                         playerID,
                         cpuConfig: cpuConf,
                         onExit: () => onLeaveToEntry(),
+                        exitLabel: 'オンライン対戦へ',
                     } as any}
                 />
             </>
@@ -1644,7 +1629,7 @@ function GuestView({
                             接続をキャンセル
                         </button>
                     ) : phase === 'waiting' ? (
-                        <p className="onl-lead" style={{ textAlign: 'center' }}>
+                        <p className="onl-lead onl-lead-center">
                             ホストが「ゲーム開始」を押すと自動で始まります。
                         </p>
                     ) : null}

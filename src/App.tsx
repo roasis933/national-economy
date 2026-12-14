@@ -60,17 +60,28 @@ export default function App() {
     useEffect(startLearnedReplayUpload, []);
     useLayoutEffect(() => {
         const meta = document.querySelector('meta[name=theme-color]');
-        const sync = () => meta?.setAttribute('content',document.querySelector('.game-layout') ? '#0f2124' : '#f5f2eb');
+        const root = document.getElementById('root');
+        if (!root) return;
+        const sync = () => {
+            const color = document.querySelector('.rs-overlay')
+                ? '#0e1f24'
+                : document.querySelector('.game-layout, .ne-online-wait-screen')
+                    ? '#0f2124'
+                    : '#f5f2eb';
+            meta?.setAttribute('content', color);
+        };
         const observer = new MutationObserver(sync);
-        observer.observe(document.getElementById('root')!,{childList:true});
+        observer.observe(root, { childList: true, subtree: true });
         sync();
         return () => observer.disconnect();
-    },[]);
+    }, []);
     const [screen, changeScreen] = useState<Screen>(() => {
         if (/^(?:NE-)?\d{4}$/.test(new URLSearchParams(location.search).get('room') ?? '')) return 'online_menu';
         const saved = history.state?.screen;
         return ['rules','card_gallery','local_setup','online_menu'].includes(saved) ? saved : 'menu';
     });
+    const screenRef = useRef<Screen>(screen);
+    screenRef.current = screen;
     const leaving = useRef(false);
     const [onlineBusy,setOnlineBusy] = useState(false);
     const setScreen = (next:Screen) => {
@@ -94,9 +105,14 @@ export default function App() {
         const pop = (e:PopStateEvent) => {
             const next:Screen = e.state?.screen ?? 'menu';
             const leavingMatch = next === 'menu' || (next === 'online_menu' && !e.state?.layer);
-            if (!leaving.current && document.querySelector('.game-layout') && leavingMatch && !confirm('対戦を終了しますか？')) {
+            if (!leaving.current && document.querySelector('.game-layout') && leavingMatch) {
                 e.stopImmediatePropagation();
-                history.forward();
+                if (screenRef.current === 'playing') {
+                    history.pushState({ screen: 'playing' }, '');
+                } else {
+                    history.forward();
+                }
+                window.dispatchEvent(new CustomEvent('ne:request-exit-confirm'));
                 return;
             }
             leaving.current = false;

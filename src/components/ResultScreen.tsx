@@ -20,6 +20,7 @@ export interface ResultScreenProps {
     playerNames?: Record<string, string>;
     onRematch?: () => void;
     onExit?: () => void;
+    exitLabel?: string;
     onOpenLog?: () => void;
     reviewAction?: React.ReactNode;
 }
@@ -235,6 +236,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
     playerNames,
     onRematch,
     onExit,
+    exitLabel = 'ホームへ',
     onOpenLog,
     reviewAction,
 }) => {
@@ -994,7 +996,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                             className="rs-btn rs-btn--secondary"
                             onClick={onExit}
                         >
-                            メニューへ
+                            {exitLabel}
                         </button>
                     )}
                     {onRematch && (

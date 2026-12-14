@@ -1,16 +1,9 @@
 /* 上達モード：落ち着いた深い青緑の卓 × 白文字 × ミント強調 */
 .assist-root {
-  --assist-bg: #0d2429;
-  --assist-panel: #122d33;
-  --assist-elevated: #183a42;
-  --assist-border: rgba(180, 225, 230, 0.16);
   --assist-ink: #f2f7f7;
   --assist-sub: #9ab8be;
   --assist-mint: #5eead4;
   --assist-mint-strong: #2dd4bf;
-  --assist-on-mint: #062421;
-  --assist-warn: #fbbf24;
-  --assist-danger: #fb8b7e;
   position: fixed;
   inset: 0;
   z-index: 180;
@@ -36,10 +29,18 @@
   line-height: 1;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
+
 .assist-badge i {
   font-style: normal;
   transform: rotate(-45deg);
   display: block;
+}
+
+/* おすすめ対象カード・職場の控えめなハイライト枠（レイアウト非干渉） */
+[data-assist-recommended="true"] {
+  outline: 2px solid rgba(94, 234, 212, 0.92);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.24), 0 0 12px rgba(94, 234, 212, 0.32);
 }
 
 /* 職場トレイ直下の専用ヒント行：固定高1行（手番・状態切替で高さが一切跳ねない） */
@@ -53,8 +54,8 @@
   max-height: 32px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid rgba(94, 234, 212, 0.22);
-  background: rgba(7, 21, 25, 0.62);
+  border: 1px solid rgba(94, 234, 212, 0.26);
+  background: rgba(7, 21, 25, 0.64);
   color: #f2f7f7;
   font: inherit;
   font-size: 12px;
@@ -64,18 +65,6 @@
   overflow: hidden;
   flex-shrink: 0;
   box-sizing: border-box;
-}
-
-.assist-hint-bar.assist-hint-interactive {
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.assist-hint-bar.assist-hint-interactive:hover,
-.assist-hint-bar.assist-hint-interactive:active {
-  background: rgba(15, 42, 49, 0.85);
-  border-color: rgba(94, 234, 212, 0.45);
 }
 
 .assist-hint-bar.assist-hint-idle {
@@ -126,259 +115,25 @@
   color: #9ab8be;
 }
 
-.assist-hint-more {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 6px;
-  color: #5eead4;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-/* AI先読み詳細シート（ヒント行をタップして開く） */
-.assist-detail-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 410;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
-  background: rgba(5, 14, 17, 0.78);
-  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
-}
-
-.assist-detail-sheet {
-  width: min(440px, 100%);
-  max-height: 100%;
-  overflow: auto;
-  padding: 16px 18px 18px;
-  border: 1px solid rgba(180, 225, 230, 0.18);
-  border-radius: 12px;
-  background: #122d33;
-  color: #f2f7f7;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
-}
-
-.assist-detail-sheet header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.assist-detail-sheet h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  color: #f2f7f7;
-}
-
-.assist-detail-sheet header button {
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid rgba(180, 225, 230, 0.2);
-  background: #183a42;
-  color: #f2f7f7;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.assist-detail-lead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(7, 21, 25, 0.55);
-  font-size: 13.5px;
-}
-
-.assist-detail-lead b {
-  color: #5eead4;
-  font-size: 15px;
-}
-
-.assist-detail-stat {
-  color: #dceaea;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.assist-detail-reason {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #9ab8be;
-}
-
-.assist-detail-list {
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-.assist-detail-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 10px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  background: rgba(7, 21, 25, 0.38);
-  font-size: 12.5px;
-  color: #e6f2f2;
-  font-variant-numeric: tabular-nums;
-}
-
-.assist-detail-list li b {
-  color: #f2f7f7;
-  font-weight: 700;
-}
-
-.assist-detail-list li.assist-detail-pruned {
-  color: #88a7ad;
-}
-
-.assist-detail-list li.assist-detail-pruned b {
-  color: #9ab8be;
-}
-
-/* 一手ごとの判定：ヘッダーを隠さない位置（手番帯の右端など）に静かに出て消える */
-.assist-toast {
-  position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 64px);
-  left: 50%;
-  max-width: calc(100vw - 24px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transform: translateX(-50%);
-  padding: 4px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(94, 234, 212, 0.45);
-  background: rgba(11, 32, 37, 0.96);
-  color: #f2f7f7;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  animation: assist-toast 3.2s ease forwards;
-}
-.assist-toast[data-grade="最善"] { color: #5eead4; border-color: #2dd4bf; }
-.assist-toast[data-grade="好手"] { color: #f2f7f7; border-color: rgba(180, 225, 230, 0.38); }
-.assist-toast[data-grade="疑問手"] { color: #fbbf24; border-color: rgba(251, 191, 36, 0.6); }
-.assist-toast[data-grade="悪手"] { color: #fb8b7e; border-color: rgba(251, 139, 126, 0.72); }
-@keyframes assist-toast {
-  0% { opacity: 0; }
-  8% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-/* 振り返り */
-.assist-review-open { min-height: 44px; }
-.assist-review-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
-  background: rgba(5, 14, 17, 0.84);
-}
-.assist-review {
-  width: min(520px, 100%);
-  max-height: 100%;
-  overflow: auto;
-  padding: 16px 18px 18px;
-  border: 1px solid rgba(180, 225, 230, 0.18);
-  border-radius: 12px;
-  background: #122d33;
-  color: #f2f7f7;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-}
-.assist-review header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.assist-review header button { min-height: 40px; padding: 0 14px; font-size: 13px; }
-.assist-review h2 { margin: 0; font-size: 19px; color: #f2f7f7; }
-.assist-review h3 { margin: 16px 0 6px; font-size: 14px; color: #9ab8be; }
-.assist-review-counts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-.assist-review-counts span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(180, 225, 230, 0.16);
-  background: #0d2429;
-  font-size: 12px;
-  color: #9ab8be;
-}
-.assist-review-counts b { font-size: 15px; color: #f2f7f7; }
-.assist-review-counts [data-grade="最善"] b { color: #5eead4; }
-.assist-review-counts [data-grade="疑問手"] b { color: #fbbf24; }
-.assist-review-counts [data-grade="悪手"] b { color: #fb8b7e; }
-.assist-chart { margin: 12px 0 0; }
-.assist-chart figcaption { font-size: 11px; color: #9ab8be; margin-bottom: 4px; }
-.assist-chart svg { width: 100%; height: auto; display: block; background: #0d2429; border-radius: 6px; }
-.assist-chart-grid { stroke: rgba(180, 225, 230, 0.16); stroke-width: 1; }
-.assist-chart-round { stroke: rgba(180, 225, 230, 0.24); stroke-width: 1; }
-.assist-chart-label { fill: #9ab8be; font-size: 8px; }
-.assist-chart-no { fill: #062421; font-size: 7px; font-weight: 800; }
-.assist-chart-line { fill: none; stroke: #5eead4; stroke-width: 2; stroke-linejoin: round; }
-.assist-chart circle[data-grade="疑問手"] { fill: #fbbf24; }
-.assist-chart circle[data-grade="悪手"] { fill: #fb8b7e; }
-.assist-mistakes { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.assist-mistakes li {
-  padding: 10px 12px;
-  border: 1px solid rgba(180, 225, 230, 0.14);
-  border-radius: 8px;
-  background: #0d2429;
-}
-.assist-mistake-head { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ab8be; }
-.assist-mistake-head span { padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; color: #062421; }
-.assist-mistake-head [data-grade="疑問手"] { background: #fbbf24; }
-.assist-mistake-head [data-grade="悪手"] { background: #fb8b7e; }
-.assist-mistakes dl { margin: 0; display: grid; gap: 4px; }
-.assist-mistakes dl > div { display: grid; grid-template-columns: 56px 1fr; gap: 8px; font-size: 13px; }
-.assist-mistakes dt { color: #9ab8be; font-size: 12px; }
-.assist-mistakes dd { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
-.assist-mistakes dd small { color: #9ab8be; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.assist-mistakes button { margin-top: 8px; min-height: 40px; width: 100%; font-size: 13px; font-weight: 700; }
-
-@media (prefers-reduced-motion: reduce) {
-  .assist-toast { animation: none; }
-}
-
-.assist-mistake-no {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fb8b7e;
-  color: #062421;
-  font-style: normal;
-  font-size: 11px;
-  font-weight: 800;
-}
-.assist-mistake-loss { margin-left: auto; color: #fb8b7e; font-size: 13px; font-variant-numeric: tabular-nums; }
-
 /* 横持ちスマホ：固定高 26px でコンパクトな1行に */
 @media (orientation: landscape) and (max-height: 500px) {
-  .assist-badge { width: 15px; height: 15px; font-size: 9px; }
-  .assist-hint-bar { height: 26px; min-height: 26px; max-height: 26px; padding: 0 8px; font-size: 11px; }
-  .assist-hint-tag { height: 17px; padding: 0 5px; font-size: 10px; }
-  .assist-hint-more { font-size: 10.5px; }
-}
+  .assist-badge {
+    width: 15px;
+    height: 15px;
+    font-size: 9px;
+  }
 
-.assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #9ab8be; }
+  .assist-hint-bar {
+    height: 26px;
+    min-height: 26px;
+    max-height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .assist-hint-tag {
+    height: 17px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}

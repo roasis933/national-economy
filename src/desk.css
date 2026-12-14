@@ -33,7 +33,7 @@ dialog.desk-sheet{position:fixed;inset:auto 0 0;margin:0 auto;max-height:min(90d
 @keyframes desk-sheet-in{from{transform:translateY(24%);opacity:.6}}
 @media(prefers-reduced-motion:reduce){:is(.desk,.desk-sheet,.ne-home),:is(.desk,.desk-sheet,.ne-home) *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-body:has(:is(.ne-home,.desk,.rules-screen)){background:#f5f2eb}
+html:has(:is(.ne-home,.desk,.rules-screen)),body:has(:is(.ne-home,.desk,.rules-screen)){background:#f5f2eb}
 .game-bg.rules-screen:is(.rules-portrait,.rules-landscape){background:var(--ground)!important;color:var(--ink)}
 .game-bg.rules-screen :is(.rules-header,.rules-portrait-header,.rules-portrait-bar){background:var(--ground)!important;border-color:var(--line)}
 .game-bg.rules-screen :is(.rules-header h1,.rules-portrait-header h1,.rules-count,.rules-portrait-count,.rules-portrait-hint){color:var(--ink)!important;text-shadow:none}

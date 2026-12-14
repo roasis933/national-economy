@@ -971,27 +971,6 @@ html:has(.phone-landscape) body {
   object-fit: contain;
 }
 
-.phone-design-office {
-  position: fixed;
-  inset: 0;
-  z-index: 10003;
-  background: rgba(12, 13, 14, .8);
-}
-
-.phone-design-office .modal-content {
-  max-height: calc(100dvh - 22px);
-  padding: 12px;
-}
-
-.phone-design-office .design-office-cards .hand-card {
-  height: min(125px, 34dvh) !important;
-  animation: none;
-}
-
-.phone-design-office .btn-primary {
-  min-height: 44px;
-}
-
 .game-layout.phone-landscape.phone-landscape.phone-landscape .my-buildings-scroll .building-card-in-field:first-child {
   margin-left: 0;
 }
@@ -1137,9 +1116,14 @@ html:has(.phone-landscape) body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px max(env(safe-area-inset-right), 12px) max(env(safe-area-inset-bottom), 8px) max(env(safe-area-inset-left), 12px);
-  background: rgba(5, 14, 17, 0.84);
-  color: #f2f7f7;
+  padding:
+    max(env(safe-area-inset-top, 0px), 12px)
+    max(env(safe-area-inset-right, 0px), 12px)
+    max(env(safe-area-inset-bottom, 0px), 12px)
+    max(env(safe-area-inset-left, 0px), 12px);
+  background: rgba(6, 15, 18, 0.8);
+  backdrop-filter: blur(4px);
+  color: #f3f6f5;
   font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
 }
 
@@ -1392,15 +1376,26 @@ html:has(.phone-landscape) body {
 
 .ph-menu-item {
   min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid rgba(180, 225, 230, 0.16);
+  padding: 6px 14px;
+  border: 1px solid rgba(190, 224, 226, 0.18);
   border-radius: 8px;
   background: #183a42;
-  color: #f2f7f7;
-  font-size: 14px;
+  color: #f3f6f5;
+  font-size: 13.5px;
+  line-height: 1.3;
   font-weight: 700;
   font-family: inherit;
   text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  outline: none;
+}
+
+.ph-menu-item:focus-visible,
+.ph-btn:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
 }
 
 .ph-menu-actions {
@@ -1504,14 +1499,6 @@ html:has(.phone-landscape) body {
   .ph-round-announce, .ph-delta, .ph-num[data-wage-change], .ph-debt-button[data-new-debt] {
     animation: none;
   }
-}
-
-/* 古い ⓘ ダイアログ（早見表）の見た目もそろえる */
-.phone-landscape ~ * .phone-board-dialog,
-.phone-board-dialog {
-  background: #122d33;
-  border: 1px solid rgba(180, 225, 230, 0.2);
-  color: #f2f7f7;
 }
 
 /* ============================================================

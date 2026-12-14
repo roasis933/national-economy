@@ -608,7 +608,7 @@ export function CardGallery({
     };
 
     return (
-        <Desk title="カード図鑑" onBack={onBack}>
+        <Desk title="カード一覧" onBack={onBack}>
             <div className="cg-root" ref={rootRef}>
                 <div className="cg-editions" role="group" aria-label="収録作品">
                     {EDITION_ORDER.map(key => (

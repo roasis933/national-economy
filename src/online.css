@@ -665,29 +665,27 @@
     border-bottom: none;
 }
 
-.onl-range-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-size: 14px;
+.onl-sheet-row {
+    border-bottom: none;
+    min-height: 44px;
 }
 
-.onl-range-head strong {
-    font-variant-numeric: tabular-nums;
+.onl-sheet-subhead {
+    margin-top: 6px;
 }
 
-.onl-sheet-group input[type="range"] {
-    width: 100%;
+.onl-lead-center {
+    text-align: center;
 }
 
 /* ============================================================
-   対戦開始オーバーレイ（紙の質感）＆ 対戦中切断バナー
+   対戦開始オーバーレイ＆対戦中切断バナー（盤面テーブルトップ調）
    ============================================================ */
 .onl-start-overlay {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: rgba(25, 23, 17, 0.56);
+    background: rgba(8, 18, 21, 0.62);
     display: grid;
     place-items: center;
     padding: 20px;
@@ -698,9 +696,10 @@
     width: min(100%, 340px);
     padding: 26px 22px 22px;
     border-radius: 18px;
-    background: #fffefa;
-    color: #292b28;
-    box-shadow: 0 14px 36px rgba(25, 23, 17, 0.3);
+    background: #122d33;
+    color: #f3f6f5;
+    border: 1px solid rgba(190, 224, 226, 0.22);
+    box-shadow: 0 16px 40px rgba(4, 12, 15, 0.52);
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -714,24 +713,26 @@
     font-size: 22px;
     font-weight: 800;
     letter-spacing: 0.04em;
+    color: #f6efe0;
 }
 
 .onl-start-self {
     margin: 0;
     font-size: 17px;
     font-weight: 700;
+    color: #f3f6f5;
 }
 
 .onl-start-first {
     margin: 0;
     font-size: 14px;
-    color: #68655f;
+    color: #b7ccce;
 }
 
 .onl-start-note {
     margin: 8px 0 0;
     font-size: 12px;
-    color: #8a857c;
+    color: #8ea9ac;
 }
 
 .onl-game-banner {
@@ -743,9 +744,10 @@
     max-width: calc(100vw - 24px);
     padding: 8px 14px;
     border-radius: 999px;
-    background: #fffefa;
-    color: #7d2920;
-    box-shadow: 0 4px 16px rgba(25, 23, 17, 0.22), inset 0 0 0 1px #e2b9b2;
+    background: #122d33;
+    color: #f3f6f5;
+    border: 1px solid rgba(190, 224, 226, 0.22);
+    box-shadow: 0 6px 20px rgba(4, 12, 15, 0.42);
     font-size: 13px;
     font-weight: 700;
     white-space: nowrap;

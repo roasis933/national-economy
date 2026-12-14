@@ -5,12 +5,12 @@ const titleScreen = (page: Page) => page.locator('.ne-home');
 const LOCAL_MENU_BUTTON = '[data-go="ローカル対戦"]';
 const ONLINE_MENU_BUTTON = '[data-go="オンライン対戦"]';
 const ROUND_LABEL = 'div.household-meta-label:has-text("ROUND")';
-const LOG_TOGGLE_BUTTON = 'button[aria-label="LOG"]';
+const LOG_TOGGLE_BUTTON = 'button[aria-label="対局ログ"]';
 
 test('@landscape-phone タイトルを切り替えて選択を保存する', async ({ page }) => {
     await page.goto(BASE_URL);
     await titleScreen(page).getByRole('button', { name: '設定' }).tap();
-    await expect(page.getByRole('heading', {name:'表示'})).toBeVisible();
+    await expect(page.getByRole('heading', { name: '表示' })).toBeVisible();
     for (const [name, id] of [['人形', '1'], ['街', '2'], ['壁', '3'], ['時代', '4']] as const) {
         await page.getByRole('button', { name, exact: true }).tap();
         await expect(page.locator('iframe[title="タイトル画面"]')).toHaveAttribute('src', new RegExp(`/title/t${id}\\.html$`));
@@ -21,7 +21,7 @@ test('@landscape-phone タイトルを切り替えて選択を保存する', asy
     await page.reload();
     await expect(page.locator('iframe[title="タイトル画面"]')).toHaveAttribute('src', /\/title\/t3\.html$/);
     await titleScreen(page).locator('[data-go="カード一覧"]').tap();
-    await expect(page.getByRole('heading', { name: 'カード図鑑' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'カード一覧' })).toBeVisible();
 });
 
 test('@landscape-phone 設定は最後までスクロールでき、読込中に閉じても演出が再開する', async ({ page }) => {
@@ -41,7 +41,7 @@ test('@landscape-phone 設定は最後までスクロールでき、読込中に
     await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
     expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
 
-    await expect(page.getByRole('heading', {name:'表示'})).toBeVisible();
+    await expect(page.getByRole('heading', { name: '表示' })).toBeVisible();
     let releaseImage!: () => void;
     const imageBlocked = new Promise<void>(resolve => { releaseImage = resolve; });
     let imageRequested!: () => void;
@@ -70,17 +70,12 @@ async function openLocalSetup(page: Page): Promise<void> {
     await expect(page.getByRole('button', { name: 'ゲーム開始', exact: true })).toBeVisible();
 }
 
-async function openDetails(page: Page) {
-    const toggle = page.locator('.ls-details-toggle');
-    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-}
-
 async function startDefaultLocalGame(page: Page): Promise<void> {
     await openLocalSetup(page);
-    await page.locator('text=ゲーム開始').click();
-    await expect(page.locator('.game-layout')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.public-top-bar')).toBeVisible({ timeout: 10000 });
-    await expect(page.locator(LOG_TOGGLE_BUTTON)).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).click();
+    await expect(page.locator('.game-layout')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.public-top-bar')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(LOG_TOGGLE_BUTTON)).toBeVisible({ timeout: 15000 });
     await expect(page.locator('.area-opponents .inline-log')).toHaveCount(0);
 }
 
@@ -92,16 +87,25 @@ test('① タイトル画面が正しく表示される', async ({ page }) => {
     await expect(titleScreen(page).locator(ONLINE_MENU_BUTTON)).toBeVisible();
 });
 
-test('② ローカル対戦ボタンを押すと設定画面に移動する', async ({ page }) => {
+test('② ローカル対戦画面は作品選択・上達モード・開始のみに簡略化されている', async ({ page }) => {
     await openLocalSetup(page);
-    // 人数と版の選択は「CPU と対戦」の欄にある（最初に開くのは Garnet 戦の欄）
-    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).click();
-
-    await expect(page.locator('button:has-text("2")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("3")').first()).toBeVisible();
-    await expect(page.locator('button:has-text("4")').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Basic/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Mécénat/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
+    await expect(page.getByRole('group', { name: '上達モード' })).toBeVisible();
+    await expect(page.locator('.desk')).toContainText('おすすめの行動を表示');
+
+    // §2.3 / §2.4: 内部モデル名・不要な設定・端末回覧モードが存在しない
+    const text = await page.locator('.desk').innerText();
+    for (const forbidden of ['Garnet', 'Bronze', 'Copper', '従来CPU', 'みんなで', '学習AI', '詳細設定', '追加待ち時間', '最有力', '抽選', 'P1']) {
+        expect(text).not.toContain(forbidden);
+    }
+
+    // 無印では学習済みAI未対応のため上達モードが非表示になり、メセナ・グローリーで再表示される
+    await page.getByRole('button', { name: /Basic/ }).click();
+    await expect(page.getByRole('group', { name: '上達モード' })).toHaveCount(0);
+    await page.getByRole('button', { name: /Mécénat/ }).click();
+    await expect(page.getByRole('group', { name: '上達モード' })).toBeVisible();
 });
 
 test('③ ゲームを開始するとゲーム画面が表示される', async ({ page }) => {
@@ -118,9 +122,9 @@ test('④ ゲーム画面に公共職場が表示される', async ({ page }) =>
     expect(count).toBeGreaterThan(0);
 });
 
-test('⑤ 設定画面から「メニューに戻る」でトップに戻る', async ({ page }) => {
+test('⑤ 設定画面から「戻る」でトップに戻る', async ({ page }) => {
     await openLocalSetup(page);
-    await page.getByRole('button',{name:'戻る',exact:true}).click();
+    await page.getByRole('button', { name: '戻る', exact: true }).click();
 
     await expect(titleScreen(page).locator('h1')).toBeVisible();
     await expect(titleScreen(page).locator(LOCAL_MENU_BUTTON)).toBeVisible();
@@ -128,14 +132,23 @@ test('⑤ 設定画面から「メニューに戻る」でトップに戻る', a
 
 // 人間の席（P1）を、画面のボタンだけで打つ。置ける職場を押し、案内が出たらカードを選んで確定する
 async function playHumanSeat(page: Page, timeout: number): Promise<void> {
+    await page.mouse.move(0, 0);
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
         if (await page.getByRole('heading', { name: '対局結果' }).isVisible().catch(() => false)) return;
         await page.evaluate(() => {
             const vis = (el: Element) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+            const design = document.querySelector('.ne-design-dialog');
+            if (design && vis(design)) {
+                const ok = [...design.querySelectorAll<HTMLButtonElement>('button.ne-dialog-btn-primary')].find(x => vis(x) && !x.disabled);
+                if (ok) { ok.click(); return; }
+                const card = [...design.querySelectorAll<HTMLElement>('.ne-design-card')].find(vis);
+                card?.click();
+                return;
+            }
             const bar = [...document.querySelectorAll('.inline-info-bar, .buildings-info-bar')].find(vis);
             if (bar) {
-                const ok = [...bar.querySelectorAll<HTMLButtonElement>('button.btn-primary')].find(x => vis(x) && !x.disabled);
+                const ok = [...bar.querySelectorAll<HTMLButtonElement>('button.ne-action-confirm, button.btn-primary')].find(x => vis(x) && !x.disabled);
                 if (ok) { ok.click(); return; }
                 const pick = [...document.querySelectorAll<HTMLElement>('.hand-fan .hand-card:not([data-selected]), .my-buildings-scroll .hand-card-playable:not([data-selected])')].find(vis);
                 pick?.click();
@@ -146,29 +159,21 @@ async function playHumanSeat(page: Page, timeout: number): Promise<void> {
         });
         const place = page.getByRole('button', { name: 'ここに置く', exact: true });
         if (await place.isVisible().catch(() => false)) await place.click().catch(() => {});
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(120);
     }
 }
 
-test('⑥ CPU戦を人間の席も操作して最後まで進め、ゲーム終了画面が表示される', async ({ page }) => {
+test('⑥ 無印CPU戦を人間の席も操作して最後まで進め、リザルトと対局ログが表示される', async ({ page }) => {
     test.setTimeout(300000);
 
-    // ローカル対戦では P1 は必ず人間（全員 CPU の対戦はない）。P1 を画面から操作して最後まで進める
+    await page.addInitScript(() => {
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).click();
-
-    await openDetails(page);
-    const speedSlider = page.locator('input[type="range"]');
-    if (await speedSlider.count() > 0) {
-        await speedSlider.first().evaluate((el: HTMLInputElement) => {
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, '0');
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-        });
-    }
-
-    await page.locator('text=ゲーム開始').click();
+    await page.getByRole('button', { name: /Basic/ }).click();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).click();
     await expect(page.locator(ROUND_LABEL).first()).toBeVisible({ timeout: 10000 });
-    await playHumanSeat(page, 280000);
+    await playHumanSeat(page, 260000);
     await expect(page.getByRole('heading', { name: '対局結果' })).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=P1').first()).toBeVisible();
 
@@ -176,10 +181,24 @@ test('⑥ CPU戦を人間の席も操作して最後まで進め、ゲーム終�
     const ranking = page.getByRole('list', { name: '最終順位' });
     await expect(ranking.getByRole('listitem')).toHaveCount(4);
     expect(await ranking.innerText()).toMatch(/-?\d+\s?VP/);
+
+    // リザルト画面から対局ログが最前面に開ける（z-index 修正確認）
+    await page.getByRole('button', { name: /ゲームログ|対局ログ/ }).click();
+    const logDialog = page.locator('.ne-log-dialog');
+    await expect(logDialog).toBeVisible();
+    await logDialog.getByRole('button', { name: '閉じる', exact: true }).click();
+    await expect(logDialog).toHaveCount(0);
 });
 
 test('⑦ worker drag ghost matches worker token size', async ({ page }) => {
-    await startDefaultLocalGame(page);
+    await page.addInitScript(() => {
+        Math.random = () => 0.01;
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: /Basic/ }).click();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).click();
+    await expect(page.locator('.game-layout')).toBeVisible({ timeout: 10000 });
 
     await page.addStyleTag({
         content: '.worker-token{animation:none !important;transform:none !important;}',
@@ -225,19 +244,21 @@ test('@tablet tablet touch ui is applied on iPad landscape', async ({ page }) =>
 
 test('@phone phone touch ui is applied on iPhone 12', async ({ page }) => {
     await openLocalSetup(page);
-    await page.getByRole('button',{name:'ゲーム開始',exact:true}).click();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).click();
 
     const boardRoot = page.locator('.game-layout.phone-portrait');
-    await expect(boardRoot).toBeVisible({ timeout: 10000 });
+    await expect(boardRoot).toBeVisible({ timeout: 15000 });
     await expect(boardRoot.locator('.ph-topbar')).toBeVisible();
     await expect(boardRoot.locator('.ph-topbar')).toContainText('ラウンド');
     await expect(boardRoot.locator('.ph-opp')).toHaveCount(3);
-    await page.getByRole('button',{name:'メニュー',exact:true}).tap();
-    await expect(page.getByRole('button',{name:'対戦の記録'})).toBeVisible();
-    await page.getByRole('button',{name:'閉じる',exact:true}).tap();
+    await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+    await expect(page.getByRole('button', { name: '対局ログ' })).toBeVisible();
+    // 重複していた「CPUの設定」メニューは廃止済み
+    await expect(page.getByRole('button', { name: 'CPUの設定' })).toHaveCount(0);
+    await page.getByRole('button', { name: '閉じる', exact: true }).tap();
     await boardRoot.locator('.ph-opp').first().tap();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await page.getByRole('button',{name:'閉じる',exact:true}).tap();
+    await page.getByRole('button', { name: '閉じる', exact: true }).tap();
 
     const myBuildingsStyles = await page.locator('.my-buildings-scroll').evaluate((el) => {
         const scrollTouchAction = getComputedStyle(el).touchAction;
@@ -263,12 +284,13 @@ test('@phone phone touch ui is applied on iPhone 12', async ({ page }) => {
 for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }]) {
     test(`@landscape-phone 横持ちで手札・職場・詳細を操作できる (${viewport.width}×${viewport.height})`, async ({ page }) => {
         await page.setViewportSize(viewport);
-        await page.addInitScript(() => { Math.random = () => 0.01; });
+        await page.addInitScript(() => {
+            Math.random = () => 0.01;
+            localStorage.setItem('ne_anim_speed', 'fastest');
+        });
         await openLocalSetup(page);
         await expect(page.getByRole('button', { name: 'ゲーム開始', exact: true })).toBeInViewport({ ratio: 1 });
-        await page.getByRole('button', { name: 'みんなで対戦', exact: true }).tap();
-        await page.getByRole('button', { name: '4人', exact: true }).tap();
-        await page.getByRole('button', { name: /Glory/ }).tap();
+        await page.getByRole('button', { name: /Basic/ }).tap();
         await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
         await expect(page.locator('.game-layout.phone-landscape')).toBeVisible();
         await expect(page.locator('.ph-opp')).toHaveCount(3);
@@ -290,7 +312,7 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
         await expect(page.getByRole('dialog', { name: 'ラウンド職場早見表' })).toBeVisible();
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
 
-        // Phase 3 (§12): 配置可能な職場はタップで即時配置し、使用済みは駒で表示（常設の「使用中」スタンプなし）
+        // 配置可能な職場はタップで即時配置し、使用済みは駒で表示
         await quarry.tap();
         await expect(quarry.locator('.ph-chip')).toBeVisible();
         await expect(quarry.locator('.ph-hanko')).toHaveCount(0);
@@ -299,15 +321,29 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
         await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('使用中です');
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
 
-        // 複数配置可（鉱山）もタップで即時配置
+        // CPU3人の手番後に再度自分の手番へ戻り、複数配置可（鉱山）もタップで即時配置できる
+        await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 15000 });
         await page.locator('[data-workplace-id="mine"]').tap();
         await expect(page.locator('[data-workplace-id="mine"] .ph-chip')).toBeVisible();
         await expect(page.locator('[data-workplace-id="mine"] .ph-hanko')).toHaveCount(0);
     });
 }
 
-test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局を記録する', async ({ page }) => {
+test('@landscape-phone 旧localStorage残存時でもグローリー4人戦を最強AIで開始し内部リプレイを記録する', async ({ page }) => {
     await page.addInitScript(() => {
+        // §8.1: 旧設定（2人・みんなで・copper・探索なし・抽選・追加待ち時間）を残存させる
+        localStorage.setItem('ne-local-setup-v1', JSON.stringify({
+            version: 'glory',
+            numPlayers: 2,
+            opponentMode: 'seats',
+            mode: 'pass',
+            seats: ['human', 'human', 'human', 'human'],
+            mecenatModel: 'copper',
+            garnetSearch: false,
+            garnetSelection: 'sample',
+            cpuMoveDelay: 2000,
+        }));
+        localStorage.setItem('ne_anim_speed', 'fastest');
         const randomValues = crypto.getRandomValues.bind(crypto);
         crypto.getRandomValues = array => {
             if (array instanceof Uint32Array && array.length === 1) {
@@ -318,39 +354,48 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
         };
     });
     await openLocalSetup(page);
-    await expect(page.locator('.ls-seat-chip-role')).toHaveText(['あなた', 'Garnet', 'Garnet', 'Garnet']);
-    await page.getByRole('button', { name: 'みんなで対戦', exact: true }).tap();
-    await expect(page.getByRole('button', { name: /Glory/ })).toBeVisible();
-    await page.getByRole('button', { name: 'Garnet と対戦', exact: true }).tap();
-    await openDetails(page);
-    await page.getByRole('combobox', { name: 'AIの手の選び方' }).selectOption('sample');
-    await openDetails(page);
-    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('2000');
     const model = page.waitForResponse(response => response.url().endsWith('/ai/glory-r3-v3.json'));
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     expect((await model).ok()).toBe(true);
     await expect(page.locator('.phone-landscape .ph-opp')).toHaveCount(3);
-    // Phase 3 (§7): 常設手番帯は廃止し、手番プレイヤー領域の強調（.active）で識別する
     await expect(page.locator('.ph-turn-strip')).toHaveCount(0);
     await expect(page.locator('.phone-landscape .ph-opp.active, .ph-topbar.is-my-turn')).toHaveCount(1);
     await expect(page.locator('.area-my-field')).toHaveAttribute('data-player-id', '0');
     await expect(page.locator('.ph-topbar[data-player-id="0"] .ph-money')).toBeVisible();
+    // 盤面にも内部モデル名が出ない
+    expect(await page.locator('.game-layout').innerText()).not.toContain('Garnet');
     await expect.poll(() => page.evaluate(() => {
         const key = localStorage.getItem('ne-learned-replay-latest');
-        return key ? JSON.parse(localStorage.getItem(key) ?? '{}').selection : null;
-    })).toBe('sample');
+        const replay = key ? JSON.parse(localStorage.getItem(key) ?? '{}') : null;
+        return replay ? { selection: replay.selection, hasSearch: replay.searchSeed !== undefined } : null;
+    })).toEqual({ selection: 'argmax', hasSearch: true });
 });
 
 test('@landscape-phone 給料日の支出と新しいラウンドが表示される', async ({ page }) => {
-    await page.addInitScript(() => { Math.random = () => 0.01; });
+    await page.addInitScript(() => {
+        Math.random = () => 0.01;
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'みんなで対戦', exact: true }).tap();
-    await page.getByRole('button', { name: '2人', exact: true }).tap();
     await page.getByRole('button', { name: /Basic/ }).tap();
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
-    for (const workplace of ['quarry', 'mine', 'mine', 'mine']) {
+    await expect(page.locator('.game-layout')).toBeVisible({ timeout: 10000 });
+    // 第1ラウンドの自分のワーカー2体を配置し、CPU3人の進行を経て第2ラウンドへ
+    for (const workplace of ['quarry', 'mine']) {
+        await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 15000 });
         await page.locator(`[data-workplace-id="${workplace}"]`).tap();
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(150);
+    }
+    // 給料日に自動確認バーが出た場合も確定する
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+        const txt = await page.locator('.ph-topbar-left').innerText().catch(() => '');
+        if (txt.includes('第2ラウンド')) break;
+        const confirmBtn = page.locator('.buildings-info-bar button.ne-action-confirm, .buildings-info-bar button.btn-primary, .inline-info-bar button.ne-action-confirm');
+        if (await confirmBtn.first().isVisible().catch(() => false)) {
+            await confirmBtn.first().tap().catch(() => {});
+        }
+        await page.waitForTimeout(150);
     }
     await expect(page.locator('.ph-topbar-left')).toContainText('第2ラウンド');
 });
@@ -381,6 +426,7 @@ test('@landscape-phone カード一覧で絞り込み、詳細を閉じても検
 for (const [workerMode, description] of [['working', 'Workerで'], ['unavailable', 'Workerが起動しなくても'], ['timeout', 'Workerが応答しなくても']] as const) {
     test(`@landscape-phone 探索あり戦で${description}対戦が進む`, async ({ page }) => {
         await page.addInitScript(workerMode => {
+            localStorage.setItem('ne_anim_speed', 'fastest');
             const randomValues = crypto.getRandomValues.bind(crypto);
             let seedCall = 0;
             crypto.getRandomValues = array => {
@@ -415,10 +461,6 @@ for (const [workerMode, description] of [['working', 'Workerで'], ['unavailable
             };
         }, workerMode);
         await openLocalSetup(page);
-        await expect(page.getByRole('button', { name: '速い（探索なし）', exact: true })).toHaveAttribute('aria-pressed', 'true');
-        await page.getByRole('button', { name: '強い（先読みあり）', exact: true }).tap();
-        await openDetails(page);
-        await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
         await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
         if (workerMode !== 'unavailable') {
             await expect(page.locator('html')).toHaveAttribute('data-search-reply', workerMode === 'timeout' ? 'terminated' : 'ok', { timeout: 15_000 });
@@ -432,7 +474,7 @@ for (const [workerMode, description] of [['working', 'Workerで'], ['unavailable
     });
 }
 
-test('@landscape-phone CPUの配置をメニューで止め、途中終了しても対局ログが残る', async ({ page }) => {
+test('@landscape-phone CPUの配置をメニューで止め、新確認ダイアログで途中終了しても内部対局ログが残る', async ({ page }) => {
     await page.addInitScript(() => {
         const fillRandomValues = crypto.getRandomValues.bind(crypto);
         crypto.getRandomValues = array => {
@@ -454,9 +496,6 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
         };
     });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: '強い（先読みあり）', exact: true }).tap();
-    await openDetails(page);
-    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('500');
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('.game-layout')).toBeVisible();
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
@@ -467,11 +506,18 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
     await page.getByRole('button', { name: '対局を終了', exact: true }).tap();
     const exit = page.getByRole('dialog', { name: '対局を終了しますか？' });
     await expect(exit).toBeVisible();
-    await exit.getByRole('button', { name: '対局に戻る' }).tap();
+    await expect(exit).toContainText('この対局は途中から再開できません。');
+    // §5.1: 共通デザイン（.ne-dialog）＆ボタン文字サイズが適正（--fs 縮小バグなし）
+    await expect(exit).toHaveClass(/ne-dialog/);
+    const cancelBtn = exit.getByRole('button', { name: '対局に戻る' });
+    const fontSize = await cancelBtn.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    expect(fontSize).toBeGreaterThanOrEqual(13);
+
+    await cancelBtn.tap();
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
-    await page.getByRole('button', { name: 'CPUの設定', exact: true }).tap();
-    await page.getByRole('button', { name: '最速', exact: true }).tap();
-    await page.getByRole('button', { name: '保存して閉じる', exact: true }).tap();
+    await page.getByRole('button', { name: '設定', exact: true }).tap();
+    await page.getByRole('group', { name: '演出・CPUの速度' }).getByRole('button', { name: '最速', exact: true }).tap();
+    await page.getByRole('button', { name: '閉じる', exact: true }).tap();
     await expect.poll(firstMove).toBe('quarry');
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
     await page.getByRole('button', { name: '対局を終了', exact: true }).tap();
@@ -482,11 +528,12 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
 
 test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、職場はカードの上からも縦に送れる', async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });
-    await page.addInitScript(() => { Math.random = () => 0.01; });
+    await page.addInitScript(() => {
+        Math.random = () => 0.01;
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'みんなで対戦', exact: true }).tap();
-    await page.getByRole('button', { name: '4人', exact: true }).tap();
-    await page.getByRole('button', { name: /Glory/ }).tap();
+    await page.getByRole('button', { name: /Basic/ }).tap();
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('.game-layout.phone-portrait')).toBeVisible();
     const tray = page.locator('.workplaces-area');
@@ -514,8 +561,8 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     expect(barBox.y).toBeGreaterThanOrEqual(trayBox.y + trayBox.height - 1);
 });
 
-test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場5列とカード寸法が跳ねず、1行ヒントはタップで詳細、判定はヘッダーに重ならない', async ({ page }) => {
-    test.setTimeout(120_000);
+test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場5列とカード寸法が跳ねず、直接推論のおすすめが即表示される', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 402, height: 874 });
     await page.addInitScript(() => {
         const randomValues = crypto.getRandomValues.bind(crypto);
@@ -525,12 +572,11 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
         };
     });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'Mécénat（メセナ）' }).tap();
-    await page.getByRole('button', { name: /Bronze/ }).tap();
-    await page.getByRole('button', { name: 'オン', exact: true }).tap();
-    await openDetails(page);
-    await page.locator('input[type="range"]').first().fill('1500');
+    await page.getByRole('button', { name: /Mécénat/ }).tap();
+    await page.getByRole('group', { name: '上達モード' }).getByRole('button', { name: 'オン', exact: true }).tap();
+    const bronzeModel = page.waitForResponse(response => response.url().endsWith('/ai/mecenat-m1-bronze.json'));
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    expect((await bronzeModel).ok()).toBe(true);
     await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 20_000 });
 
     const snap = () => page.evaluate(() => {
@@ -551,131 +597,122 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
         };
     });
 
-    // 相手の手番
+    // 相手の手番（内部モデル名 Bronze が出ない）
     const opp = await snap();
     expect(opp.cols).toBe(5);
     expect(opp.hintH).toBe(32);
     expect(opp.layoutBottom).toBe(874);
     expect(opp.bodyBg).toBe(opp.layoutBg);
+    expect(await page.locator('.assist-hint-bar').innerText()).not.toContain('Bronze');
 
-    // 自分の手番＆推奨確定
+    // 自分の手番＆直接推論おすすめ確定（先読み探索なし）
     await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('.assist-hint-bar')).toContainText('推奨', { timeout: 45_000 });
+    await expect(page.locator('.assist-hint-bar')).toContainText('おすすめ', { timeout: 10_000 });
+    await expect(page.locator('.assist-hint-bar')).not.toContainText('準備中', { timeout: 10_000 });
+    const hintText = await page.locator('.assist-hint-bar').innerText();
+    expect(hintText).not.toMatch(/平均|1位|世界|先読み|候補度|Bronze/);
+
     const mine = await snap();
     expect(mine.cols).toBe(5);
     expect(mine.cardW).toBe(opp.cardW);
     expect(mine.cardH).toBe(opp.cardH);
     expect(mine.hintH).toBe(opp.hintH);
 
-    // タップで詳細シートが開き、閉じられる
-    await page.locator('.assist-hint-bar').tap();
-    const detail = page.getByRole('dialog', { name: 'AI先読みの詳細' });
-    await expect(detail).toBeVisible();
-    await detail.getByRole('button', { name: '閉じる', exact: true }).tap();
-    await expect(detail).toHaveCount(0);
+    // 計測メトリクスで searchMs === 0（先読み探索なし）を確認
+    await expect.poll(() => page.evaluate(() => (window as any).__nePerfMetrics?.adviceSummary?.()?.latest?.searchMs ?? null)).toBe(0);
 
-    // 着手後の判定トーストはヘッダー（.ph-topbar）に重ならない
+    // 盤面の視覚的強調が出ており、探索詳細ダイアログや判定トーストは出ない
+    await expect(page.locator('.assist-badge').first()).toBeVisible();
     await page.locator('[data-workplace-id="mine"]').tap();
-    const toast = page.locator('.assist-toast');
-    await expect(toast).toBeVisible({ timeout: 30_000 });
-    const toastBox = (await toast.boundingBox())!;
-    const topbarBox = (await page.locator('.ph-topbar').boundingBox())!;
-    expect(toastBox.y).toBeGreaterThanOrEqual(topbarBox.y + topbarBox.height);
+    await expect(page.locator('.assist-toast')).toHaveCount(0);
 });
 
-test('@landscape-phone 上達モード：候補手の勝率がカードの札に常に出て、選んだ手が判定される', async ({ page }) => {
-    test.setTimeout(120_000);
+test('@landscape-phone グローリー上達モード：おすすめマークと1行ヒントが直接推論で即表示され操作をブロックしない', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(() => {
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'オン', exact: true }).tap();
-    await openDetails(page);
-    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
+    await page.getByRole('group', { name: '上達モード' }).getByRole('button', { name: 'オン', exact: true }).tap();
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await page.locator('.game-layout').waitFor({ timeout: 20_000 });
-    // ボタンなし：上達モードならヒントは常に出る
+    await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.assist-pill')).toHaveCount(0);
-    // カード外枠の小さな推奨マークと、職場トレイ下の専用ヒント行が出る
-    await expect(page.locator('.assist-badge').first()).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('.assist-hint-bar')).toContainText(/1位見込み|候補度/);
-    await expect(page.locator('.assist-panel')).toHaveCount(0);
-    // 推奨マーク（カード左上角）のすぐ右下にあるカード本体をタップする
-    const box = (await page.locator('.assist-badge[data-place="0"]').first().boundingBox())!;
-    await page.mouse.click(box.x + 28, box.y + 36);
-    const place = page.getByRole('button', { name: 'ここに置く', exact: true });
-    if (await place.isVisible().catch(() => false)) {
-        // 拡大表示の上には札を重ねない
-        await expect(page.locator('.assist-badge')).toHaveCount(0);
-        await place.tap();
-    }
-    const toast = page.locator('.assist-toast');
-    await expect(toast).toHaveText(/最善|好手/, { timeout: 30_000 });
-    const toastBox = (await toast.boundingBox())!;
-    const topbarBox = (await page.locator('.ph-topbar').boundingBox())!;
-    expect(toastBox.y).toBeGreaterThanOrEqual(topbarBox.y + topbarBox.height);
+    await expect(page.locator('.assist-badge').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('[data-assist-recommended="true"]').first()).toBeVisible();
+    const hintText = await page.locator('.assist-hint-bar').innerText();
+    expect(hintText).toContain('おすすめ');
+    expect(hintText).not.toMatch(/1位見込み|候補度|平均|Garnet|先読み/);
+
+    // 探索なし確認
+    await expect.poll(() => page.evaluate(() => (window as any).__nePerfMetrics?.adviceSummary?.()?.latest?.searchMs ?? null)).toBe(0);
+
+    // おすすめカードをタップして正常に操作できる
+    await page.locator('[data-assist-recommended="true"]').first().tap();
+    await expect(page.locator('.assist-toast')).toHaveCount(0);
 });
 
-test('@landscape-phone ホームから設定の階層を戻り、音量と演出を復元する', async ({page}) => {
-    await page.setViewportSize({width:402,height:874});
+test('@landscape-phone ホームから設定の階層を戻り、音量と演出を復元する', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
     await page.goto(BASE_URL);
-    await page.getByRole('button',{name:'設定',exact:true}).tap();
-    const settings = page.getByRole('dialog',{name:'設定',exact:true});
+    await page.getByRole('button', { name: '設定', exact: true }).tap();
+    const settings = page.getByRole('dialog', { name: '設定', exact: true });
     await settings.getByRole('slider').first().fill('0.42');
-    await settings.getByRole('button',{name:'街',exact:true}).tap();
-    await settings.getByRole('button',{name:/BGMの曲/}).tap();
-    await expect(page.getByRole('dialog',{name:'BGMの曲'})).toBeVisible();
+    await settings.getByRole('button', { name: '街', exact: true }).tap();
+    await settings.getByRole('button', { name: /BGMの曲/ }).tap();
+    await expect(page.getByRole('dialog', { name: 'BGMの曲' })).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole('dialog',{name:'BGMの曲'})).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'BGMの曲' })).toHaveCount(0);
     await expect(settings).toBeVisible();
     await page.goBack();
     await expect(settings).toHaveCount(0);
     await page.reload();
-    await expect(page.locator('.home-scene iframe')).toHaveAttribute('src',/t2.html$/);
-    await page.getByRole('button',{name:'設定',exact:true}).tap();
+    await expect(page.locator('.home-scene iframe')).toHaveAttribute('src', /t2.html$/);
+    await page.getByRole('button', { name: '設定', exact: true }).tap();
     await expect(settings.getByRole('slider').first()).toHaveValue('0.42');
 });
 
-test('@landscape-phone 席別設定を復元し、対戦中の図鑑から同じ盤面に戻る',async ({page})=>{
-    await page.setViewportSize({width:402,height:874});
+test('@landscape-phone 作品と上達モードを復元し、対戦中のカード一覧から同じ盤面に戻る', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
     await openLocalSetup(page);
-    await page.getByRole('button',{name:/Basic/}).tap();
-    await page.getByRole('button',{name:'4人',exact:true}).tap();
-    const seats = (n:number)=>page.getByRole('group',{name:'P'+n+'の担当'});
-    await seats(2).getByText('人間',{exact:true}).tap();
-    await seats(3).getByText('戦略',{exact:true}).tap();
+    await page.getByRole('button', { name: /Mécénat/ }).tap();
+    await page.getByRole('group', { name: '上達モード' }).getByRole('button', { name: 'オン', exact: true }).tap();
     await page.reload();
-    await expect(seats(2).getByText('人間',{exact:true})).toHaveAttribute('aria-pressed','true');
-    await expect(seats(3).getByText('戦略',{exact:true})).toHaveAttribute('aria-pressed','true');
-    await page.getByRole('button',{name:'みんなで対戦'}).tap();
-    await page.getByRole('button',{name:'ゲーム開始'}).tap();
+    await expect(page.getByRole('button', { name: /Mécénat/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('group', { name: '上達モード' }).getByRole('button', { name: 'オン', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: /Basic/ }).tap();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     const board = page.locator('.game-layout');
     await expect(board).toBeVisible();
-    await board.evaluate(el=>el.setAttribute('data-qa-instance','original'));
-    await page.getByRole('button',{name:'メニュー',exact:true}).tap();
-    await page.getByRole('button',{name:'設定',exact:true}).tap();
-    await page.getByRole('button',{name:'カード一覧',exact:true}).tap();
+    await board.evaluate(el => el.setAttribute('data-qa-instance', 'original'));
+    await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+    await page.getByRole('button', { name: '設定', exact: true }).tap();
+    await page.getByRole('button', { name: 'カード一覧', exact: true }).tap();
     await expect(page.locator('.cg-grid-item').first()).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole('dialog',{name:'設定',exact:true})).toBeVisible();
+    await expect(page.getByRole('dialog', { name: '設定', exact: true })).toBeVisible();
     await page.goBack();
     await expect(page.locator('.desk-sheet')).toHaveCount(0);
-    await expect(board).toHaveAttribute('data-qa-instance','original');
+    await expect(board).toHaveAttribute('data-qa-instance', 'original');
 });
 
-test('@landscape-phone 図鑑の詳細で再読込した後も一度でホームに戻れる', async ({page})=>{
-    await page.setViewportSize({width:402,height:874});
+test('@landscape-phone カード一覧の詳細で再読込した後も一度でホームに戻れる', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
     await page.goto('./');
-    await page.getByRole('button',{name:'カード一覧'}).click();
+    await page.getByRole('button', { name: 'カード一覧' }).click();
     await page.locator('.cg-grid-item').first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.reload();
     await expect(page.locator('.cg-grid-item').first()).toBeVisible();
-    await page.getByRole('button',{name:'戻る',exact:true}).click();
+    await page.getByRole('button', { name: '戻る', exact: true }).click();
     await expect(page.locator('.ne-home')).toBeVisible();
 });
 
 test('@landscape-phone カード詳細を閲覧中でもCPUが進行し、自分の手番になっても強制終了されない', async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });
     await openLocalSetup(page);
-    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).tap();
+    await page.getByRole('button', { name: /Basic/ }).tap();
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 10000 });
 
@@ -684,7 +721,7 @@ test('@landscape-phone カード詳細を閲覧中でもCPUが進行し、自分
     const sheet = page.locator('.ph-sheet');
     await expect(sheet).toBeVisible();
     // 自分の手番になっても詳細シートが勝手に閉じられず、手番通知が表示される
-    await expect(sheet.locator('.ph-sheet-turn-notice')).toBeVisible({ timeout: 15000 });
+    await expect(sheet.locator('.ph-sheet-turn-notice')).toBeVisible({ timeout: 20000 });
     await expect(sheet).toBeVisible();
     await sheet.getByRole('button', { name: '閉じる', exact: true }).tap();
     await expect(sheet).toHaveCount(0);

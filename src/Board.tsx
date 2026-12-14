@@ -8,27 +8,26 @@ import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, 
 import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
 import { chooseCpuActor } from './cpuActor';
 import { chooseMecenatMove } from './mecenatObservation';
-import { MECENAT_MODELS } from './mecenatModel';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
 import { decideCPUMove } from './bots';
-import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, LEARNED_MODEL_NICKNAME, saveLearnedReplay } from './learnedMatch';
+import { chooseLearnedMove, learnedReplayJSON, saveLearnedReplay } from './learnedMatch';
 import { learnedFrame } from './learnedObservation';
 import { createLearnedSearchClient } from './learnedSearchClient';
-import { AssistHintBar, AssistHud, AssistReview, AssistReviewButton, useAssist, type AssistState } from './AssistLayer';
-import { MecenatAssistHud, MecenatHintBar, MecenatReview, MecenatReviewButton, useMecenatAssist, type MecenatAssistState } from './MecenatAssistLayer';
+import { AssistHintBar, AssistHud, useAssist } from './AssistLayer';
+import { MecenatAssistHud, MecenatHintBar, useMecenatAssist } from './MecenatAssistLayer';
+import { resetDirectAdviceCache } from './directAdviceClient';
 import { mecenatRecord } from './mecenatRecord';
 import type { CPUConfig } from './App';
 import { soundManager, roundToBgmScene } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
 import { SettingsPanel } from './SettingsPanel';
-import { CPUSettings } from './CPUSettings';
 import { useAnimations } from './components/AnimationLayer';
 import { BoardEffectsLayer } from './components/BoardEffectsLayer';
 import { ResultScreen } from './components/ResultScreen';
 import { diffDisplayEvents, takeDisplaySnapshot, type DisplayEvent, type DisplaySnapshot } from './board/displayEvents';
-import { getSpeedProfile } from './board/speedConfig';
+import { getCpuPaceMs, getSpeedProfile, type CpuActionPaceKind } from './board/speedConfig';
 import { perfMetrics } from './board/perfMetrics';
 import { triggerHaptic } from './board/haptics';
 import { evaluateProvisionalPoint, type ScorePoint } from './board/scoreTimeline';
@@ -64,7 +63,7 @@ import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, seatColor } fr
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
 import {
     IconMoney, IconWorker, IconHouse, IconDeck, IconDiscard, IconLog,
-    IconHammer, IconRobot, IconPlayer, IconSearch, IconTrash, IconPayment,
+    IconHammer, IconRobot, IconPlayer, IconSearch,
     IconTrophy, IconSoundOn, IconSoundOff, IconFullscreen, IconFullscreenExit,
     TagFarm, TagFactory, TagLock
 } from './components/Icons';
@@ -73,19 +72,6 @@ import { getCardDef, CONSUMABLE_DEF_ID } from './cards';
 /** P2P: playerViewで隠されたカードの判定 */
 const isHidden = (c: Card) => c.defId === 'HIDDEN';
 const cName = (defId: string) => defId === CONSUMABLE_DEF_ID ? '消費財' : getCardDef(defId).name;
-const cTags = (defId: string) => {
-    if (defId === CONSUMABLE_DEF_ID) return '';
-    const d = getCardDef(defId);
-    const t: string[] = [];
-    if (d.tags.includes('farm')) t.push('※農園');
-    if (d.tags.includes('factory')) t.push('※工場');
-    if (d.unsellable) t.push('🔒');
-    return t.join(' ');
-};
-const cEffect = (defId: string) => {
-    if (defId === CONSUMABLE_DEF_ID) return '';
-    return getCardDef(defId).effectText;
-};
 type CardTagKind = 'farm' | 'factory' | 'lock';
 const TAG_META: Record<CardTagKind, {
     label: string;
@@ -265,7 +251,7 @@ function RoundWorkplaceReference({
                 <RoundWorkplaceReferenceCard currentRound={currentRound} version={version} />
             </div>
             <div className="round-reference-mini-mobile" aria-hidden="true">
-                <span className="round-reference-mini-mobile-icon">📋</span>
+                <span className="round-reference-mini-mobile-icon"><IconLog size="0.9em" color="#e2bc6b" /></span>
             </div>
             <div className="round-reference-popover" role="tooltip">
                 <RoundWorkplaceReferenceCard currentRound={currentRound} version={version} />
@@ -479,7 +465,7 @@ function computeCpuStateSignature(G: GameState, activePid: string): string {
 // ============================================================
 // メインBoard
 // ============================================================
-export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onRetry, onExit, previousReplay }: BoardProps<GameState> & { cpuConfig?: CPUConfig; onRematch?: (replay?: string) => void; onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void; onExit?: () => void; previousReplay?: string }) {
+export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onExit, exitLabel }: BoardProps<GameState> & { cpuConfig?: CPUConfig; onRematch?: (replay?: string) => void; onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void; onExit?: () => void; exitLabel?: string; previousReplay?: string }) {
     const currentTheme = getCurrentTheme();
     const paperTheme = currentTheme === 'paper';
     const cardAspectRatio = getThemeCardAspectRatio(currentTheme);
@@ -507,8 +493,40 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const exitDialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
-        if (showExitConfirm) exitDialog.current?.showModal();
+        if (showExitConfirm && exitDialog.current && !exitDialog.current.open) {
+            exitDialog.current.showModal();
+            exitDialog.current.focus({ preventScroll: true });
+        }
     }, [showExitConfirm]);
+    useEffect(() => {
+        const handleRequestExitConfirm = () => setShowExitConfirm(true);
+        window.addEventListener('ne:request-exit-confirm', handleRequestExitConfirm);
+        return () => window.removeEventListener('ne:request-exit-confirm', handleRequestExitConfirm);
+    }, []);
+    useEffect(() => {
+        if (!showPhoneMenu && !phoneSheet && opponentDetailsPid === null) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return;
+            if (showPhoneMenu) setShowPhoneMenu(false);
+            else if (phoneSheet) setPhoneSheet(null);
+            else if (opponentDetailsPid !== null) setOpponentDetailsPid(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showPhoneMenu, phoneSheet, opponentDetailsPid]);
+    const [fullscreenNotice, setFullscreenNotice] = useState<string | null>(null);
+    const fullscreenNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const showFullscreenNotice = useCallback((message: string) => {
+        setFullscreenNotice(message);
+        if (fullscreenNoticeTimerRef.current) clearTimeout(fullscreenNoticeTimerRef.current);
+        fullscreenNoticeTimerRef.current = setTimeout(() => {
+            fullscreenNoticeTimerRef.current = null;
+            setFullscreenNotice(null);
+        }, 4000);
+    }, []);
+    useEffect(() => () => {
+        if (fullscreenNoticeTimerRef.current) clearTimeout(fullscreenNoticeTimerRef.current);
+    }, []);
     const [showPhoneBuildings, setShowPhoneBuildings] = useState(false);
     const [showDebtCards, setShowDebtCards] = useState(false);
     // スマホ横向きは、選んだテーマに関係なく専用の見た目（紙版の絵）にする。向きが変わったら付け替えて描き直す
@@ -644,8 +662,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         if (!target) return;
         soundManager.playSFX('click');
         try {
-            if (showFullscreenFallback && typeof window !== 'undefined') {
-                window.alert(getFullscreenFallbackMessage());
+            if (showFullscreenFallback) {
+                showFullscreenNotice(getFullscreenFallbackMessage());
                 return;
             }
             if (doc.fullscreenElement ?? doc.webkitFullscreenElement) {
@@ -668,16 +686,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 await target.webkitRequestFullscreen();
                 return;
             }
-            if (showFullscreenFallback && typeof window !== 'undefined') {
-                window.alert(getFullscreenFallbackMessage());
+            if (showFullscreenFallback) {
+                showFullscreenNotice(getFullscreenFallbackMessage());
             }
         } catch (error) {
             console.warn('Failed to toggle fullscreen mode.', error);
-            if (showFullscreenFallback && typeof window !== 'undefined') {
-                window.alert(getFullscreenFallbackMessage());
+            if (showFullscreenFallback) {
+                showFullscreenNotice(getFullscreenFallbackMessage());
             }
         }
-    }, [showFullscreenFallback]);
+    }, [showFullscreenFallback, showFullscreenNotice]);
     const clearPreviewTimer = () => {
         if (previewTimerRef.current) { clearTimeout(previewTimerRef.current); previewTimerRef.current = null; }
     };
@@ -937,7 +955,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     };
     const [showLog, setShowLog] = useState(false);
     const [learnedError, setLearnedError] = useState(false);
-    const [searchPosition, setSearchPosition] = useState<number | null>(null);
     const searchClient = useRef<ReturnType<typeof createLearnedSearchClient> | null>(null);
     const currentLearnedMatch = useRef(rawG.learnedMatch);
     currentLearnedMatch.current = rawG.learnedMatch;
@@ -947,7 +964,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     }, [rawG.learnedMatch, rawG.finalScores]);
     const [muted, setMuted] = useState(soundManager.getSettings().isMuted);
     const [showSettings, setShowSettings] = useState(false);
-    const [showCpuSettings, setShowCpuSettings] = useState(false);
     // ラウンド変化アナウンス
     const [roundAnnounce, setRoundAnnounce] = useState<number | null>(null);
     // ラウンドカードフリップ用
@@ -1113,6 +1129,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     // ====== オーディオ管理 (段階的BGM & 効果音) + Phase 4 表示イベント & スコア推移 ======
     useEffect(() => {
         perfMetrics.reset();
+        resetDirectAdviceCache();
     }, []);
 
     useEffect(() => {
@@ -1132,7 +1149,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const scoreTimelineRef = useRef<ScorePoint[]>([]);
     const lastRecordedRoundRef = useRef<number>(-1);
     const [showResultLog, setShowResultLog] = useState(false);
-    const [showResultReview, setShowResultReview] = useState(false);
 
     useEffect(() => {
         // 対局開始セットアップ演出（マウント時に1回）
@@ -1814,13 +1830,37 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         setDragState(null);
     }, [dragState, moves]);
 
-    // ====== CPU自動プレイ（サブムーブ0ms待機・推論並列化・演出非ブロッキング） ======
+    // ====== CPU自動プレイ（行動速度・認識時間の分離＋複数枚破棄の並列化維持） ======
     const cpuMoveSignatureRef = useRef<string>('');
     const cpuStuckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastCpuPaceKindRef = useRef<CpuActionPaceKind>('normal');
+    const discardBatchStartRef = useRef<{ pid: string; startAt: number; count: number } | null>(null);
+    const prevCpuStateRef = useRef<{ round: number; phase: GameState['phase']; totalBuildings: number; totalWorkers: number } | null>(null);
+
+    useLayoutEffect(() => {
+        const players = Object.values(rawG.players);
+        const totalBuildings = players.reduce((sum, p) => sum + p.buildings.length, 0);
+        const totalWorkers = players.reduce((sum, p) => sum + p.workers + (p.robotWorkers ?? 0), 0);
+        const prev = prevCpuStateRef.current;
+        if (prev) {
+            if (rawG.round !== prev.round || (rawG.phase === 'payday' && prev.phase !== 'payday')) {
+                lastCpuPaceKindRef.current = 'phase';
+            } else if (totalBuildings > prev.totalBuildings || totalWorkers > prev.totalWorkers) {
+                lastCpuPaceKindRef.current = 'heavy';
+            } else if (rawG.phase === 'work' && prev.phase === 'work' && lastCpuPaceKindRef.current === 'submove') {
+                lastCpuPaceKindRef.current = 'normal';
+            }
+        }
+        if (rawG.phase === 'work' || rawG.phase === 'gameEnd') {
+            discardBatchStartRef.current = null;
+        }
+        prevCpuStateRef.current = { round: rawG.round, phase: rawG.phase, totalBuildings, totalWorkers };
+    }, [rawG]);
+
     useLayoutEffect(() => {
         if (!cpuConfig?.enabled || learnedError) return;
         if (G.phase === 'gameEnd') return;
-        if (showPhoneMenu || showSettings || showCpuSettings || showExitConfirm) return;
+        if (showPhoneMenu || showSettings || showExitConfirm) return;
         if (cpuAnimInProgressRef.current) return;
 
         const activePid = chooseCpuActor(G, curPid, cpuConfig.cpuPlayers, {
@@ -1837,12 +1877,30 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         const settings = soundManager.getSettings();
         const profile = getSpeedProfile(settings.animSpeed);
         const isSubMove = G.phase !== 'work';
-        // サブムーブ（複数枚破棄・建設コスト選択・給料日売却の連続トグル等）は人工待機ゼロ
-        const minTurnPaceMs = isSubMove ? 0 : profile.cpuTurnMinMs;
+
+        const HEAVY_WORKPLACE_IDS = new Set([
+            'school',
+            'high_school',
+            'highschool',
+            'university',
+            'vocational',
+            'vocational_school',
+            'university_glory',
+        ]);
+        const IMMEDIATE_CONTINUATION_MOVES = new Set([
+            'confirmDiscard',
+            'selectBuildCard',
+            'confirmBuildSelection',
+            'toggleDualCard',
+            'confirmDualConstruction',
+            'selectDesignOfficeCard',
+            'selectVillageOption',
+            'selectAutomatonOption',
+            'cancelAction',
+        ]);
 
         const search = new AbortController();
         let waitTimer: ReturnType<typeof setTimeout> | null = null;
-        let searchStarted = false;
         let cancelled = false;
 
         const runCpuStep = async () => {
@@ -1859,8 +1917,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     const record = G.learnedMatch;
                     if (record?.searchSeed !== undefined && G.dealRuntime && G.phase === 'work' && frame.candidates.length > 1) {
                         const position = record.actions.length;
-                        searchStarted = true;
-                        setSearchPosition(position);
                         searchClient.current ??= createLearnedSearchClient();
                         const index = await searchClient.current.decide({
                             position, seed: record.seed, searchSeed: record.searchSeed, actions: record.actions,
@@ -1871,7 +1927,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         }, search.signal);
                         if (cancelled || search.signal.aborted || currentLearnedMatch.current?.seed !== record.seed ||
                             currentLearnedMatch.current.actions.length !== position) return;
-                        setSearchPosition(null);
                         const chosen = index === undefined ? undefined : frame.candidates[index];
                         if (chosen) {
                             const [moveName, arg] = chosen.move;
@@ -1896,11 +1951,59 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             const moveFn = (moves as Record<string, ((...a: unknown[]) => void) | undefined>)[action.moveName];
             if (!moveFn) return;
 
+            let currentPaceKind: CpuActionPaceKind;
+            if (action.moveName === 'toggleDiscard') {
+                // 複数枚カード破棄のトグルは人工待機0ms（§4.4）
+                currentPaceKind = 'submove';
+            } else if (isSubMove && IMMEDIATE_CONTINUATION_MOVES.has(action.moveName)) {
+                currentPaceKind = 'submove';
+            } else if (action.moveName === 'togglePaydaySell') {
+                currentPaceKind = lastCpuPaceKindRef.current === 'phase' ? 'phase' : 'submove';
+            } else if (action.moveName === 'confirmPaydaySell') {
+                currentPaceKind = lastCpuPaceKindRef.current === 'submove' ? 'submove' : lastCpuPaceKindRef.current;
+            } else {
+                currentPaceKind = lastCpuPaceKindRef.current === 'submove' ? 'normal' : lastCpuPaceKindRef.current;
+            }
+
+            const minTurnPaceMs = getCpuPaceMs(profile, currentPaceKind);
             const remainingWait = Math.max(0, minTurnPaceMs - inferMs);
+
             const execute = () => {
                 if (cancelled) return;
                 if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
                 cpuMoveSignatureRef.current = sig;
+
+                let nextKind: CpuActionPaceKind = 'normal';
+                if (action.moveName === 'toggleDiscard') {
+                    const prevBatch = discardBatchStartRef.current;
+                    if (!prevBatch || prevBatch.pid !== activePid) {
+                        discardBatchStartRef.current = { pid: activePid, startAt: performance.now(), count: 1 };
+                    } else {
+                        prevBatch.count += 1;
+                    }
+                    nextKind = 'submove';
+                } else if (action.moveName === 'togglePaydaySell' || action.moveName === 'toggleDualCard') {
+                    nextKind = 'submove';
+                } else if (action.moveName === 'confirmDiscard') {
+                    const batch = discardBatchStartRef.current;
+                    if (batch) {
+                        perfMetrics.recordDiscardWallClock(batch.count, performance.now() - batch.startAt);
+                        discardBatchStartRef.current = null;
+                    }
+                    const cb = G.discardState?.callbackAction;
+                    nextKind = (cb === 'build_cost' || cb === 'dual_build_cost') ? 'heavy' : 'normal';
+                } else if (
+                    action.moveName === 'confirmBuildSelection' ||
+                    action.moveName === 'confirmDualConstruction' ||
+                    action.moveName === 'buildCard' ||
+                    action.moveName === 'buildDualSecond' ||
+                    (action.moveName === 'selectAutomatonOption' && action.args[0] === 'get_robot') ||
+                    (action.moveName === 'placeWorker' && HEAVY_WORKPLACE_IDS.has(String(action.args[0] ?? '')))
+                ) {
+                    nextKind = 'heavy';
+                }
+                lastCpuPaceKindRef.current = nextKind;
+
                 perfMetrics.recordCpuAction(isSubMove);
                 const tLogicStart = performance.now();
                 moveFn(...action.args);
@@ -1931,10 +2034,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             cancelled = true;
             if (waitTimer) clearTimeout(waitTimer);
             search.abort();
-            if (searchStarted) setSearchPosition(null);
             if (cpuStuckTimerRef.current) clearTimeout(cpuStuckTimerRef.current);
         };
-    }, [G, curPid, cpuConfig, moves, showPhoneMenu, showSettings, showCpuSettings, showExitConfirm, playerID, drawAnimTick, learnedError]);
+    }, [G, curPid, cpuConfig, moves, showPhoneMenu, showSettings, showExitConfirm, playerID, drawAnimTick, learnedError]);
 
     // 旧オンライン単独飛行エフェクトは BoardEffectsLayer に統合済み（seqのみ更新）
     useEffect(() => {
@@ -2174,12 +2276,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     // ゲーム終了：Phase 3・4 リザルト画面（動的折れ線グラフ＋カード展覧）
     if (G.phase === 'gameEnd' && G.finalScores) {
         const ownSeatIdx = rawG.learnedMatch ? 0 : isOnline ? Number(myPid) : (cpuConfig?.enabled && !allCpu ? Number(myPid) : null);
-        const reviewAction = (
-            <>
-                {assist.enabled && <AssistReviewButton assist={assist} onOpen={() => setShowResultReview(true)} />}
-                {mecenatAssist.enabled && <MecenatReviewButton assist={mecenatAssist} onOpen={() => setShowResultReview(true)} />}
-            </>
-        );
         return (
             <>
                 <ResultScreen
@@ -2189,27 +2285,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     playerNames={G.playerNames}
                     onRematch={onRematch ? () => onRematch(rawG.learnedMatch ? learnedReplayJSON(rawG.learnedMatch, rawG.finalScores) : undefined) : undefined}
                     onExit={onExit}
+                    exitLabel={exitLabel ?? (isOnline ? 'オンライン対戦へ' : 'ホームへ')}
                     onOpenLog={() => setShowResultLog(true)}
-                    reviewAction={reviewAction}
                 />
                 {showResultLog && (
                     <LogModal
                         log={G.log}
-                        learnedMatch={rawG.learnedMatch}
-                        previousReplay={previousReplay}
                         onClose={() => setShowResultLog(false)}
                     />
-                )}
-                {showResultReview && assist.enabled && rawG.learnedMatch && (
-                    <AssistReview
-                        assist={assist}
-                        actions={rawG.learnedMatch.actions}
-                        onRetry={onRetry ? (actions) => { setShowResultReview(false); onRetry(actions); } : undefined}
-                        onClose={() => setShowResultReview(false)}
-                    />
-                )}
-                {showResultReview && mecenatAssist.enabled && (
-                    <MecenatReview assist={mecenatAssist} onClose={() => setShowResultReview(false)} />
                 )}
             </>
         );
@@ -2218,21 +2301,20 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     // P2P: 自分のターンでない場合のモーダル系は「待機中」表示
     if (isOnline && isModalPhase && !isMyTurn) {
         const phaseLabels: Record<string, string> = {
-            payday: '💰 給料日の処理',
-            cleanup: '🗑️ 手札整理',
-            discard: '🃏 カード選択',
-            build: '🔨 建設',
-            designOffice: '🔍 設計事務所',
-            dualConstruction: G.buildState?.action === 'mc_earth_construction' ? '🏗️ 地球建設' : '🏗️ 二胡市建設',
+            payday: '給料日の処理',
+            cleanup: '手札整理',
+            discard: 'カード選択',
+            build: '建設',
+            designOffice: '設計事務所',
+            dualConstruction: G.buildState?.action === 'mc_earth_construction' ? '地球建設' : '二胡市建設',
         };
         return (
-            <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 16 }}>
-                <div className="glass-card animate-slide-up" style={{ padding: 40, maxWidth: 420, width: '100%', textAlign: 'center' }}>
-                    <div style={{ fontSize: 'var(--fs-icon)', marginBottom: 16, animation: 'pulse 2s ease-in-out infinite' }}>⏳</div>
-                    <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8 }}>{playerName(G.activePlayer)} が操作中...</h2>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>{phaseLabels[G.phase] || G.phase}を行っています</p>
-                    <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-xl2)', marginTop: 16 }}>しばらくお待ちください</p>
-                </div>
+            <div className="ne-online-wait-screen">
+                <section className="ne-dialog ne-online-wait-card" role="status" aria-live="polite">
+                    <div className="ne-wait-indicator" aria-hidden="true" />
+                    <h2 className="ne-dialog-title">{playerName(G.activePlayer)} が操作中</h2>
+                    <p className="ne-dialog-desc">{phaseLabels[G.phase] || G.phase}を行っています。しばらくお待ちください。</p>
+                </section>
             </div>
         );
     }
@@ -2297,14 +2379,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const paysWithModernism = usesModernismPayment(rawG);
     const discardSelectionValue = discardPaymentValue(myPlayer.hand, discardState?.selectedIndices ?? [], paysWithModernism);
     const isLearnedMatch = !!rawG.learnedMatch;
-    const searching = isCpuTurn && searchPosition !== null && searchPosition === rawG.learnedMatch?.actions.length;
     const isCopperMatch = !!cpuConfig?.mecenatLearned && rawG.version === 'mecenat';
-    const mecenatNickname = cpuConfig?.mecenatLearned ? MECENAT_MODELS[cpuConfig.mecenatLearned.model].nickname : '';
-    const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : isCopperMatch ? ` の手番 · ${mecenatNickname}` : ' の手番 · AI';
     const localTurnLabel = G.phase === 'payday'
-        ? (isMyTurn && !isCpuTurn ? '給料日 · あなた' : '給料日 · ' + playerName(displayCurPid))
-        : isMyTurn && !isCpuTurn ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : playerName(displayCurPid) + ' の手番')
-            : playerName(displayCurPid) + (searching ? ' · 探索中' : isCpuTurn ? cpuTurnSuffix : ' の手番');
+        ? (isMyTurn && !isCpuTurn ? '給料日 · あなた' : `給料日 · ${playerName(displayCurPid)}`)
+        : isMyTurn && !isCpuTurn
+            ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : `${playerName(displayCurPid)} の手番`)
+            : `${playerName(displayCurPid)} の手番`;
+    const isOnlineHost = isOnline && playerID === '0';
+    const exitConfirmMessage = isOnline
+        ? (isOnlineHost
+            ? '終了するとルームが閉じ、全員の対局が終了します。再開はできません。'
+            : 'この対局から退出します。ルームが開いている間は同じ番号で再参加できます。')
+        : 'この対局は途中から再開できません。';
     const canConfirmDiscard = !!discardState && (paysWithModernism
         ? isValidModernismPayment(myPlayer.hand, discardState.selectedIndices, discardState.count)
         : discardSelectionValue === discardState.count);
@@ -2582,11 +2668,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         return (
             <div className="ph-sheet-backdrop" onClick={() => setShowPhoneMenu(false)}>
                 <div className="ph-menu" role="dialog" aria-modal="true" aria-label="メニュー" onClick={e => e.stopPropagation()}>
-                    {item('対戦の記録', () => setShowLog(true))}
+                    {item('対局ログ', () => setShowLog(true))}
                     {item('ラウンドと職場の早見表', () => setShowPhoneRoundReference(true))}
                     {item(`捨て札を見る（${G.discard.length}枚）`, () => setShowDiscard(true))}
                     {item('設定', () => setShowSettings(true))}
-                    {cpuConfig?.enabled && item('CPUの設定', () => setShowCpuSettings(true))}
                     {(isFullscreenSupported || showFullscreenFallback) && item(isFullscreen ? '全画面をやめる' : '全画面で遊ぶ', () => toggleFullscreen())}
                     <div className="ph-menu-actions">
                         {onExit && <button type="button" className="ph-menu-item ph-menu-exit" onClick={() => {
@@ -2663,49 +2748,61 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 cardBackSrc={toAssetUrl(getResolvedDeckFaceAssetPath('building', rawG.version, currentTheme) ?? '/card_back_building.png')}
                 consumableBackSrc={toAssetUrl(getResolvedDeckFaceAssetPath('consumable', rawG.version, currentTheme) ?? '/card_back_consumable.png')}
             />
-            {assist.enabled && <AssistHud assist={assist} G={rawG} />}
-            {mecenatAssist.enabled && <MecenatAssistHud assist={mecenatAssist} G={rawG} />}
-            {showExitConfirm && <dialog ref={exitDialog} className="match-exit-dialog" aria-labelledby="match-exit-title"
-                onClose={() => {
-                    setShowExitConfirm(false);
-                    boardLayoutRef.current?.querySelector<HTMLElement>(isLandscapePhone ? '.ph-menu-button' : '.match-exit-trigger')?.focus();
-                }}>
-                <h2 id="match-exit-title">対局を終了しますか？</h2>
-                <p>{rawG.learnedMatch ? '途中までの対局ログは残ります。' : 'この対局は再開できません。'}</p>
-                <div className="match-exit-actions">
-                    <button type="button" className="btn-ghost" onClick={() => exitDialog.current?.close()} autoFocus>対局に戻る</button>
-                    <button type="button" className="btn-danger" onClick={() => {
-                        if (rawG.learnedMatch) saveLearnedReplay(rawG.learnedMatch, rawG.finalScores);
-                        onExit?.();
-                    }}>対局を終了</button>
-                </div>
-            </dialog>}
-            {showReloadWarningHint && !isLandscapePhone && (
-                <div
-                    style={{
-                        position: 'fixed',
-                        top: 12,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        zIndex: 260,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        padding: '8px 12px',
-                        borderRadius: 999,
-                        background: 'rgba(14, 18, 28, 0.92)',
-                        border: '1px solid rgba(255,255,255,0.12)',
-                        color: 'var(--text-secondary)',
-                        fontSize: 'var(--fs-base)',
-                        boxShadow: '0 8px 20px rgba(0,0,0,0.3)',
+            {assist.enabled && <AssistHud assist={assist} G={rawG} containerRef={boardLayoutRef} />}
+            {mecenatAssist.enabled && <MecenatAssistHud assist={mecenatAssist} G={rawG} containerRef={boardLayoutRef} />}
+            {showExitConfirm && (
+                <dialog
+                    ref={exitDialog}
+                    tabIndex={-1}
+                    className="ne-dialog ne-confirm-dialog"
+                    aria-labelledby="match-exit-title"
+                    onClick={e => { if (e.target === e.currentTarget) exitDialog.current?.close(); }}
+                    onClose={() => {
+                        setShowExitConfirm(false);
+                        boardLayoutRef.current?.querySelector<HTMLElement>(isLandscapePhone ? '.ph-menu-button' : '.match-exit-trigger')?.focus();
                     }}
                 >
+                    <h2 id="match-exit-title" className="ne-dialog-title">対局を終了しますか？</h2>
+                    <p className="ne-dialog-desc">{exitConfirmMessage}</p>
+                    <div className="ne-dialog-actions">
+                        <button
+                            type="button"
+                            className="ne-dialog-btn"
+                            onClick={() => { soundManager.playSFX('click'); exitDialog.current?.close(); }}
+                        >
+                            対局に戻る
+                        </button>
+                        <button
+                            type="button"
+                            className="ne-dialog-btn ne-dialog-btn-danger"
+                            onClick={() => {
+                                soundManager.playSFX('click');
+                                if (rawG.learnedMatch) saveLearnedReplay(rawG.learnedMatch, rawG.finalScores);
+                                onExit?.();
+                            }}
+                        >
+                            対局を終了
+                        </button>
+                    </div>
+                </dialog>
+            )}
+            {fullscreenNotice && (
+                <div
+                    className="ne-toast-notice"
+                    role="status"
+                    aria-live="polite"
+                    onClick={() => setFullscreenNotice(null)}
+                >
+                    <span>{fullscreenNotice}</span>
+                </div>
+            )}
+            {showReloadWarningHint && !isLandscapePhone && (
+                <div className="ne-inline-notice" role="status">
                     <span>iPhone では再読み込み確認が出ない場合があります</span>
                     <button
                         type="button"
                         onClick={() => setShowReloadWarningHint(false)}
-                        className="btn-ghost"
-                        style={{ padding: '2px 8px', fontSize: 'var(--fs-base)' }}
+                        className="ne-inline-notice-close"
                     >
                         閉じる
                     </button>
@@ -2806,7 +2903,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     const themedCardPath = getThemedCardImagePathForCard(previewData.card, currentTheme);
                     const imgSrc = themedCardPath ? toAssetUrl(themedCardPath) : null;
                     const hasPaperPreview = paperTheme && Boolean(imgSrc);
-                    const tagLabel = pDef.tags.includes('farm') ? '🌿 農場' : pDef.tags.includes('factory') ? '🏭 工場' : '🏢 施設';
+                    const tagLabel = pDef.tags.includes('farm') ? '農場' : pDef.tags.includes('factory') ? '工場' : '施設';
                     return (
                         <div className={`card-preview-overlay${featureFlags.DARKEN_ON_PREVIEW ? '' : ' no-darken'}`} onPointerUp={closePreview} onClick={closePreview} onPointerMove={handlePreviewPointerMove}>
                             <div className={`card-preview-card${hasPaperPreview ? ' paper-preview-card' : ''}`} style={previewStyle || undefined}>
@@ -2848,7 +2945,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                 {pDef.tags.includes('farm') && <span className="tag-badge tag-farm"><TagFarm size={"calc(var(--fs) * 1.33)"} /> 農園</span>}
                                                 {pDef.tags.includes('factory') && <span className="tag-badge tag-factory"><TagFactory size={"calc(var(--fs) * 1.33)"} /> 工場</span>}
                                                 {pDef.unsellable && <span className="tag-badge tag-lock"><TagLock size={"calc(var(--fs) * 1.33)"} /> 売却不可</span>}
-                                                {pDef.consumeOnUse && <span className="tag-badge" style={{ color: 'var(--red)', background: 'var(--red-15)' }}>🔥 使い捨て</span>}
+                                                {pDef.consumeOnUse && <span className="tag-badge" style={{ color: 'var(--red)', background: 'var(--red-15)' }}>使い捨て</span>}
                                             </div>
                                         )}
                                     </div>
@@ -2871,7 +2968,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         {/* ヘッダー: 職場名 + タイプ */}
                                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-2)' }}>
                                             <div style={{ fontWeight: 900, fontSize: 'var(--fs-4xl)', color: 'var(--text-primary)', letterSpacing: '0.5px' }}>{previewData.name}</div>
-                                            <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)', fontWeight: 500 }}>🏛️ 公共職場</span>
+                                            <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)', fontWeight: 500 }}>公共職場</span>
                                         </div>
                                         {/* セパレーター */}
                                         <div className="card-preview-separator" />
@@ -2917,14 +3014,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         <button onClick={() => { soundManager.playSFX('click'); setShowSettings(true); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 6px' }} title="設定">
                             {muted ? <IconSoundOff size={"calc(var(--fs) * 1.33)"} /> : <IconSoundOn size={"calc(var(--fs) * 1.33)"} />}
                         </button>
-                        {cpuConfig?.enabled && (
-                            <button onClick={() => { soundManager.playSFX('click'); setShowCpuSettings(true); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 6px' }} title="CPU設定">
-                                <IconRobot size={"calc(var(--fs) * 1.33)"} />
-                            </button>
-                        )}
                         {import.meta.env.DEV && (
-                            <button onClick={() => { soundManager.playSFX('click'); setShowDebugPanel(!showDebugPanel); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 6px', border: showDebugPanel ? '1px solid rgba(212,168,83,0.4)' : undefined }} title="デバッグパネル">
-                                <span style={{ fontSize: 'var(--fs-xl2)' }}>🔧</span>
+                            <button onClick={() => { soundManager.playSFX('click'); setShowDebugPanel(!showDebugPanel); }} className="stat-badge" style={{ cursor: 'pointer', padding: '3px 8px', border: showDebugPanel ? '1px solid rgba(212,168,83,0.4)' : undefined }} title="デバッグパネル">
+                                <span style={{ fontSize: 'var(--fs-base)', fontWeight: 700 }}>デバッグ</span>
                             </button>
                         )}
                         {!isMobileTouchUi && (isFullscreenSupported || showFullscreenFallback) && (
@@ -2945,11 +3037,21 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
 
                 {/* 設定・モーダル系 */}
                 {showSettings && <SettingsPanel edition={rawG.version} onClose={() => { setShowSettings(false); setMuted(soundManager.getSettings().isMuted); }} />}
-                {showCpuSettings && <CPUSettings onClose={() => setShowCpuSettings(false)} />}
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
-                {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} previousReplay={previousReplay} onClose={() => setShowLog(false)} />}
-                {learnedError && <div className="learned-match-error" role="alert">{isCopperMatch ? `${mecenatNickname} が手を選べませんでした。` : '学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。'}</div>}
+                {showLog && <LogModal log={G.log} onClose={() => setShowLog(false)} />}
+                {learnedError && (
+                    <div className="learned-match-error" role="alert">
+                        <span>AIの応答に問題が発生しました。</span>
+                        <button
+                            type="button"
+                            className="ne-inline-notice-close"
+                            onClick={() => setLearnedError(false)}
+                        >
+                            閉じる
+                        </button>
+                    </div>
+                )}
                 {isLandscapePhone && showPhoneRoundReference && (
                     <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
                         <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />
@@ -2991,9 +3093,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     <div className="area-opponents">
                         {/* ターン表示 */}
                         <div className="turn-bar" style={{ marginBottom: 2, fontSize: 'var(--fs-lg)' }}>
-                            {isLandscapePhone ? <span>{localTurnLabel}</span> : (
-                                <span>{playerName(displayCurPid)}{searching ? ' · 探索中' : isCpuTurn ? cpuTurnSuffix : ' のターン'}</span>
-                            )}
+                            <span>{localTurnLabel}</span>
                         </div>
 
                         {/* 相手プレイヤー */}
@@ -3242,10 +3342,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                     onClick={() => { soundManager.playSFX('click'); setShowLog(true); }}
                                     className="log-toggle-button"
                                     type="button"
-                                    aria-label={isLandscapePhone ? '対戦ログ' : 'LOG'}
+                                    aria-label="対局ログ"
                                 >
                                     <IconLog size={"calc(var(--fs) * 1.11)"} />
-                                    <span className="log-toggle-button-label">{isLandscapePhone ? 'ログ' : 'LOG'}</span>
+                                    <span className="log-toggle-button-label">対局ログ</span>
                                 </button>
                                 {isMobileTouchUi && (isFullscreenSupported || showFullscreenFallback) && (
                                     <button
@@ -3265,7 +3365,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         </div>
 
                         {/* デッキ + 職場の横並びエリア */}
-                        {/* PC：メセナの先読みのヒントは、職場の上に1行で出す（スマホは職場の下） */}
+                        {/* PC：上達モードのヒントは、職場の上に1行で出す（スマホは職場の下） */}
+                        {!isLandscapePhone && assist.enabled && <AssistHintBar assist={assist} />}
                         {!isLandscapePhone && mecenatAssist.enabled && <MecenatHintBar assist={mecenatAssist} />}
                         <div className="public-cards-area" ref={publicCardsAreaRef}>
                             {/* デッキ列（左縦列） */}
@@ -3738,7 +3839,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                 )}
                                 <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
                                     disabled={cleanupPlayerState!.selectedIndices.length !== cleanupPlayerState!.excessCount}
-                                    className="btn-primary" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    className="btn-primary ne-action-confirm" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
                                     {isLandscapePhone ? '捨てる' : '✓'}
                                 </button>
                             </div>
@@ -3761,7 +3862,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                     moves.confirmDiscard();
                                 }}
                                     disabled={!canConfirmDiscard}
-                                    className="btn-primary" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                    className="btn-primary ne-action-confirm" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
                                     {isLandscapePhone ? '確定' : '✓'}
                                 </button>
                                 <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
@@ -4011,7 +4112,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         ) : (
                                             <>
                                                 <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>
-                                                    💰 給料日 — 賃金<b style={{ color: 'var(--red)' }}>${pps.totalWage}</b> 所持<b style={{ color: 'var(--gold-light)' }}>${p.money}</b>+売却<b style={{ color: 'var(--green)' }}>${sellTotal}</b>
+                                                    給料日 — 賃金<b style={{ color: 'var(--red)' }}>${pps.totalWage}</b> 所持<b style={{ color: 'var(--gold-light)' }}>${p.money}</b>+売却<b style={{ color: 'var(--green)' }}>${sellTotal}</b>
                                                 </span>
                                                 {isExcessive && <span style={{ color: 'var(--red)' }}>売りすぎです</span>}
                                                 {canConfirm && shortfall > 0 && <span>{unpaidHint}</span>}
@@ -4019,7 +4120,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         )}
                                         <button onClick={() => { soundManager.playSFX('click'); moves.confirmPaydaySell(); }}
                                             disabled={!canConfirm}
-                                            className="btn-primary" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
+                                            className="btn-primary ne-action-confirm" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
                                             {canConfirm && shortfall > 0 ? '未払いで確定' : '支払い確定'}
                                         </button>
                                     </div>
@@ -4030,10 +4131,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         {
                             canInteract && isPaydayPhase && paydayPlayerState && paydayPlayerState.step === 'payday' && !needsPaydaySelling && !paydayPlayerState.confirmed && (
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
-                                    <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>💰 給料は自動支払い済み</span>
+                                    {isLandscapePhone ? (
+                                        <PhoneActionPrompt title="給料日" hint="賃金は自動で支払い済みです" />
+                                    ) : (
+                                        <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)' }}>給料日 — 賃金は自動で支払い済み</span>
+                                    )}
                                     <button onClick={() => { soundManager.playSFX('click'); moves.confirmPayday(); }}
-                                        className="btn-primary" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
-                                        {isLandscapePhone ? "確定" : "✓"}
+                                        className="btn-primary ne-action-confirm" style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}>
+                                        {isLandscapePhone ? '確定' : '✓'}
                                     </button>
                                 </div>
                             )
@@ -4059,7 +4164,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                             <button
                                                 onClick={() => { soundManager.playSFX('click'); moves.confirmBuildSelection(); }}
                                                 disabled={!buildCanConfirm}
-                                                className="btn-primary"
+                                                className="btn-primary ne-action-confirm"
                                                 style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}
                                             >
                                                 確定
@@ -4093,7 +4198,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         <button
                                             onClick={() => { soundManager.playSFX('click'); moves.confirmDualConstruction(); }}
                                             disabled={!dualCanConfirm}
-                                            className="btn-primary"
+                                            className="btn-primary ne-action-confirm"
                                             style={{ fontSize: 'var(--fs-base)', padding: '2px 8px' }}
                                         >
                                             確定
@@ -4253,13 +4358,26 @@ function PhoneActionPrompt({ title, hint, progress }: { title: string; hint: str
 }
 
 function PhoneBoardDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [onClose]);
+
     return (
-        <div className="modal-backdrop phone-board-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-            <section className="modal-content phone-board-dialog" role="dialog" aria-modal="true" aria-label={title}
-                onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
-                <header>
-                    <h2>{title}</h2>
-                    <button type="button" className="btn-ghost" onClick={onClose} autoFocus>閉じる</button>
+        <div className="ne-dialog-backdrop phone-board-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+            <section className="ne-dialog phone-board-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+                <header className="ne-dialog-head">
+                    <h2 className="ne-dialog-title">{title}</h2>
+                    <button
+                        type="button"
+                        className="ne-dialog-btn ne-dialog-btn-sm"
+                        onClick={() => { soundManager.playSFX('click'); onClose(); }}
+                    >
+                        閉じる
+                    </button>
                 </header>
                 <div className="phone-dialog-body">{children}</div>
             </section>
@@ -4268,20 +4386,29 @@ function PhoneBoardDialog({ title, onClose, children }: { title: string; onClose
 }
 
 // ============================================================
-// ゲームログモーダル
+// 対局ログモーダル
 // ============================================================
-function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
+function LogModal({ log, onClose }: {
     log: GameState['log'];
-    learnedMatch?: GameState['learnedMatch'];
-    finalScores?: GameState['finalScores'];
-    previousReplay?: string;
     onClose: () => void;
 }) {
     const bottomRef = useRef<HTMLDivElement>(null);
     useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, []);
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [onClose]);
+
+    const visibleLog = useMemo(
+        () => log.filter(entry => !/^対戦AI: [^（]+（/.test(entry.text)),
+        [log],
+    );
 
     const roundGroups: { round: number; entries: typeof log }[] = [];
-    for (const entry of log) {
+    for (const entry of visibleLog) {
         const last = roundGroups[roundGroups.length - 1];
         if (last && last.round === entry.round) {
             last.entries.push(entry);
@@ -4291,44 +4418,46 @@ function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
     }
 
     return (
-        <div className="modal-overlay log-modal-overlay" onClick={onClose}>
-            <div className="modal-content log-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                    <h2 style={{ margin: 0, fontSize: 'var(--fs-4xl)', fontWeight: 700, color: '#818cf8', display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <IconLog size={"calc(var(--fs) * 2.22)"} /> ゲームログ
+        <div className="ne-dialog-backdrop ne-log-backdrop" onClick={onClose}>
+            <section
+                className="ne-dialog ne-log-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label="対局ログ"
+                tabIndex={-1}
+                onClick={e => e.stopPropagation()}
+            >
+                <header className="ne-dialog-head">
+                    <h2 className="ne-dialog-title">
+                        <IconLog size={18} color="#5eead4" />
+                        <span>対局ログ</span>
                     </h2>
-                    <div className="replay-log-controls">
-                        {learnedMatch && (
-                            <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(learnedReplayJSON(learnedMatch, finalScores))}>
-                                対局ログを書き出す
-                            </button>
-                        )}
-                        {previousReplay && <button type="button" className="btn-ghost" onClick={() => downloadLearnedReplay(previousReplay)}>
-                            前局を書き出す
-                        </button>}
-                        <button onClick={() => { soundManager.playSFX('click'); onClose(); }} className="btn-ghost">閉じる</button>
-                    </div>
-                </div>
-                <div style={{ overflowY: 'auto', maxHeight: '60vh', paddingRight: 4 }}>
-                    {roundGroups.map((group, gi) => (
+                    <button
+                        type="button"
+                        className="ne-dialog-btn ne-dialog-btn-sm"
+                        onClick={() => { soundManager.playSFX('click'); onClose(); }}
+                    >
+                        閉じる
+                    </button>
+                </header>
+                <div className="ne-log-body">
+                    {roundGroups.length === 0 ? (
+                        <p className="ne-dialog-desc ne-log-empty">まだ記録はありません。</p>
+                    ) : roundGroups.map((group, gi) => (
                         <div key={gi}>
                             {group.entries.map((entry, ei) => (
-                                <div key={`${gi}-${ei}`}
-                                    className={`log-entry ${entry.text.startsWith('===') ? 'log-entry-round' : entry.text.startsWith('---') ? 'log-entry-phase' : 'log-entry-action'}`}>
-                                    {/^対戦AI: [^（]+（/.test(entry.text) ? (
-                                        // 使ったモデルの記録は長いので、名前だけ見せて中身は畳む
-                                        <details className="log-entry-model">
-                                            <summary>{entry.text.slice(0, entry.text.indexOf('（'))}</summary>
-                                            <span>{entry.text.slice(entry.text.indexOf('（'))}</span>
-                                        </details>
-                                    ) : entry.text}
+                                <div
+                                    key={`${gi}-${ei}`}
+                                    className={`log-entry ${entry.text.startsWith('===') ? 'log-entry-round' : entry.text.startsWith('---') ? 'log-entry-phase' : 'log-entry-action'}`}
+                                >
+                                    {entry.text}
                                 </div>
                             ))}
                         </div>
                     ))}
                     <div ref={bottomRef} />
                 </div>
-            </div>
+            </section>
         </div>
     );
 }
@@ -4346,11 +4475,6 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
         [paperAutomatonVariantMap],
     );
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-    /*
-    // 選択状態（排他選択: 1枚のみ）
-    const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-    // 長押しプレビュー用
-    */
     const [previewCard, setPreviewCard] = useState<Card | null>(null);
     const previewCardRef = useRef<Card | null>(null);
     const suppressClickUntilRef = useRef<number>(0);
@@ -4385,7 +4509,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
     }, []);
 
     return (
-        <div className={inline ? 'phone-design-office' : 'game-bg'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div className={`ne-dialog-backdrop ne-design-backdrop${inline ? ' is-inline' : ''}`}>
             {/* 長押しプレビューオーバーレイ */}
             {previewCard && (() => {
                 const pDef = getCardDef(previewCard.defId);
@@ -4393,7 +4517,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
                 const themedCardPath = getThemedCardImagePathForCard(getDisplayCardRef(previewCard), currentTheme);
                 const imgSrc = themedCardPath ? toAssetUrl(themedCardPath) : null;
                 const hasPaperPreview = paperTheme && Boolean(imgSrc);
-                const tagLabel = pDef.tags.includes('farm') ? '🌿 農場' : pDef.tags.includes('factory') ? '🏭 工場' : '🏢 施設';
+                const tagLabel = pDef.tags.includes('farm') ? '農場' : pDef.tags.includes('factory') ? '工場' : '施設';
                 return (
                     <div className="card-preview-overlay" onPointerUp={closeCardPreview} onClick={closeCardPreview}>
                         <div className={`card-preview-card${hasPaperPreview ? ' paper-preview-card' : ''}`}>
@@ -4404,419 +4528,89 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
                             )}
                             {!hasPaperPreview && (
                                 <div className="card-preview-info">
-                                    <div style={{ fontWeight: 700, fontSize: 'var(--fs-4xl)', color: 'var(--text-primary)', marginBottom: 4 }}>{pDef.name}</div>
-                                    <div style={{ fontSize: 'var(--fs-xl2)', color: 'var(--text-secondary)', marginBottom: 6 }}>{tagLabel}</div>
+                                    <div style={{ fontWeight: 700, fontSize: 18, color: '#f3f6f5', marginBottom: 4 }}>{pDef.name}</div>
+                                    <div style={{ fontSize: 12, color: '#9ab8be', marginBottom: 6 }}>{tagLabel}</div>
                                     <div style={{ display: 'flex', gap: 16, marginBottom: 8 }}>
-                                        <span style={{ fontSize: 'var(--fs-2xl)', color: 'var(--text-dim)', fontWeight: 600 }}>コスト: <b style={{ color: 'var(--gold-light)' }}>C{pDef.cost}</b></span>
-                                        <span style={{ fontSize: 'var(--fs-2xl)', color: 'var(--text-dim)', fontWeight: 600 }}>得点: <b style={{ color: 'var(--gold-light)' }}>{pDef.vp}VP</b></span>
+                                        <span style={{ fontSize: 13, color: '#9ab8be', fontWeight: 600 }}>コスト: <b style={{ color: '#e2bc6b' }}>C{pDef.cost}</b></span>
+                                        <span style={{ fontSize: 13, color: '#9ab8be', fontWeight: 600 }}>得点: <b style={{ color: '#e2bc6b' }}>{pDef.vp}VP</b></span>
                                     </div>
-                                    {pDef.effectText && <div style={{ fontSize: 'var(--fs-xl3)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{pDef.effectText}</div>}
+                                    {pDef.effectText && <div style={{ fontSize: 13, color: '#cfe0e3', lineHeight: 1.5 }}>{pDef.effectText}</div>}
                                 </div>
                             )}
                         </div>
                     </div>
                 );
             })()}
-            <div className="modal-content animate-slide-up" style={{ position: 'relative', maxWidth: 700 }}>
-                {/* キャンセルボタン廃止 */}
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconSearch size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> 設計事務所
-                </h2>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
-                    山札から<b style={{ color: 'var(--teal)' }}>{dos.revealedCards.length}枚</b>公開。
-                    <b style={{ color: 'var(--gold)' }}>1枚</b>を選んで確定してください。残りは捨て札になります。
+            <section className="ne-dialog ne-design-dialog" role="dialog" aria-modal="true" aria-label="設計事務所" tabIndex={-1}>
+                <header className="ne-dialog-head">
+                    <h2 className="ne-dialog-title">
+                        <IconSearch size={19} color="#e2bc6b" />
+                        <span>設計事務所</span>
+                    </h2>
+                </header>
+                <p className="ne-dialog-desc ne-design-desc">
+                    山札から<b>{dos.revealedCards.length}枚</b>公開されました。<strong>1枚</strong>を選んで確定してください（残りは捨て札になります）。
                 </p>
-                {/* カード5枚1行グリッド */}
-                <div className="design-office-cards" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 16, padding: '0 8px 10px' }}>
+                <div className="ne-design-cards">
                     {dos.revealedCards.map((c, ci) => {
                         const isCons = isConsumable(c);
                         const def = isCons ? null : getCardDef(c.defId);
                         const isSelected = selectedIdx === ci;
                         return (
-                            <div key={c.uid}
+                            <button
+                                key={c.uid}
+                                type="button"
                                 onClick={() => {
-                                    if (previewCard || Date.now() < suppressClickUntilRef.current) return; // プレビュー中・解除直後は選択無効
+                                    if (previewCard || Date.now() < suppressClickUntilRef.current) return;
                                     soundManager.playSFX('click');
                                     setSelectedIdx(isSelected ? null : ci);
                                 }}
                                 onPointerDown={() => { if (!isCons) startCardPreview(c); }}
                                 onPointerUp={endCardPreview}
                                 onPointerLeave={endCardPreview}
-                                className={`hand-card hand-card-playable`}
-                                style={{
-                                    height: 180,
-                                    flexShrink: 1,
-                                    cursor: 'pointer',
-                                    ...(isSelected ? {
-                                        borderColor: 'var(--teal)',
-                                        transform: 'translateY(-10px)',
-                                        boxShadow: '0 0 12px var(--teal-40)',
-                                    } : {}),
-                                }}>
+                                className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
+                                data-selected={isSelected || undefined}
+                                aria-pressed={isSelected}
+                            >
                                 <CardBgImage card={getDisplayCardRef(c)} />
                                 {!paperTheme && (
-                                    <>
-                                        {/* カード名 */}
-                                        <div style={{ fontWeight: 700, fontSize: 'var(--fs-base)', lineHeight: 1.2, color: isCons ? 'var(--text-secondary)' : 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
-                                            {cName(c.defId)}
-                                        </div>
+                                    <div className="ne-design-card-meta">
+                                        <div className="ne-design-card-name">{cName(c.defId)}</div>
                                         {def && (
                                             <>
-                                                {/* コスト・VP */}
-                                                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 2, position: 'relative', zIndex: 1 }}>
-                                                    <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', fontWeight: 600 }}>C{def.cost}</span>
-                                                    <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--gold-light)', fontWeight: 600 }}>{def.vp}VP</span>
+                                                <div className="ne-design-card-stats">
+                                                    <span>C{def.cost}</span>
+                                                    <b>{def.vp}VP</b>
                                                 </div>
-                                                {/* 属性タグ */}
                                                 <TagBadges defId={c.defId} />
-                                                {/* 説明文 */}
-                                                {def.effectText && <div style={{ fontSize: 'var(--fs-base)', color: 'var(--text-secondary)', marginTop: 'auto', lineHeight: 1.2, position: 'relative', zIndex: 1 }}>{def.effectText}</div>}
+                                                {def.effectText && <div className="ne-design-card-effect">{def.effectText}</div>}
                                             </>
                                         )}
-                                        {isCons && <div style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-dim)', marginTop: 2, position: 'relative', zIndex: 1 }}>消費財</div>}
-                                    </>
+                                        {isCons && <div className="ne-design-card-effect">消費財</div>}
+                                    </div>
                                 )}
-                                {/* 選択マーク */}
-                                {isSelected && <div style={{ position: 'absolute', top: 4, right: 4, fontSize: 'var(--fs-2xl)', zIndex: 2 }}>✓</div>}
-                            </div>
+                                {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                            </button>
                         );
                     })}
                 </div>
-                {/* 確定ボタン */}
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <div className="ne-dialog-actions ne-design-actions">
                     <button
-                        onClick={() => { if (selectedIdx !== null) { soundManager.playSFX('click'); onBeforeSelect?.(); moves.selectDesignOfficeCard(selectedIdx); } }}
+                        type="button"
+                        onClick={() => {
+                            if (selectedIdx !== null) {
+                                soundManager.playSFX('click');
+                                onBeforeSelect?.();
+                                moves.selectDesignOfficeCard(selectedIdx);
+                            }
+                        }}
                         disabled={selectedIdx === null}
-                        className="btn-primary"
-                        style={{ fontSize: 'var(--fs-xl)', padding: '4px 16px', lineHeight: 1 }}>
+                        className="ne-dialog-btn ne-dialog-btn-primary"
+                    >
                         確定
                     </button>
                 </div>
-            </div>
-        </div>
-    );
-}
-
-// ============================================================
-// 二胡市建設 選択UI
-// ============================================================
-function DualConstructionUI({ G, moves, pid }: { G: GameState; moves: any; pid: string }) {
-    const ds = G.dualConstructionState!;
-    const p = G.players[pid];
-    const isEarth = G.buildState?.action === 'mc_earth_construction';
-
-    const costGroups: Record<number, number> = {};
-    for (const c of p.hand) {
-        if (!isConsumable(c)) {
-            const def = getCardDef(c.defId);
-            costGroups[def.cost] = (costGroups[def.cost] || 0) + 1;
-        }
-    }
-    const validCosts = new Set(Object.entries(costGroups).filter(([_, count]) => count >= 2).map(([cost]) => parseInt(cost)));
-
-    const firstSelectedCost = ds.selectedCardIndices.length > 0
-        ? getCardDef(p.hand[ds.selectedCardIndices[0]].defId).cost
-        : null;
-
-    let canConfirm = ds.selectedCardIndices.length === 2;
-    if (canConfirm) {
-        if (isEarth) {
-            const totalCost = getMecenatEarthConstructionTotalCost(p, ds.selectedCardIndices[0], ds.selectedCardIndices[1]);
-            canConfirm = (p.hand.length - 2) >= totalCost;
-        } else {
-            const c1 = p.hand[ds.selectedCardIndices[0]];
-            const cost = getCardDef(c1.defId).cost;
-            const remaining = p.hand.length - 2;
-            if (remaining < cost) canConfirm = false;
-        }
-    }
-
-    return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="modal-content animate-slide-up" style={{ position: 'relative' }}>
-                <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }} className="btn-ghost" style={{ position: 'absolute', top: 16, right: 16 }}>✕ キャンセル</button>
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconHammer size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> {isEarth ? '地球建設' : '二胡市建設'}
-                </h2>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>
-                    {isEarth
-                        ? <>建物カードを<b style={{ color: 'var(--gold)' }}>2枚</b>選択してください（合計コストを支払い、手札0枚で3枚ドロー）</>
-                        : <>同じコストの建物カードを<b style={{ color: 'var(--gold)' }}>2枚</b>選択してください（コストは1つ分のみ支払い）</>}
-                </p>
-                <p style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)', marginBottom: 16 }}>選択中: {ds.selectedCardIndices.length}/2枚</p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-                    {p.hand.map((c, ci) => {
-                        const isCons = isConsumable(c);
-                        if (isCons) return (
-                            <div key={c.uid} className="game-card game-card-disabled" style={{ minWidth: 100 }}>
-                                <div style={{ fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>消費財</div>
-                            </div>
-                        );
-                        const def = getCardDef(c.defId);
-                        const selected = ds.selectedCardIndices.includes(ci);
-                        let selectable = false;
-                        if (selected) selectable = true;
-                        else if (ds.selectedCardIndices.length >= 2) selectable = false;
-                        else if (isEarth) {
-                            selectable = ds.selectedCardIndices.length === 1
-                                ? (p.hand.length - 2) >= getMecenatEarthConstructionTotalCost(p, ds.selectedCardIndices[0], ci)
-                                : p.hand.some((other, oi) => oi !== ci && !isConsumable(other) && (p.hand.length - 2) >= getMecenatEarthConstructionTotalCost(p, ci, oi));
-                        } else if (firstSelectedCost !== null) selectable = def.cost === firstSelectedCost;
-                        else selectable = validCosts.has(def.cost);
-
-                        return (
-                            <div key={c.uid} onClick={() => selectable && (soundManager.playSFX('click'), moves.toggleDualCard(ci))}
-                                className={`game-card ${selected ? 'game-card-selected' : selectable ? 'game-card-clickable' : 'game-card-disabled'}`}
-                                style={{ minWidth: 100 }}>
-                                <div style={{ fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>{def.name}</div>
-                                <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>C{def.cost}/{def.vp}VP</div>
-                                <TagBadges defId={c.defId} />
-                                {selected && <div style={{ color: 'var(--gold)', fontSize: 'var(--fs-xl)', marginTop: 4, fontWeight: 700 }}>✓ 選択中</div>}
-                            </div>
-                        );
-                    })}
-                </div>
-                <button onClick={() => { soundManager.playSFX('click'); moves.confirmDualConstruction(); }}
-                    disabled={!canConfirm}
-                    className="btn-primary">
-                    ✅ 建設決定（{ds.selectedCardIndices.length}/2枚選択中）
-                </button>
-            </div>
-        </div>
-    );
-}
-
-// ============================================================
-// 捨てカード選択UI
-// ============================================================
-function DiscardUI({ G, moves, pid, onBeforeConfirm }: { G: GameState; moves: any; pid: string; onBeforeConfirm?: (discardCount: number) => void }) {
-    const ds = G.discardState!;
-    const p = G.players[pid];
-
-    const excludeUids = new Set<string>();
-    if (ds.excludeCardUid) excludeUids.add(ds.excludeCardUid);
-    if (ds.callbackAction === 'dual_build_cost' && ds.callbackData.buildCardUid2) {
-        excludeUids.add(ds.callbackData.buildCardUid2 as string);
-    }
-
-    return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="modal-content animate-slide-up" style={{ position: 'relative', maxWidth: 750 }}>
-                <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }} className="btn-ghost" style={{ position: 'absolute', top: 16, right: 16 }}>✕ キャンセル</button>
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconTrash size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> カードを捨てる
-                </h2>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
-                    {ds.reason} — <b style={{ color: 'var(--red)' }}>{ds.count}枚</b>選択してください（選択中: {ds.selectedIndices.length}枚）
-                </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-                    {p.hand.map((c, ci) => {
-                        const excluded = excludeUids.has(c.uid);
-                        const selected = ds.selectedIndices.includes(ci);
-                        const isCons = isConsumable(c);
-                        return (
-                            <div key={c.uid}
-                                onClick={() => !excluded && (soundManager.playSFX('click'), moves.toggleDiscard(ci))}
-                                className={`game-card ${excluded ? '' : 'game-card-clickable'}`}
-                                style={{
-                                    minWidth: 100,
-                                    ...(excluded ? { borderColor: 'var(--gold-40)', background: 'var(--gold-15)', opacity: 0.6, cursor: 'not-allowed' } : {}),
-                                    ...(selected ? { borderColor: 'var(--red)', boxShadow: '0 0 15px var(--red-30)' } : {}),
-                                }}>
-                                <div style={{ fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>{cName(c.defId)}</div>
-                                {excluded && <div style={{ fontSize: 'var(--fs-base)', color: 'var(--gold)' }}>建設対象</div>}
-                                {!isCons && !excluded && <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>C{getCardDef(c.defId).cost}/{getCardDef(c.defId).vp}VP</div>}
-                                <TagBadges defId={c.defId} />
-                                {selected && <div style={{ color: 'var(--red)', fontSize: 'var(--fs-xl)', marginTop: 4, fontWeight: 700 }}>✓ 捨てる</div>}
-                            </div>
-                        );
-                    })}
-                </div>
-                <button onClick={() => { soundManager.playSFX('click'); onBeforeConfirm?.(ds.count); moves.confirmDiscard(); }}
-                    disabled={ds.selectedIndices.length !== ds.count}
-                    className="btn-danger">
-                    ✅ 確定（{ds.selectedIndices.length}/{ds.count}）
-                </button>
-            </div>
-        </div>
-    );
-}
-
-// ============================================================
-// 給料日UI
-// ============================================================
-function PaydayUI({ G, moves, myPid, isOnline }: { G: GameState; moves: any; myPid: string; isOnline: boolean }) {
-    const ps = G.paydayState!;
-    const playerName = (pid: string | number) => getPlayerDisplayName(G.playerNames, pid);
-
-    // P2P時: 自分のplayerStatesを使う / ホットシート: currentPlayerIndexを使う
-    const targetPid = isOnline ? myPid : String(ps.currentPlayerIndex);
-    const pps = ps.playerStates[targetPid];
-    const p = G.players[targetPid];
-
-    // 確認済みまたは売却不要 → 待機画面
-    if (pps && (pps.confirmed || !pps.needsSelling)) {
-        const waiting = Object.entries(ps.playerStates).filter(([_, s]) => !s.confirmed);
-        return (
-            <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-                <div className="glass-card animate-slide-up" style={{ padding: 40, maxWidth: 420, width: '100%', textAlign: 'center' }}>
-                    <div style={{ fontSize: 'var(--fs-icon)', marginBottom: 16, animation: 'pulse 2s ease-in-out infinite' }}>💰</div>
-                    <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8 }}>給料日処理中...</h2>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>あなたの賌金は自動支払い済みです</p>
-                    {waiting.length > 0 && <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-xl2)', marginTop: 8 }}>待機中: {waiting.map(([pid]) => playerName(pid)).join(', ')}</p>}
-                </div>
-            </div>
-        );
-    }
-
-    // 売却操作が必要なプレイヤーのUI
-    const selectedVPs = (pps?.selectedBuildingIndices ?? []).map(bi => getCardDef(p.buildings[bi].card.defId).vp);
-    const sellTotal = selectedVPs.reduce((sum, vp) => sum + vp, 0);
-    const totalWage = pps?.totalWage ?? ps.totalWage;
-    const totalFunds = p.money + sellTotal;
-    const canAfford = totalFunds >= totalWage;
-    const shortage = totalWage - p.money;
-
-    const allSellableCount = p.buildings.filter(b => !getCardDef(b.card.defId).unsellable).length;
-    const allSellableSelected = (pps?.selectedBuildingIndices ?? []).length === allSellableCount;
-
-    let isExcessive = false;
-    if (selectedVPs.length > 0 && !allSellableSelected) {
-        const minVP = Math.min(...selectedVPs);
-        if ((totalFunds - minVP) >= totalWage) isExcessive = true;
-    }
-
-    const canConfirm = !isExcessive && (canAfford || allSellableSelected);
-
-    return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="modal-content animate-slide-up" style={{ maxWidth: 640 }}>
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconPayment size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> 給料日 — {playerName(targetPid)}
-                </h2>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-                    <div className="glass-card" style={{ padding: 12 }}>
-                        <div style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)' }}>賌金</div>
-                        <div style={{ fontSize: 'var(--fs-2xl)', fontWeight: 700, marginTop: 4 }}>
-                            ${ps.wagePerWorker}/人 × {Math.max(0, p.workers - p.robotWorkers)}人 = <span style={{ color: 'var(--red)' }}>${totalWage}</span>
-                        </div>
-                    </div>
-                    <div className="glass-card" style={{ padding: 12 }}>
-                        <div style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)' }}>所持金 + 売却</div>
-                        <div style={{ fontSize: 'var(--fs-2xl)', fontWeight: 700, marginTop: 4 }}>
-                            <span style={{ color: 'var(--gold-light)' }}>${p.money}</span> + <span style={{ color: 'var(--green)' }}>${sellTotal}</span> = <span style={{ color: totalFunds >= totalWage ? 'var(--green)' : 'var(--red)' }}>${totalFunds}</span>
-                        </div>
-                    </div>
-                </div>
-
-                {shortage > 0 && <p style={{ color: 'var(--red)', marginBottom: 12, fontSize: 'var(--fs-xl3)' }}>⚠️ 不足: ${shortage} — 建物を売却してください（1VP=$1）</p>}
-
-                {p.buildings.length > 0 && (
-                    <div style={{ marginBottom: 12 }}>
-                        <span style={{ fontSize: 'var(--fs-xl)', color: 'var(--text-dim)', fontWeight: 500, display: 'flex', alignItems: 'center', gap: 4 }}>
-                            <IconHouse size={"calc(var(--fs) * 1.56)"} /> 建物（クリックで売却選択/解除）:
-                        </span>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-                            {p.buildings.map((b, bi) => {
-                                const def = getCardDef(b.card.defId);
-                                const selected = (pps?.selectedBuildingIndices ?? []).includes(bi);
-                                const disabled = def.unsellable;
-                                return (
-                                    <div key={b.card.uid} onClick={() => !disabled && (soundManager.playSFX('click'), moves.togglePaydaySell(bi))}
-                                        className={`game-card ${disabled ? 'game-card-disabled' : 'game-card-clickable'}`}
-                                        style={{
-                                            ...(selected ? { borderColor: 'var(--gold)', boxShadow: 'var(--glow-gold)' } : {}),
-                                        }}>
-                                        <div style={{ fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>{def.name}</div>
-                                        <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>{def.vp}VP = <b style={{ color: 'var(--gold-light)' }}>${def.vp}</b></div>
-                                        {disabled && <div style={{ color: 'var(--red)', fontSize: 'var(--fs-base)' }}>売却不可</div>}
-                                        {selected && <div style={{ color: 'var(--gold)', fontSize: 'var(--fs-xl)', marginTop: 3, fontWeight: 700 }}>✓ 売却</div>}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    </div>
-                )}
-
-                {isExcessive && <p style={{ color: 'var(--orange)', fontSize: 'var(--fs-xl2)', marginBottom: 8 }}>⚠️ 余分に建物を売ることはできません</p>}
-
-                <button onClick={() => {
-                    soundManager.playSFX('click');
-                    moves.confirmPaydaySell();
-                }}
-                    disabled={!canConfirm}
-                    className="btn-primary">
-                    <IconPayment size={"calc(var(--fs) * 1.78)"} /> 支払い確定{!canAfford && allSellableSelected ? `（不足$${totalWage - totalFunds}は負債）` : ''}
-                </button>
-            </div>
-        </div>
-    );
-}
-
-// ============================================================
-// 精算UI
-// ============================================================
-function CleanupUI({ G, moves, myPid, isOnline }: { G: GameState; moves: any; myPid: string; isOnline: boolean }) {
-    const cs = G.cleanupState!;
-    const playerName = (pid: string | number) => getPlayerDisplayName(G.playerNames, pid);
-
-    // P2P時: 自分のplayerStatesを使う / ホットシート: currentPlayerIndexを使う
-    const targetPid = isOnline ? myPid : String(cs.currentPlayerIndex);
-    const cps = cs.playerStates[targetPid];
-    const p = G.players[targetPid];
-
-    // 確認済みまたは精算不要 → 待機画面
-    if (cps && (cps.confirmed || cps.excessCount === 0)) {
-        const waiting = Object.entries(cs.playerStates).filter(([_, s]) => !s.confirmed);
-        return (
-            <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-                <div className="glass-card animate-slide-up" style={{ padding: 40, maxWidth: 420, width: '100%', textAlign: 'center' }}>
-                    <div style={{ fontSize: 'var(--fs-icon)', marginBottom: 16, animation: 'pulse 2s ease-in-out infinite' }}>🗑️</div>
-                    <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8 }}>精算処理中...</h2>
-                    <p style={{ color: 'var(--text-secondary)', marginBottom: 4 }}>あなたの手札整理は完了しています</p>
-                    {waiting.length > 0 && <p style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-xl2)', marginTop: 8 }}>待機中: {waiting.map(([pid]) => playerName(pid)).join(', ')}</p>}
-                </div>
-            </div>
-        );
-    }
-
-    const excessCount = cps?.excessCount ?? cs.excessCount;
-    const selectedIndices = cps?.selectedIndices ?? cs.selectedIndices;
-
-    return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div className="modal-content animate-slide-up" style={{ maxWidth: 750 }}>
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <IconTrash size={"calc(var(--fs) * 2.44)"} color="var(--gold)" /> 精算 — {playerName(targetPid)}
-                </h2>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
-                    手札上限 {p.maxHandSize}枚を超えています。<b style={{ color: 'var(--red)' }}>{excessCount}枚</b>捨ててください（選択中: {selectedIndices.length}枚）
-                </p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-                    {p.hand.map((c, ci) => {
-                        const selected = selectedIndices.includes(ci);
-                        return (
-                            <div key={c.uid} onClick={() => { soundManager.playSFX('click'); moves.toggleDiscard(ci); }}
-                                className={`game-card game-card-clickable`}
-                                style={{
-                                    minWidth: 90,
-                                    ...(selected ? { borderColor: 'var(--red)', boxShadow: '0 0 15px var(--red-30)' } : {}),
-                                }}>
-                                <div style={{ fontWeight: 700, fontSize: 'var(--fs-xl2)' }}>{cName(c.defId)}</div>
-                                {!isConsumable(c) && <div style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-dim)' }}>C{getCardDef(c.defId).cost}/{getCardDef(c.defId).vp}VP</div>}
-                                <TagBadges defId={c.defId} />
-                                {selected && <div style={{ color: 'var(--red)', fontSize: 'var(--fs-xl)', marginTop: 3, fontWeight: 700 }}>✓ 捨てる</div>}
-                            </div>
-                        );
-                    })}
-                </div>
-                <button onClick={() => { soundManager.playSFX('click'); moves.confirmDiscard(); }}
-                    disabled={selectedIndices.length !== excessCount}
-                    className="btn-danger">
-                    ✅ 確定（{selectedIndices.length}/{excessCount}）
-                </button>
-            </div>
+            </section>
         </div>
     );
 }
@@ -4827,6 +4621,14 @@ function CleanupUI({ G, moves, myPid, isOnline }: { G: GameState; moves: any; my
 function DiscardPileModal({ discard, onClose }: { discard: GameState['discard']; onClose: () => void }) {
     const currentTheme = getCurrentTheme();
     const paperTheme = currentTheme === 'paper';
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [onClose]);
+
     // defIdでグループ化（コスト順ソート）
     const groups: Record<string, { defId: string; count: number }> = {};
     for (const c of discard) {
@@ -4838,12 +4640,31 @@ function DiscardPileModal({ discard, onClose }: { discard: GameState['discard'];
         return da.cost - db.cost || da.name.localeCompare(db.name);
     });
     return (
-        <div className="modal-overlay" onClick={onClose} style={{ zIndex: 99999 }}>
-            <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 640, maxHeight: '80vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--orange)', marginBottom: 'var(--sp-4)', display: 'flex', alignItems: 'center', gap: 'var(--sp-3)', flexShrink: 0 }}>
-                    <IconDiscard size={"calc(var(--fs) * 2.22)"} color="var(--orange)" /> 捨て札（{discard.length}枚）
-                </h2>
-                {entries.length === 0 ? <p style={{ color: 'var(--text-dim)' }}>なし</p> : (
+        <div className="ne-dialog-backdrop ne-discard-backdrop" onClick={onClose}>
+            <section
+                className="ne-dialog ne-discard-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`捨て札（${discard.length}枚）`}
+                tabIndex={-1}
+                onClick={e => e.stopPropagation()}
+            >
+                <header className="ne-dialog-head">
+                    <h2 className="ne-dialog-title">
+                        <IconDiscard size={18} color="#e2bc6b" />
+                        <span>捨て札（{discard.length}枚）</span>
+                    </h2>
+                    <button
+                        type="button"
+                        className="ne-dialog-btn ne-dialog-btn-sm"
+                        onClick={() => { soundManager.playSFX('click'); onClose(); }}
+                    >
+                        閉じる
+                    </button>
+                </header>
+                {entries.length === 0 ? (
+                    <p className="ne-dialog-desc ne-discard-empty">捨て札はまだありません。</p>
+                ) : (
                     <div className="discard-grid">
                         {entries.map(({ defId, count }) => {
                             const def = getCardDef(defId);
@@ -4854,15 +4675,15 @@ function DiscardPileModal({ discard, onClose }: { discard: GameState['discard'];
                                     {count > 1 && <div className="discard-count-badge">×{count}</div>}
                                     <div className="discard-card-image">
                                         {imgSrc ? <img src={imgSrc} alt={def.name} /> : (
-                                            <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-dim)', fontSize: 'var(--fs-3xl)' }}>🃏</div>
+                                            <div className="discard-card-fallback">{def.name}</div>
                                         )}
                                     </div>
                                     {!paperTheme && (
                                         <div className="discard-card-info">
                                             <div className="discard-card-name">{def.name}</div>
                                             <div className="discard-card-stats">
-                                                <span>C<b style={{ color: 'var(--gold-light)' }}>{def.cost}</b></span>
-                                                <span><b style={{ color: 'var(--gold-light)' }}>{def.vp}</b>VP</span>
+                                                <span>C<b>{def.cost}</b></span>
+                                                <span><b>{def.vp}</b>VP</span>
                                             </div>
                                             {def.effectText && (
                                                 <div className="discard-card-effect">
@@ -4876,121 +4697,7 @@ function DiscardPileModal({ discard, onClose }: { discard: GameState['discard'];
                         })}
                     </div>
                 )}
-                <button onClick={() => { soundManager.playSFX('click'); onClose(); }} className="btn-ghost" style={{ marginTop: 'var(--sp-4)', flexShrink: 0 }}>閉じる</button>
-            </div>
-        </div>
-    );
-}
-
-// ============================================================
-// ゲーム終了
-// ============================================================
-function GameOver({ G, ownSeat, onRematch, onExit, previousReplay, assist, onRetry, mecenatAssist }: {
-    G: GameState;
-    ownSeat?: number;
-    onRematch?: (replay?: string) => void;
-    onExit?: () => void;
-    previousReplay?: string;
-    assist?: AssistState;
-    onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void;
-    mecenatAssist?: MecenatAssistState;
-}) {
-    const [detailSeat, setDetailSeat] = useState<number | null>(null);
-    const [showReview, setShowReview] = useState(false);
-    const [showFinalLog, setShowFinalLog] = useState(false);
-    const playerName = (pid: number) => pid === ownSeat ? 'あなた' : getPlayerDisplayName(G.playerNames, pid);
-    useEffect(() => {
-        soundManager.playSFX('win');
-    }, []);
-
-    if (!G.finalScores) return null;
-    const selected = G.finalScores.find(score => score.playerIndex === detailSeat);
-    const vpCards = selected ? G.players[String(selected.playerIndex)].vpTokens : 0;
-    const vpCardPoints = selected?.breakdown.buildingDetails?.find(item => item.name === 'VPトークン')?.bonusVP ?? 0;
-    return (
-        <div className="game-bg game-result-screen">
-            <main className="modal-content result-panel">
-                <h1>対局結果</h1>
-                <ol className="result-standings" aria-label="最終順位">
-                    {G.finalScores.map(({ playerIndex, score }, index) => (
-                        <li key={playerIndex}>
-                            <button type="button" className="result-row" data-own-seat={playerIndex === ownSeat || undefined}
-                                onClick={() => setDetailSeat(playerIndex)}>
-                                <span>{index + 1}位</span><b>{playerName(playerIndex)}</b>
-                                <strong>{score} VP</strong><span>内訳 ›</span>
-                            </button>
-                        </li>
-                    ))}
-                </ol>
-                {G.finalScores.some((score, index, scores) => score.score === scores[index - 1]?.score) && (
-                    <p className="result-tie-note">同点は終局時の開始プレイヤーに近い順です。</p>
-                )}
-                <div className="result-actions">
-                    {assist && <AssistReviewButton assist={assist} onOpen={() => setShowReview(true)} />}
-                    {mecenatAssist && <MecenatReviewButton assist={mecenatAssist} onOpen={() => setShowReview(true)} />}
-                    <button type="button" onClick={() => setShowFinalLog(true)} className="btn-ghost">ゲームログ</button>
-                    <button type="button" className="btn-primary" onClick={() => {
-                        if (onRematch) {
-                            onRematch(G.learnedMatch ? learnedReplayJSON(G.learnedMatch, G.finalScores) : undefined);
-                        } else {
-                            window.location.reload();
-                        }
-                    }}>{onRematch ? '同じ設定で再戦' : 'メニューへ'}</button>
-                    {onExit && <button type="button" onClick={onExit} className="btn-ghost">メニューへ</button>}
-                </div>
-            </main>
-            {selected && (() => {
-                const buildingSubtotal = selected.breakdown.buildingVP + selected.breakdown.bonusVP - vpCardPoints;
-                const buildingItems = selected.breakdown.buildingDetails?.filter(building => building.name !== 'VPトークン') ?? [];
-                return (
-                    <PhoneBoardDialog title={playerName(selected.playerIndex) + 'の得点内訳'} onClose={() => setDetailSeat(null)}>
-                        <dl className="result-breakdown">
-                            <div className="result-breakdown-total">
-                                <dt>合計得点</dt>
-                                <dd>{selected.score} VP</dd>
-                            </div>
-                            <div className="result-breakdown-major" data-zero={buildingSubtotal === 0 || undefined}>
-                                <dt>建物・その他ボーナス計</dt>
-                                <dd>{buildingSubtotal} VP</dd>
-                            </div>
-                            {buildingItems.map((building, index) => {
-                                const pts = building.baseVP + building.bonusVP;
-                                return (
-                                    <div key={index} className="result-breakdown-sub" data-zero={pts === 0 || undefined}>
-                                        <dt>{building.name}</dt>
-                                        <dd>{pts} VP</dd>
-                                    </div>
-                                );
-                            })}
-                            <div className="result-breakdown-major" data-zero={selected.breakdown.moneyVP === 0 || undefined}>
-                                <dt>所持金</dt>
-                                <dd>{selected.breakdown.moneyVP} VP</dd>
-                            </div>
-                            {(G.version === 'glory' || G.version === 'mecenat') && (
-                                <div className="result-breakdown-major" data-zero={vpCardPoints === 0 || undefined}>
-                                    <dt>勝利点カード {vpCards}枚</dt>
-                                    <dd>{vpCardPoints} VP</dd>
-                                </div>
-                            )}
-                            <div className="result-breakdown-major" data-zero={selected.breakdown.debtVP === 0 || undefined} data-negative={selected.breakdown.debtVP < 0 || undefined}>
-                                <dt>未払い賃金 {selected.breakdown.rawDebts}枚</dt>
-                                <dd>{selected.breakdown.debtVP} VP</dd>
-                            </div>
-                            {selected.breakdown.exemptedDebts > 0 && (
-                                <div className="result-breakdown-sub">
-                                    <dt>法律事務所で {selected.breakdown.exemptedDebts}枚免除</dt>
-                                    <dd />
-                                </div>
-                            )}
-                        </dl>
-                    </PhoneBoardDialog>
-                );
-            })()}
-            {showReview && assist && G.learnedMatch && <AssistReview assist={assist} actions={G.learnedMatch.actions}
-                onRetry={onRetry} onClose={() => setShowReview(false)} />}
-            {showReview && mecenatAssist && <MecenatReview assist={mecenatAssist} onClose={() => setShowReview(false)} />}
-            {showFinalLog && <LogModal log={G.log} learnedMatch={G.learnedMatch} finalScores={G.finalScores}
-                previousReplay={previousReplay} onClose={() => setShowFinalLog(false)} />}
+            </section>
         </div>
     );
 }

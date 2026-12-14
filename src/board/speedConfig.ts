@@ -9,6 +9,12 @@ export interface SpeedProfile {
     cpuTurnMinMs: number;
     /** Artificial delay between CPU sub-moves (toggleDiscard, confirm, etc.). Always 0. */
     cpuSubMoveDelayMs: number;
+    /** Recognition pause after a normal CPU action animation completes. */
+    cpuRecognitionMs: number;
+    /** Recognition pause after a heavy CPU action (building / hiring) completes. */
+    cpuHeavyRecognitionMs: number;
+    /** Pause immediately after a round / payday phase transition. */
+    cpuPhasePauseMs: number;
     workerPlaceMs: number;
     showStamp: boolean;
     stampMs: number;
@@ -29,18 +35,21 @@ export interface SpeedProfile {
 const PROFILES: Record<AnimSpeed, SpeedProfile> = {
     standard: {
         speed: 'standard',
-        cpuTurnMinMs: 240,
+        cpuTurnMinMs: 760,
         cpuSubMoveDelayMs: 0,
+        cpuRecognitionMs: 520,
+        cpuHeavyRecognitionMs: 780,
+        cpuPhasePauseMs: 560,
         workerPlaceMs: 240,
         showStamp: true,
         stampMs: 420,
         cardMoveMs: 240,
         cardStaggerMs: 55,
         maxStaggerSpreadMs: 240,
-        selfBuildMs: 580,
+        selfBuildMs: 560,
         oppBuildMs: 260,
         coinMoveMs: 360,
-        hireMs: 520,
+        hireMs: 420,
         roundBannerMs: 650,
         paydayBannerMs: 820,
         finalRoundCutinMs: 1650,
@@ -49,18 +58,21 @@ const PROFILES: Record<AnimSpeed, SpeedProfile> = {
     },
     fast: {
         speed: 'fast',
-        cpuTurnMinMs: 85,
+        cpuTurnMinMs: 310,
         cpuSubMoveDelayMs: 0,
+        cpuRecognitionMs: 180,
+        cpuHeavyRecognitionMs: 280,
+        cpuPhasePauseMs: 220,
         workerPlaceMs: 130,
         showStamp: true,
         stampMs: 200,
         cardMoveMs: 130,
         cardStaggerMs: 30,
         maxStaggerSpreadMs: 120,
-        selfBuildMs: 290,
+        selfBuildMs: 280,
         oppBuildMs: 140,
         coinMoveMs: 190,
-        hireMs: 260,
+        hireMs: 240,
         roundBannerMs: 360,
         paydayBannerMs: 420,
         finalRoundCutinMs: 850,
@@ -71,6 +83,9 @@ const PROFILES: Record<AnimSpeed, SpeedProfile> = {
         speed: 'fastest',
         cpuTurnMinMs: 0,
         cpuSubMoveDelayMs: 0,
+        cpuRecognitionMs: 0,
+        cpuHeavyRecognitionMs: 0,
+        cpuPhasePauseMs: 0,
         workerPlaceMs: 0,
         showStamp: false,
         stampMs: 0,
@@ -90,10 +105,16 @@ const PROFILES: Record<AnimSpeed, SpeedProfile> = {
 };
 
 export const ANIM_SPEED_LABELS: Record<AnimSpeed, { label: string; desc: string }> = {
-    standard: { label: '標準', desc: '演出と手触りを自然に楽しめる速度' },
-    fast: { label: '高速', desc: '演出を短縮してテンポよく進行' },
-    fastest: { label: '最速', desc: '待機演出を省き、状態変化を即座に反映' },
+    standard: { label: '標準', desc: '行動が自然に追える速度' },
+    fast: { label: '高速', desc: '演出を短縮した軽快な速度' },
+    fastest: { label: '最速', desc: '待ち時間を省いた最速進行' },
 };
+
+export const SPEED_OPTIONS: ReadonlyArray<{ speed: AnimSpeed; label: string; desc: string }> = [
+    { speed: 'standard', ...ANIM_SPEED_LABELS.standard },
+    { speed: 'fast', ...ANIM_SPEED_LABELS.fast },
+    { speed: 'fastest', ...ANIM_SPEED_LABELS.fastest },
+];
 
 export function delayToAnimSpeed(delayMs: number): AnimSpeed {
     if (!Number.isFinite(delayMs)) return 'standard';
@@ -147,10 +168,24 @@ export function prefersReducedMotion(): boolean {
 
 export function getSpeedProfile(speed: AnimSpeed, reducedMotion = prefersReducedMotion()): SpeedProfile {
     if (reducedMotion) {
+        if (speed === 'fastest') {
+            return {
+                ...PROFILES.fastest,
+                speed: 'fastest',
+                cpuRecognitionMs: 0,
+                cpuHeavyRecognitionMs: 0,
+                cpuPhasePauseMs: 0,
+                cpuTurnMinMs: 0,
+            };
+        }
+        const isFast = speed === 'fast';
         return {
             ...PROFILES.fastest,
             speed,
-            cpuTurnMinMs: speed === 'fastest' ? 0 : speed === 'fast' ? 60 : 120,
+            cpuRecognitionMs: isFast ? 120 : 360,
+            cpuHeavyRecognitionMs: isFast ? 180 : 500,
+            cpuPhasePauseMs: isFast ? 140 : 360,
+            cpuTurnMinMs: isFast ? 120 : 360,
             roundBannerMs: 320,
             paydayBannerMs: 380,
             finalRoundCutinMs: 520,
@@ -158,6 +193,19 @@ export function getSpeedProfile(speed: AnimSpeed, reducedMotion = prefersReduced
         };
     }
     return PROFILES[speed] ?? PROFILES.standard;
+}
+
+export type CpuActionPaceKind = 'submove' | 'normal' | 'heavy' | 'phase';
+
+export function getCpuPaceMs(profile: SpeedProfile, kind: CpuActionPaceKind): number {
+    if (kind === 'submove') return 0;
+    if (kind === 'phase') return profile.cpuPhasePauseMs;
+    if (kind === 'heavy') {
+        if (profile.cpuHeavyRecognitionMs <= 0) return 0;
+        return Math.max(profile.oppBuildMs, profile.hireMs) + profile.cpuHeavyRecognitionMs;
+    }
+    if (profile.cpuRecognitionMs <= 0 && profile.cpuTurnMinMs <= 0) return 0;
+    return Math.max(profile.cpuTurnMinMs, profile.workerPlaceMs + profile.cpuRecognitionMs);
 }
 
 export function computeStagger(count: number, profile: SpeedProfile): number {
