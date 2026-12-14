@@ -80,3 +80,9 @@ body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none
 
 .plate:focus-visible, .wp:focus-visible, .gear:focus-visible { outline: 3px solid #fff1bf; outline-offset: 3px; }
 html.title-paused *, html.title-paused *::before, html.title-paused *::after { animation-play-state: paused !important; }
+
+/* スマホ横向き：ボタンの文字を1行に保つ（「ローカル対/戦」のように折れないように） */
+@media (orientation: landscape) and (max-height: 500px) {
+  .plate { white-space: nowrap; height: 44px; min-height: 44px; padding: 0 16px; font-size: 14px; }
+  .plate.primary { height: 48px; padding: 0 22px; font-size: 16px; }
+}

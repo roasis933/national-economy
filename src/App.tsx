@@ -516,8 +516,171 @@ const RULE_PAGES: RulePage[] = [
     { label: '④', src: 'rules/manual_04.jpg', alt: '説明書④ 給料日と得点計算' },
 ];
 
+/** 縦向きのスマホ：見開きを左右のページに分けて、1ページずつ幅いっぱいに出す */
+function useNarrowPortrait() {
+    const query = '(orientation: portrait) and (max-width: 700px)';
+    const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+    useEffect(() => {
+        const media = window.matchMedia(query);
+        const update = () => setNarrow(media.matches);
+        update();
+        media.addEventListener('change', update);
+        return () => media.removeEventListener('change', update);
+    }, []);
+    return narrow;
+}
+
+const RULE_ZOOM_MAX = 3;
+const RULE_ZOOM_TAP = 2.2;
+
+function RulesPortrait({ onBack, pageIndex, setPageIndex }: { onBack: () => void; pageIndex: number; setPageIndex: (index: number) => void }) {
+    // 見開き1枚を左右2ページに分ける（③の左・③の右・④の左・④の右）
+    const pages = RULE_PAGES.flatMap(page => (['left', 'right'] as const).map(half => ({ ...page, half })));
+    const index = Math.max(0, Math.min(pages.length - 1, pageIndex));
+    const page = pages[index];
+    const [zoom, setZoom] = useState(1);
+    const viewportRef = useRef<HTMLDivElement>(null);
+    const gesture = useRef<{ startX: number; startY: number; pinchDistance: number; pinchZoom: number; lastTap: number }>({ startX: 0, startY: 0, pinchDistance: 0, pinchZoom: 1, lastTap: 0 });
+
+    const goTo = useCallback((next: number) => {
+        const clamped = Math.max(0, Math.min(pages.length - 1, next));
+        if (clamped === index) return;
+        soundManager.playSFX('click');
+        setZoom(1);
+        setPageIndex(clamped);
+        viewportRef.current?.scrollTo({ left: 0, top: 0 });
+    }, [index, pages.length, setPageIndex]);
+
+    // 拡大の中心を保つ：拡大率を変えたあと、指の位置（なければ画面の中央）が同じ所に来るようにスクロールする
+    const applyZoom = useCallback((nextZoom: number, focusX?: number, focusY?: number) => {
+        const viewport = viewportRef.current;
+        const clamped = Math.max(1, Math.min(RULE_ZOOM_MAX, nextZoom));
+        if (!viewport) { setZoom(clamped); return; }
+        const rect = viewport.getBoundingClientRect();
+        const fx = (focusX ?? rect.left + rect.width / 2) - rect.left;
+        const fy = (focusY ?? rect.top + rect.height / 2) - rect.top;
+        setZoom(previous => {
+            const ratio = clamped / previous;
+            const left = (viewport.scrollLeft + fx) * ratio - fx;
+            const top = (viewport.scrollTop + fy) * ratio - fy;
+            requestAnimationFrame(() => viewport.scrollTo({ left, top }));
+            return clamped;
+        });
+    }, []);
+
+    useEffect(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        const distance = (touches: TouchList) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+        const onStart = (event: TouchEvent) => {
+            const g = gesture.current;
+            if (event.touches.length === 2) {
+                g.pinchDistance = distance(event.touches);
+                g.pinchZoom = zoomRef.current;
+            } else if (event.touches.length === 1) {
+                g.startX = event.touches[0].clientX;
+                g.startY = event.touches[0].clientY;
+            }
+        };
+        const onMove = (event: TouchEvent) => {
+            const g = gesture.current;
+            if (event.touches.length === 2 && g.pinchDistance > 0) {
+                event.preventDefault();
+                const cx = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+                const cy = (event.touches[0].clientY + event.touches[1].clientY) / 2;
+                applyZoom(g.pinchZoom * distance(event.touches) / g.pinchDistance, cx, cy);
+            }
+        };
+        const onEnd = (event: TouchEvent) => {
+            const g = gesture.current;
+            if (g.pinchDistance > 0) {
+                if (event.touches.length < 2) g.pinchDistance = 0;
+                return;
+            }
+            const touch = event.changedTouches[0];
+            if (!touch || event.touches.length) return;
+            const dx = touch.clientX - g.startX;
+            const dy = touch.clientY - g.startY;
+            // 拡大していないときだけ、横のスワイプでページを送る
+            if (zoomRef.current === 1 && Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                goToRef.current(indexRef.current + (dx < 0 ? 1 : -1));
+                g.lastTap = 0;
+                return;
+            }
+            // ダブルタップで拡大と元の大きさを切り替える
+            if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
+                const now = Date.now();
+                if (now - g.lastTap < 320) {
+                    event.preventDefault();
+                    applyZoom(zoomRef.current > 1 ? 1 : RULE_ZOOM_TAP, touch.clientX, touch.clientY);
+                    g.lastTap = 0;
+                } else {
+                    g.lastTap = now;
+                }
+            }
+        };
+        viewport.addEventListener('touchstart', onStart, { passive: true });
+        viewport.addEventListener('touchmove', onMove, { passive: false });
+        viewport.addEventListener('touchend', onEnd, { passive: false });
+        return () => {
+            viewport.removeEventListener('touchstart', onStart);
+            viewport.removeEventListener('touchmove', onMove);
+            viewport.removeEventListener('touchend', onEnd);
+        };
+    }, [applyZoom]);
+
+    // タッチの処理から最新の値を読むための控え
+    const zoomRef = useRef(zoom);
+    zoomRef.current = zoom;
+    const indexRef = useRef(index);
+    indexRef.current = index;
+    const goToRef = useRef(goTo);
+    goToRef.current = goTo;
+
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'ArrowRight') goTo(index + 1);
+            if (event.key === 'ArrowLeft') goTo(index - 1);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [goTo, index]);
+
+    return (
+        <div className="game-bg rules-screen rules-portrait">
+            <header className="rules-portrait-header">
+                <button type="button" className="rules-portrait-back" onClick={() => { soundManager.playSFX('click'); onBack(); }}>← 戻る</button>
+                <h1><IconClipboard size={'1em'} /> 遊び方</h1>
+                <span className="rules-portrait-count" aria-live="polite">{index + 1} / {pages.length}</span>
+            </header>
+            <div ref={viewportRef} className={`rules-portrait-viewport${zoom > 1 ? ' zoomed' : ''}`}>
+                <div className="rules-portrait-page" style={{ width: `${zoom * 100}%` }}>
+                    <img
+                        className={`rules-portrait-image ${page.half}`}
+                        src={`${import.meta.env.BASE_URL}${page.src}`}
+                        alt={`${page.alt}（${page.half === 'left' ? '左' : '右'}のページ）`}
+                        draggable={false}
+                        decoding="async"
+                    />
+                </div>
+            </div>
+            <p className="rules-portrait-hint">{zoom > 1 ? '指で動かして読めます。ダブルタップで元の大きさ' : 'ピンチかダブルタップで拡大、左右のスワイプでページ送り'}</p>
+            <nav className="rules-portrait-bar" aria-label="ページ送り">
+                <button type="button" onClick={() => goTo(index - 1)} disabled={index === 0} aria-label="前のページ">‹ 前へ</button>
+                <button type="button" className="rules-portrait-zoom" aria-pressed={zoom > 1}
+                    onClick={() => applyZoom(zoom > 1 ? 1 : RULE_ZOOM_TAP)}>{zoom > 1 ? '元の大きさ' : '拡大'}</button>
+                <button type="button" onClick={() => goTo(index + 1)} disabled={index === pages.length - 1} aria-label="次のページ">次へ ›</button>
+            </nav>
+        </div>
+    );
+}
+
 function RulesScreen({ onBack }: { onBack: () => void }) {
-    const [pageIndex, setPageIndex] = useState(0);
+    const narrow = useNarrowPortrait();
+    // 縦向きは半ページ単位、横向き・PC は見開き単位。向きを変えても同じ所を出す
+    const [halfIndex, setHalfIndex] = useState(0);
+    const pageIndex = Math.floor(halfIndex / 2);
+    const setPageIndex = (index: number) => setHalfIndex(index * 2);
     const [turnDirection, setTurnDirection] = useState<'next' | 'prev'>('next');
     const touchStartXRef = useRef<number | null>(null);
     const currentPage = RULE_PAGES[pageIndex];
@@ -527,17 +690,21 @@ function RulesScreen({ onBack }: { onBack: () => void }) {
         if (clamped === pageIndex) return;
         soundManager.playSFX('click');
         setTurnDirection(direction);
-        setPageIndex(clamped);
+        setHalfIndex(clamped * 2);
     }, [pageIndex]);
 
     useEffect(() => {
+        if (narrow) return;
         const handleKeyDown = (event: KeyboardEvent) => {
             if (event.key === 'ArrowRight') goToPage(pageIndex + 1, 'next');
             if (event.key === 'ArrowLeft') goToPage(pageIndex - 1, 'prev');
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [goToPage, pageIndex]);
+    }, [goToPage, pageIndex, narrow]);
+
+    if (narrow) return <RulesPortrait onBack={onBack} pageIndex={halfIndex} setPageIndex={setHalfIndex} />;
+    void setPageIndex;
 
     const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
         touchStartXRef.current = event.touches[0]?.clientX ?? null;
@@ -555,11 +722,11 @@ function RulesScreen({ onBack }: { onBack: () => void }) {
     };
 
     return (
-        <div className="game-bg rules-screen" style={{ minHeight: '100vh', overflowY: 'auto', padding: '20px 16px 32px' }}>
+        <div className="game-bg rules-screen phone-text" style={{ minHeight: '100vh', overflowY: 'auto', padding: '20px 16px 32px' }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
             <div className="animate-slide-up" style={{ margin: '0 auto', width: '100%' }}>
                 <div className="rules-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
-                    <button onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
+                    <button className="rules-back" onClick={() => { soundManager.playSFX('click'); onBack(); }} style={{
                         background: 'none',
                         border: '1px solid var(--glass-border)',
                         borderRadius: 999,
@@ -716,12 +883,12 @@ function LocalSetupScreen({ onStart, onBack }: {
                 <div className={`local-setup-card local-setup-card-${opponent === 'learned' ? 'learned' : 'passplay'}`}>
                     <div className="local-setup-lead">
                         <div className="local-ai-options" role="group" aria-label="対戦形式">
-                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'learned'}
-                                disabled={loading} onClick={() => setOpponent('learned')}>{LEARNED_MODEL_NICKNAME} と対戦</button>
-                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'cpu'}
-                                disabled={loading} onClick={() => setOpponent('cpu')}>CPU と対戦</button>
-                            <button type="button" className="btn-ghost" aria-pressed={opponent === 'passplay'}
-                                disabled={loading} onClick={() => setOpponent('passplay')}>みんなで対戦</button>
+                            <button type="button" className="btn-ghost" aria-label={`${LEARNED_MODEL_NICKNAME} と対戦`} aria-pressed={opponent === 'learned'}
+                                disabled={loading} onClick={() => setOpponent('learned')}><span className="nw">{LEARNED_MODEL_NICKNAME}</span> <span className="nw">と対戦</span></button>
+                            <button type="button" className="btn-ghost" aria-label="CPU と対戦" aria-pressed={opponent === 'cpu'}
+                                disabled={loading} onClick={() => setOpponent('cpu')}><span className="nw">CPU</span> <span className="nw">と対戦</span></button>
+                            <button type="button" className="btn-ghost" aria-label="みんなで対戦" aria-pressed={opponent === 'passplay'}
+                                disabled={loading} onClick={() => setOpponent('passplay')}><span className="nw">みんなで</span><span className="nw">対戦</span></button>
                         </div>
                         {opponent === 'learned' ? (
                             <div className="local-ai-summary">
@@ -749,10 +916,10 @@ function LocalSetupScreen({ onStart, onBack }: {
                             <div className="local-field">
                                 <span className="local-field-label">AIの強さ</span>
                                 <div className="local-seg-row" role="group" aria-label="探索モード">
-                                    <button type="button" className="btn-ghost" aria-pressed={!searchEnabled}
-                                        disabled={loading} onClick={() => setSearchEnabled(false)}>速い（探索なし）</button>
-                                    <button type="button" className="btn-ghost" aria-pressed={searchEnabled}
-                                        disabled={loading} onClick={() => setSearchEnabled(true)}>強い（先読みあり）</button>
+                                    <button type="button" className="btn-ghost" aria-label="速い（探索なし）" aria-pressed={!searchEnabled}
+                                        disabled={loading} onClick={() => setSearchEnabled(false)}><span className="nw">速い</span><span className="nw">（探索なし）</span></button>
+                                    <button type="button" className="btn-ghost" aria-label="強い（先読みあり）" aria-pressed={searchEnabled}
+                                        disabled={loading} onClick={() => setSearchEnabled(true)}><span className="nw">強い</span><span className="nw">（先読みあり）</span></button>
                                 </div>
                             </div>
                             {searchEnabled ? (
@@ -800,20 +967,20 @@ function LocalSetupScreen({ onStart, onBack }: {
                             <div className="local-field">
                                 <span className="local-field-label">ゲームバージョン</span>
                                 <div className="local-seg-row" role="group" aria-label="ゲームバージョン">
-                                    <button type="button" className="btn-ghost" aria-pressed={version === 'base'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}>Basic（基本）</button>
-                                    <button type="button" className="btn-ghost" aria-pressed={version === 'mecenat'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}>Mécénat（メセナ）</button>
-                                    <button type="button" className="btn-ghost" aria-pressed={version === 'glory'}
-                                        onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}>Glory（拡張）</button>
+                                    <button type="button" className="btn-ghost" aria-label="Basic（基本）" aria-pressed={version === 'base'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('base'); }}><span className="nw">Basic</span><span className="nw">（基本）</span></button>
+                                    <button type="button" className="btn-ghost" aria-label="Mécénat（メセナ）" aria-pressed={version === 'mecenat'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('mecenat'); }}><span className="nw">Mécénat</span><span className="nw">（メセナ）</span></button>
+                                    <button type="button" className="btn-ghost" aria-label="Glory（拡張）" aria-pressed={version === 'glory'}
+                                        onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}><span className="nw">Glory</span><span className="nw">（拡張）</span></button>
                                 </div>
                             </div>
                             {opponent === 'cpu' && version === 'mecenat' && (
                                 <div className="local-field">
                                     <span className="local-field-label">メセナの相手</span>
                                     <div className="local-seg-row" role="group" aria-label="メセナの相手">
-                                        <button type="button" className="btn-ghost" aria-pressed={mecenatOpponent === 'copper'}
-                                            disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent('copper'); }}>{MECENAT_MODEL_NICKNAME}（学習AI）</button>
+                                        <button type="button" className="btn-ghost" aria-label={`${MECENAT_MODEL_NICKNAME}（学習AI）`} aria-pressed={mecenatOpponent === 'copper'}
+                                            disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent('copper'); }}><span className="nw">{MECENAT_MODEL_NICKNAME}</span><span className="nw">（学習AI）</span></button>
                                         <button type="button" className="btn-ghost" aria-pressed={mecenatOpponent === 'classic'}
                                             disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent('classic'); }}>従来のCPU</button>
                                     </div>
@@ -866,7 +1033,7 @@ function LocalSetupScreen({ onStart, onBack }: {
 // ============================================================
 function OnlineMenuScreen({ onHost, onJoin, onBack }: { onHost: () => void; onJoin: () => void; onBack: () => void }) {
     return (
-        <div className="game-bg local-setup-screen" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', padding: 16 }}>
+        <div className="game-bg local-setup-screen phone-text" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', padding: 16 }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
             <div className="animate-slide-up" style={{ maxWidth: 420, width: '100%' }}>
                 <div className="local-setup-title" style={{ textAlign: 'center', marginBottom: 20 }}>
@@ -883,7 +1050,7 @@ function OnlineMenuScreen({ onHost, onJoin, onBack }: { onHost: () => void; onJo
                     </button>
                     <button type="button" onClick={onBack} style={{
                         background: 'none', border: 'none', color: '#a89c86',
-                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 4, minHeight: 40,
+                        cursor: 'pointer', fontSize: 'var(--fs-xl2)', marginTop: 4, minHeight: 44,
                     }}>
                         ← メニューに戻る
                     </button>
@@ -1181,7 +1348,7 @@ function HostLobby({ onBack }: { onBack: () => void }) {
     };
 
     return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16, overflowY: 'auto' }}>
+        <div className="game-bg phone-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16, overflowY: 'auto' }}>
             <div className="animate-slide-up" style={{ maxWidth: 480, width: '100%' }}>
                 <div style={{ textAlign: 'center', marginBottom: 24 }}>
                     <LogoFactory size={"calc(var(--fs) * 6.67)"} color="var(--gold)" />
@@ -1431,7 +1598,7 @@ function JoinLobby({ onBack }: { onBack: () => void }) {
 
     // 参加画面
     return (
-        <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16 }}>
+        <div className="game-bg phone-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: 16 }}>
             <FullscreenToggleButton className="menu-fullscreen-toggle" />
             <div className="animate-slide-up" style={{ maxWidth: 420, width: '100%' }}>
                 <div className="glass-card" style={{ padding: 24, textAlign: 'center' }}>

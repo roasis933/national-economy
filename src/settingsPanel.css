@@ -93,27 +93,27 @@
 }
 
 .ne-settings-row:has(input[type="range"]) { grid-template-columns: 7em minmax(0, 1fr) 2.5em; }
-.ne-settings-row small { display: block; color: var(--s-muted); font-size: 11px; }
+.ne-settings-row small { display: block; color: var(--s-muted); font-size: 12.5px; line-height: 1.45; }
 .ne-settings-row output { color: var(--s-muted); text-align: right; font-variant-numeric: tabular-nums; }
-.ne-settings-row input[type="range"] { width: 100%; accent-color: var(--s-accent); cursor: pointer; }
+.ne-settings-row input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--s-accent); cursor: pointer; }
 
 .ne-switch {
   min-width: 64px;
-  min-height: 36px;
+  min-height: 44px;
   color: var(--s-muted);
   background: var(--s-panel);
   border: 1px solid var(--s-line);
-  border-radius: 18px;
+  border-radius: 22px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .ne-switch[aria-pressed="true"] { color: #211c13; background: var(--s-accent); border-color: var(--s-accent); font-weight: 700; }
 .ne-switch:disabled { opacity: .45; cursor: default; }
 
 .ne-settings-group { display: grid; gap: 8px; padding: 12px 0 4px; }
-.ne-settings-label { color: var(--s-muted); font-size: 12px; }
-.ne-settings-note { margin: 0; font-size: 13px; line-height: 1.7; }
+.ne-settings-label { color: var(--s-muted); font-size: 13px; }
+.ne-settings-note { margin: 0; font-size: 14px; line-height: 1.7; }
 
 .ne-track-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px; }
 
@@ -131,14 +131,14 @@
 }
 
 .ne-track[aria-pressed="true"] { border-color: var(--s-accent); }
-.ne-track-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
-.ne-track-cat { color: var(--s-muted); font-size: 11px; }
+.ne-track-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+.ne-track-cat { color: var(--s-muted); font-size: 12px; }
 .ne-track[aria-pressed="true"] .ne-track-cat { color: var(--s-accent); }
 
 .ne-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .ne-chip {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   color: var(--s-muted);
   background: var(--s-panel);

@@ -581,7 +581,30 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         }
         const el = workplacesAreaRef.current;
         if (!el) return;
+        // 列の数：職場が全部スクロールなしで収まる、いちばん少ない列（3〜5列）。収まらなければ5列でスクロール
+        const fitColumns = () => {
+            // 操作の案内が出ているあいだはステージが縮むが、列は変えない（カードの大きさが急に変わらないように）
+            if (el.closest('.game-layout')?.querySelector('.inline-info-bar, .buildings-info-bar')) return;
+            const cards = [...el.querySelectorAll<HTMLElement>('.workplace-card, .building-card-in-field')]
+                .filter(card => card.offsetParent !== null && !card.parentElement?.closest('.workplace-card, .building-card-in-field'));
+            const style = getComputedStyle(el);
+            const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+            const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+            const gapX = parseFloat(style.columnGap) || 7;
+            const gapY = parseFloat(style.rowGap) || 9;
+            const width = el.clientWidth - padX;
+            const height = el.clientHeight - padY;
+            let cols = 5;
+            for (const c of [3, 4, 5]) {
+                const cardH = (width - gapX * (c - 1)) / c * 88 / 57;
+                const rows = Math.ceil(cards.length / c);
+                // 下の余白（8px）に少しかかるのは許す
+                if (rows * cardH + (rows - 1) * gapY <= height + 6) { cols = c; break; }
+            }
+            if (el.style.getPropertyValue('--ph-p-cols') !== String(cols)) el.style.setProperty('--ph-p-cols', String(cols));
+        };
         const update = () => {
+            fitColumns();
             const hasMore = el.scrollHeight > el.clientHeight + 2 && (el.scrollTop + el.clientHeight < el.scrollHeight - 2);
             setWorkplacesHasMoreBelow(prev => (prev === hasMore ? prev : hasMore));
         };
@@ -590,10 +613,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         window.addEventListener('resize', update, { passive: true });
         const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
         ro?.observe(el);
+        const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(update) : null;
+        mo?.observe(el, { childList: true, subtree: true });
         return () => {
             el.removeEventListener('scroll', update);
             window.removeEventListener('resize', update);
             ro?.disconnect();
+            mo?.disconnect();
+            el.style.removeProperty('--ph-p-cols');
         };
     }, [isPortraitPhone, rawG.publicWorkplaces.length, rawG.round, rawG.phase]);
 
@@ -4286,8 +4313,8 @@ function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
     }
 
     return (
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
+        <div className="modal-overlay log-modal-overlay" onClick={onClose}>
+            <div className="modal-content log-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 560 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
                     <h2 style={{ margin: 0, fontSize: 'var(--fs-4xl)', fontWeight: 700, color: '#818cf8', display: 'flex', alignItems: 'center', gap: 8 }}>
                         <IconLog size={"calc(var(--fs) * 2.22)"} /> ゲームログ
@@ -4310,7 +4337,13 @@ function LogModal({ log, learnedMatch, finalScores, previousReplay, onClose }: {
                             {group.entries.map((entry, ei) => (
                                 <div key={`${gi}-${ei}`}
                                     className={`log-entry ${entry.text.startsWith('===') ? 'log-entry-round' : entry.text.startsWith('---') ? 'log-entry-phase' : 'log-entry-action'}`}>
-                                    {entry.text}
+                                    {/^対戦AI: [^（]+（/.test(entry.text) ? (
+                                        // 使ったモデルの記録は長いので、名前だけ見せて中身は畳む
+                                        <details className="log-entry-model">
+                                            <summary>{entry.text.slice(0, entry.text.indexOf('（'))}</summary>
+                                            <span>{entry.text.slice(entry.text.indexOf('（'))}</span>
+                                        </details>
+                                    ) : entry.text}
                                 </div>
                             ))}
                         </div>

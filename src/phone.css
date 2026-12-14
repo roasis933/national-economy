@@ -1368,7 +1368,7 @@
    5段目: 手札エリア（画面最下部）
    ============================================================ */
 .game-layout.phone-landscape.phone-portrait.phone-portrait {
-  --ph-p-hand-h: clamp(104px, 14.2dvh, 126px);
+  --ph-p-hand-h: clamp(104px, 15dvh, 130px);
   --ph-p-mid-h: 88px;
   --ph-bld-h: 62px;
   --ph-bld-w: calc(var(--ph-bld-h) * 57 / 88);
@@ -1463,7 +1463,7 @@
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-row {
   height: 18px;
   gap: 2px;
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-workers {
@@ -1509,7 +1509,7 @@
   flex: 1 1 0;
   height: auto;
   min-height: 0;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--ph-p-cols, 5), minmax(0, 1fr));
   grid-template-rows: none;
   grid-auto-rows: max-content;
   gap: 9px 7px;
@@ -1596,7 +1596,7 @@
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-deck-label {
-  font-size: 9.5px;
+  font-size: 11px;
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-deck-label b {

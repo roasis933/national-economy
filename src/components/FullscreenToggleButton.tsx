@@ -109,8 +109,8 @@ export function FullscreenToggleButton({
             aria-label={isFullscreen ? '全画面表示を解除' : '全画面表示'}
         >
             {isFullscreen
-                ? <IconFullscreenExit size={"calc(var(--fs) * 1.44)"} />
-                : <IconFullscreen size={"calc(var(--fs) * 1.44)"} />}
+                ? <IconFullscreenExit size={"max(16px, calc(var(--fs) * 1.44))"} />
+                : <IconFullscreen size={"max(16px, calc(var(--fs) * 1.44))"} />}
         </button>
     );
 }

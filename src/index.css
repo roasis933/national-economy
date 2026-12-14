@@ -4735,7 +4735,7 @@ body {
   display: grid;
   gap: 14px;
 }
-.local-setup-card input[type="range"] { accent-color: #d9b45f; width: 100%; }
+.local-setup-card input[type="range"] { accent-color: #d9b45f; width: 100%; min-height: 44px; margin: 0; }
 .local-setup-card select {
   background-color: #1c1811 !important;
   border: 1px solid rgba(217, 180, 95, 0.34) !important;
@@ -4870,4 +4870,188 @@ body {
     padding-top: 16px;
   }
   .local-setup-actions > button { width: min(100%, 320px); }
+}
+
+/* ===== ルールブック：縦向きのスマホ（1ページずつ、拡大と下のページ送り） ===== */
+.rules-portrait {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.rules-portrait-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+}
+
+.rules-portrait-header h1 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 20px;
+  color: #f3d68e;
+}
+
+.rules-portrait-back {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid rgba(217, 180, 95, 0.36);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2a241b, #1a160f);
+  color: #f4ead6;
+  font-size: 16px;
+  font-family: inherit;
+}
+
+.rules-portrait-count {
+  min-width: 56px;
+  text-align: right;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--gold-light, #f3d68e);
+}
+
+.rules-portrait-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 4px 8px 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  touch-action: pan-y;
+}
+
+.rules-portrait-viewport.zoomed {
+  display: block;
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.rules-portrait-page {
+  position: relative;
+  flex: none;
+  /* 見開き 1512×755 の半分（ほぼ正方形） */
+  aspect-ratio: 756 / 755;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: #e9dfc8;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+
+.rules-portrait-image {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.rules-portrait-image.left { left: 0; }
+.rules-portrait-image.right { right: 0; }
+
+.rules-portrait-hint {
+  margin: 8px 16px 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #b8ab92;
+}
+
+.rules-portrait-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  padding: 10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px);
+}
+
+.rules-portrait-bar button {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgba(217, 180, 95, 0.36);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #2a241b, #1a160f);
+  color: #f4ead6;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.rules-portrait-bar button:disabled { opacity: 0.35; }
+
+.rules-portrait-bar .rules-portrait-zoom[aria-pressed="true"] {
+  border-color: #d9b45f;
+  color: #f3d68e;
+}
+
+/* 横向き・PC のルールブックも、上の帯（ステータスバー・ノッチ）を避ける */
+.rules-screen:not(.rules-portrait) {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+  padding-left: calc(env(safe-area-inset-left, 0px) + 12px) !important;
+  padding-right: calc(env(safe-area-inset-right, 0px) + 12px) !important;
+}
+
+/* スマホ（縦・横）：ビューポート比の文字（--fs）が小さくなりすぎる画面だけ、基準の大きさを固定する。
+   オンラインの入口・ホストロビー・参加の画面。全体の --fs は変えない。 */
+@media (max-width: 700px), (max-height: 500px) {
+  .phone-text {
+    --fs: 11px;
+    --fs-xs: calc(var(--fs) * 0.67);
+    --fs-sm: calc(var(--fs) * 0.78);
+    --fs-md: calc(var(--fs) * 0.89);
+    --fs-base: var(--fs);
+    --fs-lg: calc(var(--fs) * 1.18);
+    --fs-xl: calc(var(--fs) * 1.27);
+    --fs-xl2: calc(var(--fs) * 1.36);
+    --fs-xl3: calc(var(--fs) * 1.45);
+    --fs-2xl: calc(var(--fs) * 1.56);
+    --fs-3xl: calc(var(--fs) * 1.64);
+    --fs-4xl: calc(var(--fs) * 2.0);
+    --fs-icon: calc(var(--fs) * 4);
+    --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px;
+  }
+}
+
+/* 指で押す端末：全画面ボタンの押せる範囲を 44px に */
+@media (pointer: coarse) {
+  .menu-fullscreen-toggle { width: 44px; height: 44px; border-radius: 10px; }
+}
+
+/* 対戦ログ：スマホでも読める大きさに。モデルの記録は畳む */
+.log-entry-model summary { cursor: pointer; }
+.log-entry-model span { display: block; word-break: break-all; opacity: .75; }
+@media (max-width: 700px), (max-height: 500px) {
+  .log-modal h2 { font-size: 20px !important; }
+  .log-modal .log-entry { font-size: 14px; line-height: 1.55; }
+  .log-modal .log-entry-model span { font-size: 12px; }
+  .log-modal .replay-log-controls button { font-size: 14px; }
+}
+
+/* ボタンの文字は意味の切れ目でだけ折り返す（「対/戦」のような折れ方をさせない） */
+.nw { display: inline-block; white-space: nowrap; }
+/* 手札の段（.area-my-field, z-index 70）より前に出す */
+.log-modal-overlay { z-index: 200; }
+
+/* 横向きスマホの説明書（見開き）：押せる所を 44px に。ページの点は下の安全域にかかるので出さない（矢印とスワイプで送れる） */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rules-screen .rules-back { min-height: 44px; padding: 0 16px !important; }
+  .rules-screen .rules-page-nav { width: 44px; height: 44px; }
+  .rules-screen .rules-page-controls { display: none; }
 }
