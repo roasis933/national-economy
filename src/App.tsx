@@ -540,7 +540,7 @@ function RulesPortrait({ onBack, pageIndex, setPageIndex }: { onBack: () => void
     const page = pages[index];
     const [zoom, setZoom] = useState(1);
     const viewportRef = useRef<HTMLDivElement>(null);
-    const gesture = useRef<{ startX: number; startY: number; pinchDistance: number; pinchZoom: number; lastTap: number }>({ startX: 0, startY: 0, pinchDistance: 0, pinchZoom: 1, lastTap: 0 });
+    const gesture = useRef<{ startX: number; startY: number; pinchDistance: number; pinchZoom: number; lastTap: number; multi: boolean }>({ startX: 0, startY: 0, pinchDistance: 0, pinchZoom: 1, lastTap: 0, multi: false });
 
     const goTo = useCallback((next: number) => {
         const clamped = Math.max(0, Math.min(pages.length - 1, next));
@@ -574,6 +574,7 @@ function RulesPortrait({ onBack, pageIndex, setPageIndex }: { onBack: () => void
         const distance = (touches: TouchList) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
         const onStart = (event: TouchEvent) => {
             const g = gesture.current;
+            if (event.touches.length >= 2) g.multi = true;
             if (event.touches.length === 2) {
                 g.pinchDistance = distance(event.touches);
                 g.pinchZoom = zoomRef.current;
@@ -593,8 +594,10 @@ function RulesPortrait({ onBack, pageIndex, setPageIndex }: { onBack: () => void
         };
         const onEnd = (event: TouchEvent) => {
             const g = gesture.current;
-            if (g.pinchDistance > 0) {
-                if (event.touches.length < 2) g.pinchDistance = 0;
+            if (event.touches.length < 2) g.pinchDistance = 0;
+            // 2本指を使った操作は、全部の指が離れるまでスワイプやダブルタップとして扱わない
+            if (g.multi) {
+                if (event.touches.length === 0) { g.multi = false; g.lastTap = 0; }
                 return;
             }
             const touch = event.changedTouches[0];
@@ -664,7 +667,7 @@ function RulesPortrait({ onBack, pageIndex, setPageIndex }: { onBack: () => void
                     />
                 </div>
             </div>
-            <p className="rules-portrait-hint">{zoom > 1 ? '指で動かして読めます。ダブルタップで元の大きさ' : 'ピンチかダブルタップで拡大、左右のスワイプでページ送り'}</p>
+            <p className="rules-portrait-hint">{zoom > 1 ? '指で動かして読めます。ダブルタップで元の大きさ' : 'ピンチ・ダブルタップで拡大／左右スワイプでページ送り'}</p>
             <nav className="rules-portrait-bar" aria-label="ページ送り">
                 <button type="button" onClick={() => goTo(index - 1)} disabled={index === 0} aria-label="前のページ">‹ 前へ</button>
                 <button type="button" className="rules-portrait-zoom" aria-pressed={zoom > 1}

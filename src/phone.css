@@ -1804,3 +1804,9 @@
   margin-left: auto;
   font-size: 12px;
 }
+
+/* 縦向き：見出しの小さい字（ラウンド・賃金・家計・山札・手札など）を 12px 以上に */
+.game-layout.phone-landscape.phone-portrait.phone-portrait :is(.ph-num i, .ph-lab, .ph-field-label, .ph-deck-label, .ph-opp-row) {
+  font-size: 12px;
+}
+.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-deck-label b { font-size: 12.5px; }

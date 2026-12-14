@@ -5055,3 +5055,7 @@ body {
   .rules-screen .rules-page-nav { width: 44px; height: 44px; }
   .rules-screen .rules-page-controls { display: none; }
 }
+/* 横向きスマホの説明書：画像の下端をホームバーの上に収める */
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rules-screen:not(.rules-portrait) { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important; }
+}
