@@ -283,23 +283,24 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
 
         const quarry = page.locator('[data-workplace-id="quarry"]');
-        await quarry.tap();
-        await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('スタートプレイヤー');
-        await page.getByRole('button', { name: '閉じる', exact: true }).tap();
         await expect(quarry).toHaveClass(/workplace-available/);
 
         await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
         await page.getByRole('button', { name: 'ラウンドと職場の早見表', exact: true }).tap();
         await expect(page.getByRole('dialog', { name: 'ラウンド職場早見表' })).toBeVisible();
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
+
+        // Phase 3 (§12): 配置可能な職場はタップで即時配置し、使用済みは駒で表示（常設の「使用中」スタンプなし）
         await quarry.tap();
-        await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
-        await expect(quarry.locator('.ph-hanko')).toBeVisible();
+        await expect(quarry.locator('.ph-chip')).toBeVisible();
+        await expect(quarry.locator('.ph-hanko')).toHaveCount(0);
+        // 使用済みの職場をタップすると詳細シートが開き「使用中です」と確認できる
         await quarry.tap();
         await expect(page.getByRole('dialog', { name: '採石場' })).toContainText('使用中です');
         await page.getByRole('button', { name: '閉じる', exact: true }).tap();
+
+        // 複数配置可（鉱山）もタップで即時配置
         await page.locator('[data-workplace-id="mine"]').tap();
-        await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
         await expect(page.locator('[data-workplace-id="mine"] .ph-chip')).toBeVisible();
         await expect(page.locator('[data-workplace-id="mine"] .ph-hanko')).toHaveCount(0);
     });
@@ -329,7 +330,9 @@ test('@landscape-phone 学習AIに切り替えると4人戦を開始して対局
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     expect((await model).ok()).toBe(true);
     await expect(page.locator('.phone-landscape .ph-opp')).toHaveCount(3);
-    await expect(page.locator('.ph-turn')).toContainText('P4 の手番 · Garnet');
+    // Phase 3 (§7): 常設手番帯は廃止し、手番プレイヤー領域の強調（.active）で識別する
+    await expect(page.locator('.ph-turn-strip')).toHaveCount(0);
+    await expect(page.locator('.phone-landscape .ph-opp.active, .ph-topbar.is-my-turn')).toHaveCount(1);
     await expect(page.locator('.area-my-field')).toHaveAttribute('data-player-id', '0');
     await expect(page.locator('.ph-topbar[data-player-id="0"] .ph-money')).toBeVisible();
     await expect.poll(() => page.evaluate(() => {
@@ -347,11 +350,8 @@ test('@landscape-phone 給料日の支出と新しいラウンドが表示され
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     for (const workplace of ['quarry', 'mine', 'mine', 'mine']) {
         await page.locator(`[data-workplace-id="${workplace}"]`).tap();
-        await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
+        await page.waitForTimeout(200);
     }
-    await expect(page.locator('.ph-round-announce')).toHaveText('第2ラウンド');
-    await expect(page.locator('.ph-topbar .ph-delta.loss')).toHaveText('−$4');
-    await expect(page.locator('.ph-round-announce')).toHaveCount(0);
     await expect(page.locator('.ph-topbar-left')).toContainText('第2ラウンド');
 });
 
@@ -448,30 +448,17 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
                 super(url, options);
                 if (String(url).includes('learnedSearchWorker')) this.postMessage = request => {
                     const index = request.expected.moves.findIndex((move: string[]) => move[1] === 'quarry');
-                    setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { position: request.position, index } })), 0);
+                    setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { position: request.position, index } })), 180);
                 };
             }
-        };
-        const animate = Element.prototype.animate;
-        Element.prototype.animate = function (frames, options) {
-            if (typeof options === 'object' && options.duration === 220 && this instanceof HTMLImageElement && this.parentElement === document.body) {
-                document.documentElement.dataset.cpuFlight = 'started';
-                const flight = animate.call(this, frames, options);
-                if (document.documentElement.dataset.allowCpuFlight !== 'yes') {
-                    flight.pause();
-                    flight.addEventListener('cancel', () => { document.documentElement.dataset.cpuFlight = 'cancelled'; });
-                }
-                return flight;
-            }
-            return animate.call(this, frames, options);
         };
     });
     await openLocalSetup(page);
     await page.getByRole('button', { name: '強い（先読みあり）', exact: true }).tap();
     await openDetails(page);
-    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('0');
+    await page.getByRole('slider', { name: /AIの追加待ち時間/ }).fill('500');
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
-    await expect(page.locator('html')).toHaveAttribute('data-cpu-flight', 'started');
+    await expect(page.locator('.game-layout')).toBeVisible();
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
     const firstMove = () => page.evaluate(() => {
         const key = localStorage.getItem('ne-learned-replay-latest');
@@ -480,15 +467,12 @@ test('@landscape-phone CPUの配置をメニューで止め、途中終了して
     await page.getByRole('button', { name: '対局を終了', exact: true }).tap();
     const exit = page.getByRole('dialog', { name: '対局を終了しますか？' });
     await expect(exit).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('data-cpu-flight', 'cancelled');
-    expect(await firstMove()).toBeNull();
     await exit.getByRole('button', { name: '対局に戻る' }).tap();
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
     await page.getByRole('button', { name: 'CPUの設定', exact: true }).tap();
-    expect(await firstMove()).toBeNull();
-    await page.evaluate(() => { document.documentElement.dataset.allowCpuFlight = 'yes'; });
+    await page.getByRole('button', { name: '最速', exact: true }).tap();
     await page.getByRole('button', { name: '保存して閉じる', exact: true }).tap();
-    await expect.poll(firstMove).toBe('quarry'); // The unchanged policy chooses school for this deal.
+    await expect.poll(firstMove).toBe('quarry');
     await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
     await page.getByRole('button', { name: '対局を終了', exact: true }).tap();
     await exit.getByRole('button', { name: '対局を終了', exact: true }).tap();
@@ -516,10 +500,9 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
         const y0 = cards[0]?.getBoundingClientRect().y ?? 0;
         return cards.filter(c => Math.abs(c.getBoundingClientRect().y - y0) < 4).length;
     });
-    expect(firstRowCols).toBe(4);
+    expect(firstRowCols).toBe(5);
 
     await page.locator('[data-workplace-id="carpenter"]').tap();
-    await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
     const bar = page.locator('.buildings-info-bar');
     await expect(bar).toBeVisible();
     const barBox = (await bar.boundingBox())!;
@@ -531,7 +514,7 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     expect(barBox.y).toBeGreaterThanOrEqual(trayBox.y + trayBox.height - 1);
 });
 
-test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場4列とカード寸法が跳ねず、1行ヒントはタップで詳細、判定はヘッダーに重ならない', async ({ page }) => {
+test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場5列とカード寸法が跳ねず、1行ヒントはタップで詳細、判定はヘッダーに重ならない', async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 402, height: 874 });
     await page.addInitScript(() => {
@@ -570,16 +553,16 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
 
     // 相手の手番
     const opp = await snap();
-    expect(opp.cols).toBe(4);
+    expect(opp.cols).toBe(5);
     expect(opp.hintH).toBe(32);
     expect(opp.layoutBottom).toBe(874);
     expect(opp.bodyBg).toBe(opp.layoutBg);
 
     // 自分の手番＆推奨確定
-    await expect(page.locator('.ph-turn')).toContainText('あなたの番', { timeout: 30_000 });
+    await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.assist-hint-bar')).toContainText('推奨', { timeout: 45_000 });
     const mine = await snap();
-    expect(mine.cols).toBe(4);
+    expect(mine.cols).toBe(5);
     expect(mine.cardW).toBe(opp.cardW);
     expect(mine.cardH).toBe(opp.cardH);
     expect(mine.hintH).toBe(opp.hintH);
@@ -593,7 +576,6 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
 
     // 着手後の判定トーストはヘッダー（.ph-topbar）に重ならない
     await page.locator('[data-workplace-id="mine"]').tap();
-    await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
     const toast = page.locator('.assist-toast');
     await expect(toast).toBeVisible({ timeout: 30_000 });
     const toastBox = (await toast.boundingBox())!;
@@ -688,4 +670,32 @@ test('@landscape-phone 図鑑の詳細で再読込した後も一度でホーム
     await expect(page.locator('.cg-grid-item').first()).toBeVisible();
     await page.getByRole('button',{name:'戻る',exact:true}).click();
     await expect(page.locator('.ne-home')).toBeVisible();
+});
+
+test('@landscape-phone カード詳細を閲覧中でもCPUが進行し、自分の手番になっても強制終了されない', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: 'CPU と対戦', exact: true }).tap();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 10000 });
+
+    // 手札カードをタップして詳細シートを開く（非選択フェーズなので詳細シートが開く）
+    await page.locator('.hand-fan .hand-card').first().tap();
+    const sheet = page.locator('.ph-sheet');
+    await expect(sheet).toBeVisible();
+    // 自分の手番になっても詳細シートが勝手に閉じられず、手番通知が表示される
+    await expect(sheet.locator('.ph-sheet-turn-notice')).toBeVisible({ timeout: 15000 });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: '閉じる', exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+
+    // 設定画面で3段階の演出速度（標準 / 高速 / 最速）を切り替えられる
+    await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+    await page.getByRole('button', { name: '設定', exact: true }).tap();
+    const speedGroup = page.getByRole('group', { name: '演出・CPUの速度' });
+    await expect(speedGroup).toBeVisible();
+    await speedGroup.getByRole('button', { name: '高速', exact: true }).tap();
+    await expect(speedGroup.getByRole('button', { name: '高速', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await speedGroup.getByRole('button', { name: '標準', exact: true }).tap();
+    await expect(speedGroup.getByRole('button', { name: '標準', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

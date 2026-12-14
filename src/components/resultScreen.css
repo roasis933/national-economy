@@ -1,0 +1,1061 @@
+/* ============================================================
+ * resultScreen.css — Phase 3-4 対局結果画面（Clubhouse Games風テーブルトップ仕上げ）
+ * ============================================================ */
+
+.rs-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background-color: #0e1f24;
+    background-image:
+        radial-gradient(circle at 50% 0%, rgba(226, 188, 107, 0.08) 0%, transparent 56%),
+        linear-gradient(180deg, #10242a 0%, #0b181c 100%);
+    color: #eef2ef;
+    font-family: 'Zen Kaku Gothic New', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', system-ui, sans-serif;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    padding:
+        max(16px, env(safe-area-inset-top))
+        max(14px, env(safe-area-inset-right))
+        max(24px, env(safe-area-inset-bottom))
+        max(14px, env(safe-area-inset-left));
+}
+
+.rs-overlay *,
+.rs-overlay *::before,
+.rs-overlay *::after {
+    box-sizing: border-box;
+}
+
+.rs-container {
+    width: 100%;
+    max-width: 1060px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* ---------- Header ---------- */
+
+.rs-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 4px 2px 10px;
+    border-bottom: 1px solid rgba(226, 188, 107, 0.24);
+}
+
+.rs-title-group {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+}
+
+.rs-heading {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', Georgia, serif;
+    font-size: clamp(1.4rem, 3.4vw, 1.85rem);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #f6efe0;
+    line-height: 1.2;
+}
+
+.rs-outcome-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(226, 188, 107, 0.55);
+    background-color: #1a3339;
+    color: #e8c97e;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    animation: rs-badge-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rs-outcome-badge[data-outcome="comeback"],
+.rs-outcome-badge[data-outcome="close"] {
+    background-color: #262f23;
+    border-color: #e2bc6b;
+    color: #f3d997;
+}
+
+.rs-outcome-badge[data-outcome="tie"] {
+    background-color: #1f2d38;
+    border-color: rgba(180, 198, 214, 0.5);
+    color: #dce7f0;
+}
+
+.rs-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.rs-reveal-status {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #c8b68a;
+    padding: 0 4px;
+}
+
+.rs-ctrl-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(226, 188, 107, 0.36);
+    background-color: #152e35;
+    color: #f0e4c8;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.rs-ctrl-btn:hover {
+    background-color: #1c3d46;
+    border-color: rgba(226, 188, 107, 0.65);
+}
+
+.rs-ctrl-btn:active {
+    transform: translateY(1px);
+}
+
+.rs-ctrl-btn:focus-visible {
+    outline: 2px solid #e2bc6b;
+    outline-offset: 2px;
+}
+
+/* ---------- Main Grid (Chart + Standings) ---------- */
+
+.rs-main-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+    align-items: start;
+}
+
+.rs-main-grid--no-chart {
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+@media (min-width: 860px) {
+    .rs-main-grid:not(.rs-main-grid--no-chart) {
+        grid-template-columns: minmax(0, 1.38fr) minmax(300px, 1fr);
+        gap: 16px;
+    }
+}
+
+/* ---------- Shared Card Surface ---------- */
+
+.rs-panel {
+    background-color: #132a30;
+    border: 1px solid rgba(226, 188, 107, 0.22);
+    border-radius: 12px;
+    padding: 14px;
+    box-shadow: 0 6px 18px rgba(4, 12, 15, 0.34);
+}
+
+.rs-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.rs-panel-title {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #e6d6b4;
+}
+
+.rs-panel-sub {
+    font-size: 0.76rem;
+    color: #9cb3b5;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Score Timeline Chart ---------- */
+
+.rs-chart-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.rs-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rs-legend-item {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(218, 232, 230, 0.14);
+    background-color: #0f2328;
+    color: #dfe9e8;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.rs-legend-item:hover {
+    background-color: #18343b;
+}
+
+.rs-legend-item[data-selected="true"] {
+    border-color: #e2bc6b;
+    background-color: #1a373f;
+    color: #fff6e0;
+}
+
+.rs-legend-item:focus-visible {
+    outline: 2px solid #e2bc6b;
+    outline-offset: 2px;
+}
+
+.rs-chart-wrap {
+    width: 100%;
+    background-color: #0d1e23;
+    border: 1px solid rgba(218, 232, 230, 0.1);
+    border-radius: 8px;
+    padding: 8px 6px 4px;
+    overflow: hidden;
+}
+
+.rs-chart-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+}
+
+.rs-grid-line {
+    stroke: rgba(218, 232, 230, 0.1);
+    stroke-width: 1;
+}
+
+.rs-zero-line {
+    stroke: rgba(226, 188, 107, 0.42);
+    stroke-width: 1.2;
+    stroke-dasharray: 4 4;
+}
+
+.rs-progress-line {
+    stroke: rgba(226, 188, 107, 0.35);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+}
+
+.rs-axis-label {
+    fill: #98afb2;
+    font-size: 11px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-axis-label--final {
+    fill: #e2bc6b;
+    font-weight: 700;
+}
+
+.rs-tip-label {
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-suspense-pulse {
+    animation: rs-pulse 520ms ease-in-out infinite alternate;
+}
+
+/* ---------- Standings List ---------- */
+
+.rs-standings-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.rs-standings-item {
+    margin: 0;
+    padding: 0;
+}
+
+.rs-standing-row {
+    width: 100%;
+    min-height: 54px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(218, 232, 230, 0.14);
+    background-color: #0f2227;
+    color: #eef2ef;
+    font-family: inherit;
+    text-align: left;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    position: relative;
+    transition:
+        background-color 150ms ease,
+        border-color 150ms ease,
+        transform 140ms ease;
+}
+
+.rs-standing-row:hover {
+    background-color: #163138;
+    border-color: rgba(226, 188, 107, 0.38);
+}
+
+.rs-standing-row:focus-visible {
+    outline: 2px solid #e2bc6b;
+    outline-offset: 2px;
+}
+
+.rs-standing-row[data-selected="true"] {
+    background-color: #1a3840;
+    border-color: #e2bc6b;
+    box-shadow: inset 3px 0 0 #e2bc6b;
+}
+
+.rs-standing-row[data-winner="true"] {
+    background-color: #1a3435;
+    border-color: rgba(226, 188, 107, 0.65);
+    box-shadow: inset 4px 0 0 #e2bc6b;
+}
+
+.rs-standing-row[data-winner="true"][data-selected="true"] {
+    background-color: #203d3e;
+    border-color: #f0cf82;
+}
+
+.rs-rank-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+}
+
+.rs-rank-text {
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #cddad8;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-standing-row[data-rank="1"] .rs-rank-text {
+    color: #f0cf82;
+}
+
+.rs-standing-row[data-rank="2"] .rs-rank-text {
+    color: #d7e2e4;
+}
+
+.rs-standing-row[data-rank="3"] .rs-rank-text {
+    color: #d2a679;
+}
+
+.rs-winner-ribbon {
+    margin-top: 2px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background-color: #e2bc6b;
+    color: #142226;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    animation: rs-badge-in 320ms ease both;
+}
+
+.rs-player-cell {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.rs-player-marker {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.rs-player-name-wrap {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rs-player-name {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: #f2f5f2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rs-you-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background-color: rgba(226, 188, 107, 0.16);
+    border: 1px solid rgba(226, 188, 107, 0.45);
+    color: #efd18b;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+}
+
+.rs-score-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.rs-score-value {
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.18rem;
+    font-weight: 800;
+    color: #f6efe0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.rs-standing-row[data-winner="true"] .rs-score-value {
+    color: #f3d78e;
+}
+
+.rs-score-value[data-negative="true"] {
+    color: #ea8876;
+}
+
+.rs-inspect-hint {
+    font-size: 0.7rem;
+    color: #8faab0;
+}
+
+.rs-standing-row[data-selected="true"] .rs-inspect-hint {
+    color: #e2bc6b;
+}
+
+.rs-tie-note {
+    margin: 10px 2px 0;
+    font-size: 0.78rem;
+    color: #b7c8ca;
+    line-height: 1.45;
+}
+
+/* ---------- Card Exhibition & Breakdown ---------- */
+
+.rs-exhibition-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: rs-fade-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rs-exhibition-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(218, 232, 230, 0.12);
+}
+
+.rs-exhibition-who {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.rs-exhibition-rank {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 6px;
+    background-color: #1c3a42;
+    border: 1px solid rgba(226, 188, 107, 0.36);
+    color: #e8c97e;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.rs-exhibition-name {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: #f6efe0;
+}
+
+.rs-exhibition-total {
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #f0cf82;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-exhibition-total[data-negative="true"] {
+    color: #ea8876;
+}
+
+/* Breakdown summary bar */
+
+.rs-breakdown-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 8px;
+    margin: 0;
+}
+
+.rs-breakdown-item {
+    background-color: #0e2025;
+    border: 1px solid rgba(218, 232, 230, 0.11);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.rs-breakdown-item--total {
+    background-color: #19343a;
+    border-color: rgba(226, 188, 107, 0.45);
+}
+
+.rs-breakdown-item--debt {
+    border-color: rgba(226, 106, 85, 0.34);
+    background-color: #21191a;
+}
+
+.rs-breakdown-dt {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #9cb5b8;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.rs-breakdown-dd {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #eef3f0;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-breakdown-item--total .rs-breakdown-dd {
+    color: #f2d388;
+}
+
+.rs-breakdown-dd[data-negative="true"] {
+    color: #ee8c79;
+}
+
+.rs-breakdown-dd[data-zero="true"] {
+    color: #6d8589;
+}
+
+.rs-breakdown-note {
+    font-size: 0.69rem;
+    color: #c5b48a;
+    line-height: 1.3;
+}
+
+/* Building Card Gallery */
+
+.rs-gallery-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #adc4c6;
+    letter-spacing: 0.04em;
+    margin: 0 0 8px;
+}
+
+.rs-card-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 640px) {
+    .rs-card-gallery {
+        grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+        gap: 12px;
+    }
+}
+
+.rs-card-tile {
+    background-color: #0e2025;
+    border: 1px solid rgba(218, 232, 230, 0.14);
+    border-radius: 9px;
+    padding: 6px;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
+}
+
+.rs-card-tile:hover {
+    background-color: #163038;
+    border-color: rgba(226, 188, 107, 0.55);
+    transform: translateY(-2px);
+}
+
+.rs-card-tile:focus-visible {
+    outline: 2px solid #e2bc6b;
+    outline-offset: 2px;
+}
+
+.rs-card-tile[data-has-bonus="true"] {
+    border-color: rgba(226, 188, 107, 0.42);
+}
+
+.rs-card-img-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 63 / 88;
+    border-radius: 6px;
+    overflow: hidden;
+    background-color: #091518;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.rs-card-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.rs-card-img-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    text-align: center;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #d7c7a2;
+    background-color: #102429;
+}
+
+.rs-unsellable-tag {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background-color: rgba(14, 26, 30, 0.88);
+    border: 1px solid rgba(226, 188, 107, 0.55);
+    color: #e8c97e;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.rs-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 2px;
+}
+
+.rs-card-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #eff4f1;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rs-card-vp-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.rs-vp-base {
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #dce6e4;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-vp-bonus {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: rgba(226, 188, 107, 0.18);
+    border: 1px solid rgba(226, 188, 107, 0.5);
+    color: #f0cf82;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.75rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-card-bonus-note {
+    font-size: 0.66rem;
+    color: #b7c8ca;
+    line-height: 1.25;
+}
+
+.rs-empty-buildings {
+    margin: 0;
+    padding: 18px 12px;
+    text-align: center;
+    font-size: 0.86rem;
+    color: #8da5a8;
+    background-color: #0d1e23;
+    border: 1px dashed rgba(218, 232, 230, 0.16);
+    border-radius: 8px;
+}
+
+/* ---------- Action Bar ---------- */
+
+.rs-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 10px 2px 4px;
+    border-top: 1px solid rgba(226, 188, 107, 0.2);
+}
+
+.rs-btn {
+    min-height: 46px;
+    padding: 0 20px;
+    border-radius: 9px;
+    font-family: inherit;
+    font-size: 0.94rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.rs-btn:active {
+    transform: translateY(1px);
+}
+
+.rs-btn:focus-visible {
+    outline: 2px solid #e2bc6b;
+    outline-offset: 2px;
+}
+
+.rs-btn--primary {
+    background-color: #d7b15e;
+    border: 1px solid #efd28c;
+    color: #102024;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.rs-btn--primary:hover {
+    background-color: #e4c171;
+}
+
+.rs-btn--secondary {
+    background-color: #152e35;
+    border: 1px solid rgba(218, 232, 230, 0.24);
+    color: #ebf0ee;
+}
+
+.rs-btn--secondary:hover {
+    background-color: #1d3e47;
+    border-color: rgba(226, 188, 107, 0.5);
+}
+
+.rs-review-slot {
+    display: inline-flex;
+    align-items: center;
+}
+
+.rs-review-slot button {
+    min-height: 46px;
+}
+
+/* Mobile portrait full-width comfortable tap ergonomics */
+@media (max-width: 520px) {
+    .rs-panel {
+        padding: 12px;
+    }
+
+    .rs-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+
+    .rs-btn--primary {
+        grid-column: 1 / -1;
+        order: -1;
+    }
+
+    .rs-review-slot {
+        grid-column: 1 / -1;
+    }
+
+    .rs-review-slot > * {
+        width: 100%;
+    }
+}
+
+/* Phone landscape compact refinement */
+@media (orientation: landscape) and (max-height: 500px) {
+    .rs-overlay {
+        padding-top: max(10px, env(safe-area-inset-top));
+        padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+
+    .rs-container {
+        gap: 10px;
+    }
+
+    .rs-panel {
+        padding: 10px 12px;
+    }
+
+    .rs-standing-row {
+        min-height: 46px;
+        padding: 7px 10px;
+    }
+}
+
+/* ---------- Card Enlarge Inspection Modal ---------- */
+
+.rs-inspect-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1300;
+    background-color: rgba(6, 14, 17, 0.82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+}
+
+.rs-inspect-dialog {
+    width: min(360px, 100%);
+    max-height: 92dvh;
+    overflow-y: auto;
+    background-color: #132a30;
+    border: 1px solid rgba(226, 188, 107, 0.52);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    animation: rs-badge-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rs-inspect-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.rs-inspect-title {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 1.12rem;
+    font-weight: 800;
+    color: #f6efe0;
+}
+
+.rs-inspect-close {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(218, 232, 230, 0.24);
+    background-color: #0e2025;
+    color: #e6eeec;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.rs-inspect-close:hover {
+    background-color: #1a373f;
+    border-color: rgba(226, 188, 107, 0.55);
+}
+
+.rs-inspect-img {
+    width: 100%;
+    max-width: 240px;
+    aspect-ratio: 63 / 88;
+    object-fit: cover;
+    margin: 0 auto;
+    display: block;
+    border-radius: 9px;
+    border: 1px solid rgba(226, 188, 107, 0.36);
+}
+
+.rs-inspect-details {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 0;
+}
+
+.rs-inspect-stat {
+    background-color: #0e2025;
+    border: 1px solid rgba(218, 232, 230, 0.12);
+    border-radius: 8px;
+    padding: 7px 8px;
+    text-align: center;
+}
+
+.rs-inspect-stat dt {
+    font-size: 0.7rem;
+    color: #9cb3b5;
+    margin-bottom: 2px;
+}
+
+.rs-inspect-stat dd {
+    margin: 0;
+    font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #f2ead8;
+    font-variant-numeric: tabular-nums;
+}
+
+.rs-inspect-note {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: rgba(226, 188, 107, 0.12);
+    border: 1px solid rgba(226, 188, 107, 0.34);
+    color: #efd494;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+/* ---------- Animations & Reduced Motion ---------- */
+
+@keyframes rs-badge-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes rs-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes rs-pulse {
+    from {
+        opacity: 0.55;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rs-outcome-badge,
+    .rs-winner-ribbon,
+    .rs-exhibition-panel,
+    .rs-inspect-dialog,
+    .rs-suspense-pulse {
+        animation: none !important;
+    }
+
+    .rs-standing-row,
+    .rs-card-tile,
+    .rs-btn,
+    .rs-ctrl-btn {
+        transition: none !important;
+    }
+}

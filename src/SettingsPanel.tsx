@@ -5,9 +5,13 @@ import { MatchReference } from './Reference';
 import type {GalleryEdition} from './CardGallery';
 import {Sheet} from './Desk';
 import {soundManager} from './SoundManager';
+import { ANIM_SPEED_LABELS, type AnimSpeed } from './board/speedConfig';
+import { getHapticsEnabled, isHapticsSupported, setHapticsEnabled, triggerHaptic } from './board/haptics';
 import './settingsPanel.css';
 
 const scenes = [['1','人形'],['2','街'],['3','壁'],['4','時代'],['random','おまかせ']];
+const speedOrder: AnimSpeed[] = ['standard', 'fast', 'fastest'];
+
 export interface SettingsThemeOption {
     value: string;
     label: string;
@@ -26,11 +30,14 @@ export function SettingsPanel({ edition, onClose, theme, themeOptions, onThemeCh
     const [reference,setReference] = useState<'guide'|'gallery'|null>(null);
     const [picker,setPicker] = useState<'music'|'theme'|null>(null);
     const [settings, setSettings] = useState(soundManager.getSettings());
+    const [haptics, setHaptics] = useState(getHapticsEnabled());
     const refresh = () => setSettings(soundManager.getSettings());
     const click = () => soundManager.playSFX('click');
 
     const close = () => { click(); onClose(); };
     const trackIndex = soundManager.getCurrentBGMIndex();
+    const hapticsSupported = isHapticsSupported();
+
     return <Sheet title="設定" onClose={close}>
       <div className="ne-settings-body">
         {edition && <>
@@ -69,6 +76,46 @@ export function SettingsPanel({ edition, onClose, theme, themeOptions, onThemeCh
         </div>
 
         <button className="desk-row" onClick={()=>setPicker('music')}>BGMの曲<span>{soundManager.bgmTracks[trackIndex]?.name ?? '選択'}  ›</span></button>
+
+        <h3>操作・演出</h3>
+        <div className="ne-settings-stack">
+            <div className="ne-settings-stack-head">
+                <span>演出・CPUの速度</span>
+                <small>{ANIM_SPEED_LABELS[settings.animSpeed].desc}</small>
+            </div>
+            <div className="ne-speed-seg" role="group" aria-label="演出・CPUの速度">
+                {speedOrder.map(sp => (
+                    <button
+                        key={sp}
+                        type="button"
+                        aria-pressed={settings.animSpeed === sp}
+                        onClick={() => {
+                            soundManager.setAnimSpeed(sp);
+                            refresh();
+                            click();
+                            triggerHaptic('select');
+                        }}
+                    >
+                        {ANIM_SPEED_LABELS[sp].label}
+                    </button>
+                ))}
+            </div>
+        </div>
+        <div className="ne-settings-row">
+            <span>振動フィードバック<small>{hapticsSupported ? '配置や建設に合わせて軽く振動' : 'この端末・ブラウザでは非対応'}</small></span>
+            <button type="button" className="ne-switch" aria-label="振動フィードバック" aria-pressed={haptics && hapticsSupported}
+                disabled={!hapticsSupported}
+                onClick={() => {
+                    const next = !haptics;
+                    setHaptics(next);
+                    setHapticsEnabled(next);
+                    click();
+                    if (next) triggerHaptic('select');
+                }}>
+                {haptics && hapticsSupported ? 'オン' : 'オフ'}
+            </button>
+        </div>
+
         {(onTitleStyleChange || onThemeChange) && <h3>表示</h3>}
         {onTitleStyleChange && <>
           <h4>ホームの演出</h4>

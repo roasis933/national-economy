@@ -1,0 +1,484 @@
+/* ============================================================
+   boardEffects.css — Phase 4 Non-blocking Visual Effects Overlay
+   Tactile tabletop aesthetic matching phone.css:
+   #0d2429 deep teal ink, #e2bc6b brushed brass, #5eead4 mint, #ff7b6b vermilion.
+   GPU-composited properties only (transform, opacity). Zero layout shift.
+   ============================================================ */
+
+.be-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 420;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout style;
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
+}
+
+.be-layer * {
+  pointer-events: none;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+/* ---------- Flying Meeple (Worker Placement) ---------- */
+.be-meeple-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+}
+
+/* ---------- Synchronized Temporary 「使用中」 Stamp ---------- */
+.ph-hanko-burst {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 1px 6px;
+  border: 1.5px solid #ff7b6b;
+  border-radius: 3px;
+  background: rgba(9, 25, 30, 0.92);
+  color: #ff7b6b;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 123, 107, 0.28),
+    0 3px 8px rgba(0, 0, 0, 0.55);
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+/* ---------- Flying Cards (Draw / Discard / Sale / Opp Build / Setup Deal) ---------- */
+.be-card-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(226, 188, 107, 0.48);
+  background: #122d33;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.52);
+  will-change: transform, opacity;
+  opacity: 0;
+  transform-style: preserve-3d;
+}
+
+.be-card-flight--own-draw {
+  border-color: rgba(94, 234, 212, 0.55);
+}
+
+.be-card-flight--discard {
+  border-color: rgba(180, 225, 230, 0.28);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.be-card-flight--sell {
+  border-color: rgba(226, 188, 107, 0.72);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.58);
+}
+
+.be-card-flight-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.be-card-flight-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  background: linear-gradient(160deg, #16373f 0%, #0d2429 100%);
+  color: #e2bc6b;
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.be-card-flight-sheen {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: inherit;
+}
+
+/* ---------- Own Building Construction Spotlight ---------- */
+.be-build-spotlight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-build-spotlight-frame {
+  position: relative;
+  width: 104px;
+  aspect-ratio: 57 / 88;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 2px solid #e2bc6b;
+  background: #0d2429;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(13, 36, 41, 0.9),
+    inset 0 0 0 1px rgba(226, 188, 107, 0.35);
+}
+
+.be-build-spotlight-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.be-build-spotlight-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: linear-gradient(165deg, #183a42 0%, #0d2429 100%);
+  color: #f2f7f7;
+  text-align: center;
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.be-build-spotlight-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 3px 10px 4px;
+  border-radius: 4px;
+  background: rgba(9, 25, 30, 0.94);
+  border: 1px solid rgba(226, 188, 107, 0.62);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+}
+
+.be-build-spotlight-kicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #e2bc6b;
+  line-height: 1.1;
+}
+
+.be-build-spotlight-name {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f2f7f7;
+  line-height: 1.2;
+}
+
+/* ---------- Coin & VP Token Flights ---------- */
+.be-coin-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+  opacity: 0;
+}
+
+.be-vp-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.58));
+  opacity: 0;
+}
+
+/* ---------- Floating Delta Pills (+$N / -$N / ★ +N / 未払い +N) ---------- */
+.be-delta-pill {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.55);
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-delta-pill--gain {
+  background: rgba(9, 32, 34, 0.94);
+  border: 1px solid rgba(94, 234, 212, 0.65);
+  color: #5eead4;
+}
+
+.be-delta-pill--loss {
+  background: rgba(34, 15, 16, 0.94);
+  border: 1px solid rgba(255, 123, 107, 0.65);
+  color: #ff7b6b;
+}
+
+.be-delta-pill--household {
+  background: rgba(13, 36, 41, 0.94);
+  border: 1px solid rgba(226, 188, 107, 0.58);
+  color: #e2bc6b;
+}
+
+.be-delta-pill--vp {
+  background: rgba(24, 21, 13, 0.95);
+  border: 1px solid #e2bc6b;
+  color: #e2bc6b;
+}
+
+.be-delta-pill--debt {
+  background: rgba(42, 16, 15, 0.95);
+  border: 1px solid #ff7b6b;
+  color: #ff7b6b;
+}
+
+/* ---------- Worker Hire Celebratory Pop ---------- */
+.be-hire-pop {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  background: rgba(13, 36, 41, 0.95);
+  border: 1.5px solid #e2bc6b;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.58);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-hire-pop-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.be-hire-pop-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #f2f7f7;
+  letter-spacing: 0.04em;
+}
+
+.be-hire-pop-plus {
+  color: #5eead4;
+  margin-right: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Your Turn Floating Pill (Non-layout-shifting) ---------- */
+.be-turn-pill {
+  position: fixed;
+  left: 50%;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 15px;
+  border-radius: 999px;
+  background: rgba(13, 36, 41, 0.95);
+  border: 1.5px solid #5eead4;
+  color: #f2f7f7;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-turn-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5eead4;
+  flex-shrink: 0;
+}
+
+/* ---------- Compact Tabletop Banners (Round / Payday / Setup) ---------- */
+.be-banner {
+  position: fixed;
+  left: 50%;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 24px;
+  border-radius: 5px;
+  background: rgba(13, 36, 41, 0.95);
+  border: 1px solid rgba(226, 188, 107, 0.62);
+  border-top: 2px solid #e2bc6b;
+  border-bottom: 2px solid #e2bc6b;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  white-space: nowrap;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-banner--payday {
+  border-color: rgba(226, 188, 107, 0.72);
+}
+
+.be-banner--payday-warn {
+  border-top-color: #ff7b6b;
+  border-bottom-color: #ff7b6b;
+}
+
+.be-banner-title {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f2f7f7;
+  line-height: 1.25;
+}
+
+.be-banner-sub {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #e2bc6b;
+  line-height: 1.2;
+}
+
+.be-banner-warn {
+  margin-top: 2px;
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: rgba(255, 123, 107, 0.16);
+  border: 1px solid rgba(255, 123, 107, 0.62);
+  color: #ff7b6b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- Final Round Refined Tabletop Cut-in (R9) ---------- */
+.be-final-cutin {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px;
+  background: linear-gradient(
+    90deg,
+    rgba(13, 36, 41, 0) 0%,
+    rgba(13, 36, 41, 0.96) 18%,
+    rgba(13, 36, 41, 0.96) 82%,
+    rgba(13, 36, 41, 0) 100%
+  );
+  will-change: transform, opacity;
+  opacity: 0;
+}
+
+.be-final-cutin-rule {
+  width: min(440px, 78vw);
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    rgba(226, 188, 107, 0) 0%,
+    #e2bc6b 25%,
+    #f3d999 50%,
+    #e2bc6b 75%,
+    rgba(226, 188, 107, 0) 100%
+  );
+}
+
+.be-final-cutin-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0 11px;
+  gap: 3px;
+}
+
+.be-final-cutin-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #e2bc6b;
+}
+
+.be-final-cutin-title {
+  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  font-size: clamp(22px, 4.2vw, 30px);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #f2f7f7;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  line-height: 1.2;
+}
+
+.be-final-cutin-sub {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #9ab8be;
+}
+
+/* ---------- Reduced Motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .be-meeple-flight,
+  .be-card-flight,
+  .be-coin-flight,
+  .be-vp-flight,
+  .be-build-spotlight,
+  .be-hire-pop,
+  .ph-hanko-burst {
+    transition: opacity 120ms linear;
+  }
+}

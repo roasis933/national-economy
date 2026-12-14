@@ -386,8 +386,7 @@ export function LocalSetupScreen({ onStart, onBack }: {
     const handleStart = async () => {
         if (loading) return;
         click();
-        soundManager.playBGM();
-        soundManager.setCPUMoveDelay(setup.cpuMoveDelay);
+        soundManager.setScene('early');
         persistSetup(setup);
 
         if (isGarnet) {

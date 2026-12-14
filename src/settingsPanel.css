@@ -10,6 +10,12 @@
 .ne-switch{isolation:isolate}
 .ne-switch[aria-pressed=true]:before{background:var(--ink)}
 .ne-switch[aria-pressed=true]{color:var(--paper)}
+.ne-settings-stack{padding:12px 0 14px;border-bottom:1px solid var(--line)}
+.ne-settings-stack-head{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.ne-settings-stack-head small{color:var(--muted);font-size:12px}
+.ne-speed-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:4px;border-radius:12px;background:var(--ground);border:1px solid var(--line)}
+.ne-speed-seg button{min-height:40px;border-radius:9px;font-size:14px;font-weight:600;color:var(--ink);transition:background var(--quick) ease,color var(--quick) ease}
+.ne-speed-seg button[aria-pressed=true]{background:var(--ink);color:var(--paper);font-weight:700}
 .ne-settings-body button.desk-row,.ne-choice{width:100%;text-align:left;min-height:56px}
 .ne-settings-body button.desk-row span{color:var(--muted);text-align:right;max-width:60%}
 .ne-choice[aria-pressed=true]{font-weight:bold}

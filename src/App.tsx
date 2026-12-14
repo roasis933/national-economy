@@ -60,7 +60,7 @@ export default function App() {
     useEffect(startLearnedReplayUpload, []);
     useLayoutEffect(() => {
         const meta = document.querySelector('meta[name=theme-color]');
-        const sync = () => meta?.setAttribute('content',document.querySelector('.game-layout') ? '#0d2429' : '#f5f2eb');
+        const sync = () => meta?.setAttribute('content',document.querySelector('.game-layout') ? '#0f2124' : '#f5f2eb');
         const observer = new MutationObserver(sync);
         observer.observe(document.getElementById('root')!,{childList:true});
         sync();

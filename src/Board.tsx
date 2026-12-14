@@ -20,11 +20,18 @@ import { AssistHintBar, AssistHud, AssistReview, AssistReviewButton, useAssist, 
 import { MecenatAssistHud, MecenatHintBar, MecenatReview, MecenatReviewButton, useMecenatAssist, type MecenatAssistState } from './MecenatAssistLayer';
 import { mecenatRecord } from './mecenatRecord';
 import type { CPUConfig } from './App';
-import { soundManager } from './SoundManager';
+import { soundManager, roundToBgmScene } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
 import { SettingsPanel } from './SettingsPanel';
 import { CPUSettings } from './CPUSettings';
 import { useAnimations } from './components/AnimationLayer';
+import { BoardEffectsLayer } from './components/BoardEffectsLayer';
+import { ResultScreen } from './components/ResultScreen';
+import { diffDisplayEvents, takeDisplaySnapshot, type DisplayEvent, type DisplaySnapshot } from './board/displayEvents';
+import { getSpeedProfile } from './board/speedConfig';
+import { perfMetrics } from './board/perfMetrics';
+import { triggerHaptic } from './board/haptics';
+import { evaluateProvisionalPoint, type ScorePoint } from './board/scoreTimeline';
 import { BgImageOverlay } from './components/BgImageOverlay';
 import {
     buildPaperAutomatonVariantMap,
@@ -53,7 +60,7 @@ import {
 } from './browserPlatform';
 import './cpu-anim.css';
 import './phone.css';
-import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, Hanko, seatColor } from './phone/PhoneIcons';
+import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, seatColor } from './phone/PhoneIcons';
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
 import {
     IconMoney, IconWorker, IconHouse, IconDeck, IconDiscard, IconLog,
@@ -829,10 +836,68 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             document.removeEventListener('pointercancel', handlePressPreviewRelease, true);
         };
     }, []);
+    // 統一タッチ・長押し・二重入力防止ガード（§12, §15, §37）
+    const touchGestureRef = useRef<{ x: number; y: number; moved: boolean; longPressed: boolean } | null>(null);
+    const longPressSuppressedUntilRef = useRef<number>(0);
+    const lastPlaceLockRef = useRef<number>(0);
+    const phoneLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearPhoneLongPress = useCallback(() => {
+        if (phoneLongPressTimerRef.current) {
+            clearTimeout(phoneLongPressTimerRef.current);
+            phoneLongPressTimerRef.current = null;
+        }
+    }, []);
+
+    const beginTouchTrack = useCallback((e: React.PointerEvent, onLongPress?: () => void) => {
+        clearPhoneLongPress();
+        touchGestureRef.current = { x: e.clientX, y: e.clientY, moved: false, longPressed: false };
+        if (onLongPress) {
+            phoneLongPressTimerRef.current = setTimeout(() => {
+                phoneLongPressTimerRef.current = null;
+                if (touchGestureRef.current && !touchGestureRef.current.moved) {
+                    touchGestureRef.current.longPressed = true;
+                    longPressSuppressedUntilRef.current = Date.now() + 450;
+                    triggerHaptic('select');
+                    soundManager.playSFX('click', { volume: 0.55 });
+                    onLongPress();
+                }
+            }, 380);
+        }
+    }, [clearPhoneLongPress]);
+
+    const moveTouchTrack = useCallback((e: React.PointerEvent) => {
+        const g = touchGestureRef.current;
+        if (!g || g.moved) return;
+        const dx = e.clientX - g.x;
+        const dy = e.clientY - g.y;
+        if (dx * dx + dy * dy > 100) {
+            g.moved = true;
+            clearPhoneLongPress();
+            clearPreviewTimer();
+        }
+    }, [clearPhoneLongPress]);
+
+    const endTouchTrack = useCallback(() => {
+        clearPhoneLongPress();
+    }, [clearPhoneLongPress]);
+
+    const shouldSuppressClick = useCallback(() => {
+        if (Date.now() < longPressSuppressedUntilRef.current) return true;
+        const g = touchGestureRef.current;
+        if (g && (g.moved || g.longPressed)) {
+            touchGestureRef.current = null;
+            return true;
+        }
+        return false;
+    }, []);
+
     // クリック配置モード: 職場を直接クリックするだけでワーカーを配置
     const handleWorkplaceClickPlace = (wpId: string) => {
         if (!featureFlags.CLICK_PLACE_WORKER) return;
         if (rawG.phase !== 'work' || !canInteract || curPid !== myPid) return;
+        const now = Date.now();
+        if (now - lastPlaceLockRef.current < 160) return;
         // 利用可能なワーカーがあるか確認
         const realMyPlayer = rawG.players[myPid];
         if (!realMyPlayer || realMyPlayer.availableWorkers <= 0) return;
@@ -840,18 +905,30 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         if (workerDragRef.current) return;
         const targetWp = rawG.publicWorkplaces.find(w => w.id === wpId);
         if (targetWp && !canPlacePublicWorkplace(rawG, realMyPlayer, targetWp)) {
-            // 置けない職場を押した：くぐもった木のノック（長押しで説明を見ている間は鳴らさない）。
-            // 処理の流れは今までどおり（置けるかどうかの最終判断はゲーム側に任せる）
             if (!previewDataRef.current) soundManager.playSFX('error');
-        } else {
-            soundManager.playSFX('click');
+            return;
         }
+        lastPlaceLockRef.current = now;
+        soundManager.playSFX('click');
+        triggerHaptic('place');
         prepareDrawDetection();
+        const t0 = performance.now();
         moves.placeWorker(wpId);
+        perfMetrics.record('gameLogic', performance.now() - t0);
     };
-    // スマホ横向きでは、職場を押すとまず大きく表示し、そこから「ここに置く」で置く
+    // スマホ・PC共通：配置可能な職場はタップで即時配置、置けない職場は詳細シートを開く（長押しでも詳細表示可）
     const handleWorkplaceTap = (wpId: string) => {
+        if (shouldSuppressClick()) return;
         if (isLandscapePhone) {
+            const realMyPlayer = rawG.players[myPid];
+            const targetWp = rawG.publicWorkplaces.find(w => w.id === wpId);
+            const canPlaceNow = rawG.phase === 'work' && canInteract && curPid === myPid
+                && !!realMyPlayer && realMyPlayer.availableWorkers > 0
+                && !!targetWp && canPlacePublicWorkplace(rawG, realMyPlayer, targetWp);
+            if (canPlaceNow) {
+                handleWorkplaceClickPlace(wpId);
+                return;
+            }
             soundManager.playSFX('click');
             setPhoneSheet({ kind: 'workplace', wpId });
             return;
@@ -906,44 +983,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     // prepareDrawDetectionへの最新参照（ドローモーション発火用）
     const prepareDrawDetectionRef = useRef<(discardCount?: number, drawUpOnly?: boolean) => void>(() => { });
 
-    // ドローアニメーション中のUI表示凍結用: rawGのスナップショット
-    // drawAnimRef.current=false → 常にrawGを更新（最新を追従）
-    // drawAnimRef.current=true → 凍結されたGを参照（UIがラウンド遷移しない）
+    // Phase 4: アニメーションとゲームロジックの分離（UI凍結を廃止し並列演出で表現）
     const frozenGRef = useRef(rawG);
-
-    // ドローアニメーション実行中フラグ（Refで即時同期、CPU useEffectで即座に参照可能）
     const drawAnimRef = useRef(false);
-    // drawAnimRef変更時にCPU useEffectを再実行させるためのダミーstate
-    const [drawAnimTick, setDrawAnimTick] = useState(0);
-
-    // ドロー検知用: move前の状態を保存するRef（displayCurPidより前に宣言必須）
+    const [drawAnimTick] = useState(0);
     const lastMoveRef = useRef<{ pid: string; handCount: number; drawUpOnly?: boolean } | null>(null);
-
-    // レンダー中にドロー発生を同期検出して、drawAnimRefを即設定
-    // （useEffect/useLayoutEffectではレンダー後のため、最初のレンダーでdisplayCurPidが正しく凍結されない問題を回避）
-    if (lastMoveRef.current && !drawAnimRef.current && !isLandscapePhone) {
-        const { pid: movePid, handCount: beforeHand } = lastMoveRef.current;
-        const movePlayer = rawG.players[movePid];
-        if (movePlayer) {
-            if (movePlayer.hand.length > beforeHand) {
-                // 手札が増えた = ドロー発生 → 即座にフラグON
-                drawAnimRef.current = true;
-            }
-            // 設計事務所: 手札は増えないがデッキから5枚引いた → ドロー1_下発火用
-            if (movePlayer.hand.length === beforeHand && rawG.phase === 'designOffice' && rawG.designOfficeState?.revealedCards.length) {
-                drawAnimRef.current = true;
-            }
-        }
-    }
-
-    // frozenGRef更新: アニメーション中でない場合のみ最新rawGで更新
-    if (!drawAnimRef.current) {
-        frozenGRef.current = rawG;
-    }
-
-    // G: UIレンダリング用（アニメーション中は凍結された前の状態を使用）
-    // rawG: ロジック用（useLayoutEffect, moves, CPU処理で使用）
-    const G = drawAnimRef.current ? frozenGRef.current : rawG;
+    frozenGRef.current = rawG;
+    const G = rawG;
     const phoneRoundRef = useRef(G.round);
     const [phoneRoundAnnounce, setPhoneRoundAnnounce] = useState<number | null>(null);
     useEffect(() => {
@@ -1064,10 +1110,87 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
 
 
 
-    // ====== オーディオ管理 (BGM & 効果音) ======
+    // ====== オーディオ管理 (段階的BGM & 効果音) + Phase 4 表示イベント & スコア推移 ======
     useEffect(() => {
-        soundManager.playBGM();
+        perfMetrics.reset();
     }, []);
+
+    useEffect(() => {
+        if (rawG.phase === 'gameEnd') return;
+        soundManager.setScene(roundToBgmScene(rawG.round));
+    }, [rawG.round, rawG.phase]);
+
+    // 表示イベント差分（playerView適用済みのrawGのみから純粋生成）
+    const displaySnapshotRef = useRef<DisplaySnapshot | null>(null);
+    const [displayEventBatch, setDisplayEventBatch] = useState<{ seq: number; events: DisplayEvent[] }>({ seq: 0, events: [] });
+    const [newWorkplaceIds, setNewWorkplaceIds] = useState<Set<string>>(() => new Set());
+    const [setupAnimSeq, setSetupAnimSeq] = useState(0);
+    const [yourTurnPulseSeq, setYourTurnPulseSeq] = useState(0);
+    const prevWasMyActionableTurnRef = useRef(false);
+
+    // 暫定スコア推移（実対局履歴のみ、捏造なし）
+    const scoreTimelineRef = useRef<ScorePoint[]>([]);
+    const lastRecordedRoundRef = useRef<number>(-1);
+    const [showResultLog, setShowResultLog] = useState(false);
+    const [showResultReview, setShowResultReview] = useState(false);
+
+    useEffect(() => {
+        // 対局開始セットアップ演出（マウント時に1回）
+        setSetupAnimSeq(1);
+    }, []);
+
+    useEffect(() => {
+        // R0開始時スナップショット＋各ラウンド終了／主要イベント時の実暫定得点を記録
+        if (rawG.round === 1 && lastRecordedRoundRef.current === -1) {
+            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始')];
+            lastRecordedRoundRef.current = 0;
+        } else if (rawG.round < lastRecordedRoundRef.current) {
+            // 再戦リセット
+            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始')];
+            lastRecordedRoundRef.current = 0;
+        }
+        const statsLen = rawG.stats?.players?.['0']?.length ?? 0;
+        if (statsLen > lastRecordedRoundRef.current && rawG.phase !== 'gameEnd') {
+            lastRecordedRoundRef.current = statsLen;
+            scoreTimelineRef.current.push(evaluateProvisionalPoint(rawG, scoreTimelineRef.current.length, `R${statsLen}`));
+        }
+        if (rawG.phase === 'gameEnd' && rawG.finalScores) {
+            const last = scoreTimelineRef.current[scoreTimelineRef.current.length - 1];
+            if (!last || last.label !== '最終') {
+                scoreTimelineRef.current.push(evaluateProvisionalPoint(rawG, scoreTimelineRef.current.length, '最終'));
+            }
+        }
+    }, [rawG]);
+
+    useEffect(() => {
+        const isActionableHumanTurn = isMyTurn && !isCpuTurn && rawG.phase === 'work';
+        if (isActionableHumanTurn && !prevWasMyActionableTurnRef.current) {
+            setYourTurnPulseSeq(s => s + 1);
+        }
+        prevWasMyActionableTurnRef.current = isActionableHumanTurn;
+    }, [isMyTurn, isCpuTurn, rawG.phase, curPid]);
+
+    useEffect(() => {
+        const ownPidNum = Number.isNaN(Number(myPid)) ? null : Number(myPid);
+        const events = diffDisplayEvents(displaySnapshotRef.current, rawG, ownPidNum);
+        displaySnapshotRef.current = takeDisplaySnapshot(rawG);
+        if (events.length > 0) {
+            setDisplayEventBatch(prev => ({ seq: prev.seq + 1, events }));
+            const added = new Set<string>();
+            for (const ev of events) {
+                if (ev.kind === 'round_start') {
+                    ev.newWorkplaceIds.forEach(id => added.add(id));
+                } else if (ev.kind === 'building_sell') {
+                    added.add(ev.workplaceId);
+                }
+            }
+            if (added.size > 0) {
+                setNewWorkplaceIds(added);
+                const t = setTimeout(() => setNewWorkplaceIds(new Set()), 1400);
+                return () => clearTimeout(t);
+            }
+        }
+    }, [rawG, myPid]);
 
     // 効果音：ゲームの状態を前回と比べて、何が起きたかで鳴らす（ログの文字は見ない）
     // 共通の音（コマを置く・カードを置く・硬貨など）＋そのカードの系統の音を少し遅らせて小さめに重ねる。
@@ -1426,147 +1549,33 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         }
         return opponentBuildingZoneCallbackRefs.current[pid];
     }, []);
-    const [drawAnimSlots, setDrawAnimSlots] = useState(0);
-    // カードドロー検知: move前の手札枚数と現在の手札枚数を比較
-    // useLayoutEffectを使用: レンダー後・ペイント前に同期実行されるため、
-    // drawAnimRef.current=trueがブラウザ描画前に設定され、displayCurPidが正しく維持される
+    const [drawAnimSlots] = useState(0);
+    // 非ブロッキング手札到着アニメーション（UI・CPUを一切ブロックしない）
     useLayoutEffect(() => {
-        // lastMoveRefがない場合はチェック不要
         if (!lastMoveRef.current) return;
         const { pid: movePid, handCount: beforeHand } = lastMoveRef.current;
         const player = rawG.players[movePid];
+        lastMoveRef.current = null;
+        drawAnimRef.current = false;
+        deckRectCacheRef.current = null;
         if (!player) return;
 
-        const currentHandCount = player.hand.length;
-        const handDiff = currentHandCount - beforeHand;
-        const officeCards = handDiff === 0 && rawG.phase === 'designOffice' ? rawG.designOfficeState?.revealedCards : undefined;
-        const drawnCards = handDiff > 0 ? player.hand.slice(-handDiff) : officeCards ?? [];
-
-        if (isLandscapePhone) {
-            lastMoveRef.current = null;
-            drawAnimRef.current = false;
-            setDrawAnimSlots(0);
-            if (drawnCards.length && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                const uids = new Set(drawnCards.map(card => card.uid));
-                handAreaRef.current?.querySelectorAll<HTMLElement>('[data-hand-uid]').forEach(card => {
-                    if (!uids.has(card.dataset.handUid ?? '')) return;
-                    card.animate([{ translate: '0 25px', opacity: 0.2 }, { translate: '0 0', opacity: 1 }], {
-                        duration: 300, easing: 'ease-out',
-                    });
-                });
-            }
-            return;
-        }
-
-        if (drawnCards.length > 0) {
-            // 手札または設計事務所にカードが追加された
-            drawAnimRef.current = true;
-
-            // drawUpOnly: ドロー2_上のみ（設計事務所カード選択後など）
-            if (lastMoveRef.current?.drawUpOnly) {
-                setDrawAnimSlots(handDiff);
-                // 即座にドロー2_上開始（ドロー1_下なし）
-                setTimeout(() => { setDrawAnimSlots(0); }, 10);
-                const HAND_IN_DURATION = TIMING.HAND_IN_MS;
-                const STAGGER_DELAY = TIMING.STAGGER_DELAY_MS;
-                const POST_DRAW_WAIT = TIMING.POST_DRAW_WAIT_MS;
-                const handInTotalTime = HAND_IN_DURATION + (handDiff - 1) * STAGGER_DELAY;
-                setTimeout(() => {
-                    setDrawAnimSlots(0);
-                    drawAnimRef.current = false;
-                    lastMoveRef.current = null;
-                    setDrawAnimTick(t => t + 1);
-                }, 10 + handInTotalTime + POST_DRAW_WAIT);
-                deckRectCacheRef.current = null;
-                return;
-            }
-
-            // 再シャッフル後は山札の枚数差で引いたカードの種類を判定できない。
-            const consumableDrawCount = drawnCards.filter(isConsumable).length;
-            const buildingDrawCount = drawnCards.length - consumableDrawCount;
-            const buildingDeckFaceSrc = paperTheme
-                ? getResolvedDeckFaceAssetPath('building', rawG.version, currentTheme)
-                : null;
-            const consumableDeckFaceSrc = paperTheme
-                ? getResolvedDeckFaceAssetPath('consumable', rawG.version, currentTheme)
-                : null;
-
-            // ドロー中の新カードを画面外に配置
-            setDrawAnimSlots(handDiff);
-
-            // ドロー1_下（deck-out）開始
-            // キャッシュから建物/消費財デッキの座標を取得
-            const cached = deckRectCacheRef.current as { buildingRect: DOMRect | null; consumableRect: DOMRect | null } | null;
-
-            // 建物カードドロー分のアニメーション
-            if (buildingDrawCount > 0) {
-                const bRect = cached?.buildingRect ?? buildingDeckRef.current?.getBoundingClientRect();
-                if (bRect) {
-                    triggerDraw('building', buildingDrawCount, bRect, {
-                        faceSrc: buildingDeckFaceSrc,
-                        onHandInStart: () => { },
-                    });
-                }
-            }
-
-            // 消費財ドロー分のアニメーション
-            if (consumableDrawCount > 0) {
-                const cRect = cached?.consumableRect ?? consumableDeckRef.current?.getBoundingClientRect();
-                if (cRect) {
-                    // 建物ドローがある場合はその分遅延させる
-                    const delay = buildingDrawCount * 100;
-                    setTimeout(() => {
-                        triggerDraw('consumable', consumableDrawCount, cRect, {
-                            faceSrc: consumableDeckFaceSrc,
-                            onHandInStart: () => { },
-                        });
-                    }, delay);
-                }
-            }
-
-            deckRectCacheRef.current = null; // キャッシュ消費
-
-            // --- 動的タイミング計算 ---
-            // ドロー1_下: DECK_OUT_DURATION(300ms) + (N-1) * STAGGER_DELAY(100ms)
-            // ドロー2_上: HAND_IN_DURATION(400ms) + (N-1) * STAGGER_DELAY(100ms)
-            const DECK_OUT_DURATION = TIMING.DECK_OUT_MS;
-            const STAGGER_DELAY = TIMING.STAGGER_DELAY_MS;
-            const HAND_IN_DURATION = TIMING.HAND_IN_MS;
-            const PHASE_GAP = 10;
-            const POST_DRAW_WAIT = TIMING.POST_DRAW_WAIT_MS;
-
-            const deckOutTotalTime = DECK_OUT_DURATION + (drawnCards.length - 1) * STAGGER_DELAY;
-            if (officeCards) {
-                setTimeout(() => {
-                    drawAnimRef.current = false;
-                    lastMoveRef.current = null;
-                    setDrawAnimTick(t => t + 1);
-                }, deckOutTotalTime + 200);
-                return;
-            }
-            const handInTotalTime = HAND_IN_DURATION + (handDiff - 1) * STAGGER_DELAY;
-
-            // ドロー1_下の最後のモーション完了からPHASE_GAP後にドロー2_上開始
-            setTimeout(() => {
-                setDrawAnimSlots(0);
-            }, deckOutTotalTime + PHASE_GAP);
-
-            // ドロー2_上の最後のモーション完了からPOST_DRAW_WAIT後にターン遷移
-            const TOTAL_ANIM_DURATION = deckOutTotalTime + PHASE_GAP + handInTotalTime + POST_DRAW_WAIT;
-            setTimeout(() => {
-                setDrawAnimSlots(0);
-                drawAnimRef.current = false;
-                lastMoveRef.current = null;
-                setDrawAnimTick(t => t + 1);
-            }, TOTAL_ANIM_DURATION);
-        } else if (!drawAnimRef.current) {
-            // ドローが発生せず、かつアニメーション中でもない場合のみフラグを解除
-            // （最終ターンでクリーンアップ遷移時にGが再更新されてもアニメーション中断しない）
-            drawAnimRef.current = false;
-            lastMoveRef.current = null;
-            setDrawAnimTick(t => t + 1);
-        }
-        // G全体を監視（どのワークプレイスでも確実に発火）
+        const handDiff = player.hand.length - beforeHand;
+        if (handDiff <= 0) return;
+        const profile = getSpeedProfile(soundManager.getSettings().animSpeed);
+        if (profile.cardMoveMs <= 0) return;
+        const drawnCards = player.hand.slice(-handDiff);
+        const uids = new Set(drawnCards.map(card => card.uid));
+        let idx = 0;
+        handAreaRef.current?.querySelectorAll<HTMLElement>('[data-hand-uid]').forEach(card => {
+            if (!uids.has(card.dataset.handUid ?? '')) return;
+            const delay = Math.min(idx * profile.cardStaggerMs, profile.maxStaggerSpreadMs);
+            idx += 1;
+            card.animate(
+                [{ translate: '0 20px', opacity: 0.25 }, { translate: '0 0', opacity: 1 }],
+                { duration: profile.cardMoveMs, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+            );
+        });
     }, [rawG]);
 
     // 手札スロットの位置を計算するヘルパー
@@ -1704,9 +1713,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         return null;
     }, []);
 
-    useLayoutEffect(() => {
-        snapshotAnimationRects();
-    });
+    // 毎レンダー強制レイアウト再計算を廃止（BoardEffectsLayerが必要な瞬間のみ座標取得する）
 
     // スケーリングはCSSのみで実現（.game-scalerクラスで制御）
     // JSによるtransform設定は不要。フェーズ遷移時の再マウントでも安定動作する。
@@ -1807,21 +1814,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         setDragState(null);
     }, [dragState, moves]);
 
-    // ====== CPU自動プレイ ======
-    // P2P重複move防止: 同じstateに対してmoveを2回以上発行しないためのガード
+    // ====== CPU自動プレイ（サブムーブ0ms待機・推論並列化・演出非ブロッキング） ======
     const cpuMoveSignatureRef = useRef<string>('');
-    // フォールバック: signatureが一定時間変わらない場合にリセットするためのタイマー
     const cpuStuckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useLayoutEffect(() => {
         if (!cpuConfig?.enabled || learnedError) return;
         if (G.phase === 'gameEnd') return;
-        if (showPhoneMenu || showCpuSettings || showExitConfirm) return;
-        // ドローアニメーション中はCPU moveをブロック（Refで即時参照）
-        if (drawAnimRef.current) return;
-        // ミープル飛行アニメーション中はmoveをブロック（二重発火防止）
+        if (showPhoneMenu || showSettings || showCpuSettings || showExitConfirm) return;
         if (cpuAnimInProgressRef.current) return;
 
-        // CPU自動プレイ時の給料日・精算: 各CPUプレイヤーの未確認分を処理
         const activePid = chooseCpuActor(G, curPid, cpuConfig.cpuPlayers, {
             learned: !!cpuConfig.learned,
             online: playerID !== null && playerID !== undefined,
@@ -1829,24 +1830,26 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
 
         if (!cpuConfig.cpuPlayers.includes(activePid)) return;
 
-        // stateSignature: トグル系フェーズの状態を一意に表す文字列
         const sig = computeCpuStateSignature(G, activePid);
-
-        // P2Pではmove発行後にGが非同期で更新されるため、
-        // 同じsignatureに対して再度moveを発行するのを防ぐ
-        // ホットシートではMoveが同期処理されるため重複チェック不要
         const isOnlineMode = playerID !== null && playerID !== undefined;
         if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
 
-        // SoundManagerから常に最新の設定を取得（cpuConfig.moveDelayは無視）
-        const delay = soundManager.getSettings().cpuMoveDelay;
+        const settings = soundManager.getSettings();
+        const profile = getSpeedProfile(settings.animSpeed);
+        const isSubMove = G.phase !== 'work';
+        // サブムーブ（複数枚破棄・建設コスト選択・給料日売却の連続トグル等）は人工待機ゼロ
+        const minTurnPaceMs = isSubMove ? 0 : profile.cpuTurnMinMs;
+
         const search = new AbortController();
-        let cancelPlacement: (() => void) | undefined;
+        let waitTimer: ReturnType<typeof setTimeout> | null = null;
         let searchStarted = false;
-        const timer = setTimeout(async () => {
-            // タイマー発火時にも再チェック（P2Pのみ）
+        let cancelled = false;
+
+        const runCpuStep = async () => {
+            if (cancelled) return;
             if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
 
+            const tInferStart = performance.now();
             let action;
             try {
                 const learned = cpuConfig.learned;
@@ -1866,7 +1869,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                 x: frame.x, a: frame.a, moves: frame.candidates.map(candidate => candidate.move),
                             },
                         }, search.signal);
-                        if (search.signal.aborted || currentLearnedMatch.current?.seed !== record.seed ||
+                        if (cancelled || search.signal.aborted || currentLearnedMatch.current?.seed !== record.seed ||
                             currentLearnedMatch.current.actions.length !== position) return;
                         setSearchPosition(null);
                         const chosen = index === undefined ? undefined : frame.candidates[index];
@@ -1886,139 +1889,60 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 setLearnedError(true);
                 return;
             }
-            if (action) {
-                const moveFn = (moves as any)[action.moveName];
-                if (moveFn) {
-                    // move発行前にsignatureを記録（P2P重複防止用）
-                    cpuMoveSignatureRef.current = sig;
+            const inferMs = performance.now() - tInferStart;
+            perfMetrics.record('aiInference', inferMs);
 
-                    // CPUワーカー配置: Web Animations APIでミープルが飛んでいくアニメーション
-                    if (action.moveName === 'placeWorker' || action.moveName === 'placeWorkerOnBuilding') {
-                        const targetEl = action.moveName === 'placeWorker'
-                            ? document.querySelector(`[data-workplace-id="${action.args[0]}"]`) as HTMLElement | null
-                            : document.querySelector(`[data-building-uid="${action.args[0]}"]`) as HTMLElement | null;
-                        // 開始位置: 利用可能なワーカートークンを掴む（なければプレイヤーエリアから）
-                        const workerToken = document.querySelector(`[data-player-id="${activePid}"] .worker-token:not(.used)`) as HTMLElement | null;
-                        const startEl = workerToken || document.querySelector(`[data-player-id="${activePid}"]`) as HTMLElement | null;
+            if (cancelled || !action) return;
+            const moveFn = (moves as Record<string, ((...a: unknown[]) => void) | undefined>)[action.moveName];
+            if (!moveFn) return;
 
-                        if (targetEl && startEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                            const startRect = startEl.getBoundingClientRect();
-                            const targetRect = targetEl.getBoundingClientRect();
-                            const pidIdx = parseInt(activePid);
+            const remainingWait = Math.max(0, minTurnPaceMs - inferMs);
+            const execute = () => {
+                if (cancelled) return;
+                if (isOnlineMode && sig === cpuMoveSignatureRef.current) return;
+                cpuMoveSignatureRef.current = sig;
+                perfMetrics.recordCpuAction(isSubMove);
+                const tLogicStart = performance.now();
+                moveFn(...action.args);
+                perfMetrics.record('gameLogic', performance.now() - tLogicStart);
+            };
 
-                            // アニメーション中フラグON（useEffect再発火防止）
-                            cpuAnimInProgressRef.current = true;
-
-                            // DOM直接操作でミープル要素を作成（Reactを経由しない）
-                            const meeple = document.createElement('img');
-                            meeple.src = getMeepleSrc(pidIdx);
-                            meeple.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:32px;z-index:300;pointer-events:none;border-radius:50%;';
-                            document.body.appendChild(meeple);
-
-                            const sx = startRect.left + startRect.width / 2 - 16;
-                            const sy = startRect.top + startRect.height / 2 - 16;
-                            const ex = targetRect.left + targetRect.width / 2 - 16;
-                            const ey = targetRect.top + targetRect.height / 2 - 16;
-
-                            // 持ち上げ時にclick SE
-                            soundManager.playSFX('click', { volume: 0.6, minGapMs: 150 }); // CPU の操作は小さめ
-
-                            // Web Animations API: GPUアクセラレーションで滑らか60FPS
-                            const anim = meeple.animate([
-                                {
-                                    transform: `translate(${sx}px, ${sy}px) scale(0.7)`,
-                                    filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.3))',
-                                },
-                                {
-                                    transform: `translate(${ex}px, ${ey}px) scale(1.1)`,
-                                    filter: 'drop-shadow(0 6px 16px rgba(0,0,0,0.5)) drop-shadow(0 0 12px var(--teal-40))',
-                                },
-                            ], {
-                                duration: 220,
-                                easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-                                fill: 'forwards',
-                            });
-
-                            cancelPlacement = () => {
-                                anim.onfinish = null;
-                                anim.cancel();
-                                meeple.remove();
-                                cpuAnimInProgressRef.current = false;
-                                if (cpuMoveSignatureRef.current === sig) cpuMoveSignatureRef.current = '';
-                            };
-                            anim.onfinish = () => {
-                                if (search.signal.aborted) return;
-                                cancelPlacement = undefined;
-                                // 着地: リップル + move実行
-                                const rippleColor = action.moveName === 'placeWorker'
-                                    ? 'var(--teal-60)'
-                                    : 'var(--gold-60)';
-                                triggerRipple(
-                                    targetRect.left + targetRect.width / 2,
-                                    targetRect.top + targetRect.height / 2,
-                                    '', rippleColor
-                                );
-                                meeple.remove();
-                                cpuAnimInProgressRef.current = false;
-                                moveFn(...action.args);
-                            };
-                        } else {
-                            moveFn(...action.args);
-                        }
-                    } else {
-                        // その他のアクション: 即座実行
-                        soundManager.playSFX('click', { volume: 0.6, minGapMs: 150 });
-                        moveFn(...action.args);
-                    }
-                }
+            if (remainingWait > 0) {
+                const tWaitStart = performance.now();
+                waitTimer = setTimeout(() => {
+                    waitTimer = null;
+                    perfMetrics.record('artificialWait', performance.now() - tWaitStart);
+                    execute();
+                }, remainingWait);
+            } else {
+                // 次フレームを妨げず即時実行（サブムーブも滞留させない）
+                waitTimer = setTimeout(execute, 0);
             }
-        }, delay);
+        };
 
-        // フォールバック: 3秒後にsignatureをリセット（CPUが停止した場合の回復）
+        void runCpuStep();
+
         if (cpuStuckTimerRef.current) clearTimeout(cpuStuckTimerRef.current);
         cpuStuckTimerRef.current = setTimeout(() => {
             cpuMoveSignatureRef.current = '';
         }, 3000);
 
         return () => {
-            clearTimeout(timer);
+            cancelled = true;
+            if (waitTimer) clearTimeout(waitTimer);
             search.abort();
-            cancelPlacement?.();
             if (searchStarted) setSearchPosition(null);
             if (cpuStuckTimerRef.current) clearTimeout(cpuStuckTimerRef.current);
         };
-    }, [G, curPid, cpuConfig, moves, showPhoneMenu, showCpuSettings, showExitConfirm, playerID, drawAnimTick, learnedError]);
+    }, [G, curPid, cpuConfig, moves, showPhoneMenu, showSettings, showCpuSettings, showExitConfirm, playerID, drawAnimTick, learnedError]);
 
+    // 旧オンライン単独飛行エフェクトは BoardEffectsLayer に統合済み（seqのみ更新）
     useEffect(() => {
         const placement = rawG.lastPlacementEvent;
-        if (!placement) return;
-        if (placement.seq <= handledPlacementAnimationSeqRef.current) return;
-        if (activePlacementAnimationSeqRef.current === placement.seq) return;
-
-        const phoneHumanPlacement = isLandscapePhone && !cpuConfig?.cpuPlayers.includes(placement.playerId);
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-            (!phoneHumanPlacement && (!isOnline || placement.playerId === myPid))) {
+        if (placement && placement.seq > handledPlacementAnimationSeqRef.current) {
             handledPlacementAnimationSeqRef.current = placement.seq;
-            return;
         }
-
-        const rippleColor = placement.moveName === 'placeWorker'
-            ? 'var(--teal-60)'
-            : 'var(--gold-60)';
-
-        activePlacementAnimationSeqRef.current = placement.seq;
-        void (async () => {
-            try {
-                await playWorkerPlacementAnimation(placement.playerId, placement, {
-                    preferPlayerPanel: true,
-                    rippleColor,
-                });
-            } finally {
-                handledPlacementAnimationSeqRef.current = placement.seq;
-                activePlacementAnimationSeqRef.current = null;
-            }
-        })();
-    }, [cpuConfig, isLandscapePhone, isOnline, myPid, playWorkerPlacementAnimation, rawG.lastPlacementEvent]);
+    }, [rawG.lastPlacementEvent]);
 
     // ===== ①②③ ポップアップ廃止: payday/cleanup/discard はメインボード上でインライン操作 =====
     // 給料日（建物売却）: メインボードの建物カードから直接選択
@@ -2071,36 +1995,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         return () => clearTimeout(timer);
     }, [phoneDeltas]);
     const phoneDelta = phoneDeltas?.[myPid];
-    const previousHandRects = useRef(new Map<string, DOMRect>());
-    useLayoutEffect(() => {
-        const previous = previousHandRects.current;
-        const current = new Map<string, DOMRect>();
-        previousHandRects.current = current;
-        if (!isLandscapePhone || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        handAreaRef.current?.querySelectorAll<HTMLElement>('[data-hand-uid]').forEach(card => {
-            current.set(card.dataset.handUid!, card.getBoundingClientRect());
-        });
-        const board = boardLayoutRef.current;
-        board?.querySelectorAll<HTMLElement>(':is(.my-buildings-scroll, .ph-opp) [data-building-uid]').forEach(building => {
-            const uid = building.dataset.buildingUid!;
-            const start = previous.get(uid);
-            const face = building.querySelector<HTMLImageElement>('img.paper-card-face-image');
-            if (!start?.width || current.has(uid) || !face) return;
-            const end = building.getBoundingClientRect();
-            if (!end.width || end.right > window.innerWidth || end.bottom > window.innerHeight) return;
-            const ghost = face.cloneNode() as HTMLImageElement;
-            ghost.alt = '';
-            ghost.className = 'ph-build-flight';
-            Object.assign(ghost.style, { left: `${end.left}px`, top: `${end.top}px`, width: `${end.width}px`, height: `${end.height}px` });
-            board.append(ghost);
-            const flight = ghost.animate([
-                { transform: `translate(${start.left - end.left}px, ${start.top - end.top}px) scale(${start.width / end.width})`, opacity: .85 },
-                { transform: 'none', opacity: 1, offset: .8 },
-                { transform: 'none', opacity: 0 },
-            ], { duration: 380, easing: 'ease-out' });
-            flight.onfinish = () => ghost.remove();
-        });
-    });
+    // 建設移動演出は BoardEffectsLayer に統合（毎レンダーDOM計測を廃止）
     const paperPreloadTargets = useMemo(() => {
         if (!paperTheme) return { visible: [] as string[], upcoming: [] as string[] };
 
@@ -2276,11 +2171,48 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
 
     // ====== 早期return: 全てのフック呼び出しの後に配置（Reactフックルール準拠） ======
 
-    // ゲーム終了
+    // ゲーム終了：Phase 3・4 リザルト画面（動的折れ線グラフ＋カード展覧）
     if (G.phase === 'gameEnd' && G.finalScores) {
-        return <GameOver G={G} ownSeat={rawG.learnedMatch ? 0 : isOnline ? Number(myPid) : undefined}
-            onRematch={onRematch} onExit={onExit} previousReplay={previousReplay} assist={assist} onRetry={onRetry}
-            mecenatAssist={mecenatAssist.enabled ? mecenatAssist : undefined} />;
+        const ownSeatIdx = rawG.learnedMatch ? 0 : isOnline ? Number(myPid) : (cpuConfig?.enabled && !allCpu ? Number(myPid) : null);
+        const reviewAction = (
+            <>
+                {assist.enabled && <AssistReviewButton assist={assist} onOpen={() => setShowResultReview(true)} />}
+                {mecenatAssist.enabled && <MecenatReviewButton assist={mecenatAssist} onOpen={() => setShowResultReview(true)} />}
+            </>
+        );
+        return (
+            <>
+                <ResultScreen
+                    G={G}
+                    timelinePoints={scoreTimelineRef.current}
+                    ownSeat={ownSeatIdx}
+                    playerNames={G.playerNames}
+                    onRematch={onRematch ? () => onRematch(rawG.learnedMatch ? learnedReplayJSON(rawG.learnedMatch, rawG.finalScores) : undefined) : undefined}
+                    onExit={onExit}
+                    onOpenLog={() => setShowResultLog(true)}
+                    reviewAction={reviewAction}
+                />
+                {showResultLog && (
+                    <LogModal
+                        log={G.log}
+                        learnedMatch={rawG.learnedMatch}
+                        previousReplay={previousReplay}
+                        onClose={() => setShowResultLog(false)}
+                    />
+                )}
+                {showResultReview && assist.enabled && rawG.learnedMatch && (
+                    <AssistReview
+                        assist={assist}
+                        actions={rawG.learnedMatch.actions}
+                        onRetry={onRetry ? (actions) => { setShowResultReview(false); onRetry(actions); } : undefined}
+                        onClose={() => setShowResultReview(false)}
+                    />
+                )}
+                {showResultReview && mecenatAssist.enabled && (
+                    <MecenatReview assist={mecenatAssist} onClose={() => setShowResultReview(false)} />
+                )}
+            </>
+        );
     }
 
     // P2P: 自分のターンでない場合のモーダル系は「待機中」表示
@@ -2497,10 +2429,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             '--mobile-hand-area-width': `${mobileHandAreaWidthPercent}%`,
         } as React.CSSProperties)
         : undefined;
-    const renderPhoneWorkplaceDetails = (wp: Workplace): React.ReactNode => {
-        // 1人しか置けない職場に人がいるあいだは「使用中」の印を押したままにする（何人でも置ける職場には押さない）
-        if (!isLandscapePhone || wp.multipleAllowed || wp.workers.length === 0) return null;
-        return <Hanko />;
+    const renderPhoneWorkplaceDetails = (_wp: Workplace): React.ReactNode => {
+        // Phase 3 (§10): 常設の「使用中」スタンプは廃止し、駒で占有を表現（スタンプは配置時の一時演出へ転用）
+        return null;
     };
     // ====== スマホ横向き：押したときの詳しい表示（職場・自分の建物・カード） ======
     const phoneWhyCannotPlace = (wp: Workplace | null): string | null => {
@@ -2557,8 +2488,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 : phoneWhyCannotPlace(null) ?? 'この建物の配置条件を満たしていません';
             if (ok) place = () => {
                 close();
-                if (drawAnimRef.current) return;
+                const now = Date.now();
+                if (now - lastPlaceLockRef.current < 160) return;
+                lastPlaceLockRef.current = now;
                 soundManager.playSFX('click');
+                triggerHaptic('place');
                 prepareDrawDetection();
                 moves.placeWorkerOnBuilding(b.card.uid);
             };
@@ -2577,6 +2511,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         return (
             <div className="ph-sheet-backdrop" onClick={close}>
                 <div className="ph-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
+                    {isMyTurn && !isCpuTurn && rawG.phase === 'work' && (
+                        <div className="ph-sheet-turn-notice" role="status">あなたの番になりました</div>
+                    )}
                     <div className="ph-sheet-art">{art}</div>
                     <div className="ph-sheet-text">
                         <h2 className="ph-sheet-title">{title}</h2>
@@ -2605,13 +2542,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                         <h2>{playerName(opponentDetailsPid)}</h2>
                         {Number(opponentDetailsPid) === G.startPlayer && <Shovel size={24} />}
                         <span className="ph-money">${p.money}</span>
-                        <span className="ph-stat"><Meeple color={seatColor(opponentDetailsPid)} size={13} />労働者 {humans}</span>
-                        {p.robotWorkers > 0 && <span className="ph-stat"><Robot size={13} />機械人形 {p.robotWorkers}</span>}
-                        <span className="ph-stat"><HandIcon />手札 {p.hand.length}</span>
-                        <span className="ph-stat"><VpCard size={16} />勝利点 {p.vpTokens}</span>
-                        {p.unpaidDebts > 0 && <span className="ph-stat ph-debt"><DebtCard size={16} />未払い {p.unpaidDebts}</span>}
+                        <span className="ph-stat" aria-label={`労働者 ${humans}`}><Meeple color={seatColor(opponentDetailsPid)} size={13} />{humans}</span>
+                        {p.robotWorkers > 0 && <span className="ph-stat" aria-label={`機械人形 ${p.robotWorkers}`}><Robot size={13} />{p.robotWorkers}</span>}
+                        <span className="ph-stat" aria-label={`手札 ${p.hand.length}`}><HandIcon />{p.hand.length}</span>
+                        <span className="ph-stat" aria-label={`勝利点 ${p.vpTokens}`}><VpCard size={16} />{p.vpTokens}</span>
+                        {p.unpaidDebts > 0 && <span className="ph-stat ph-debt" aria-label={`未払い ${p.unpaidDebts}`}><DebtCard size={16} />{p.unpaidDebts}</span>}
                     </header>
-                    <div className="ph-opp-sheet-label">建物 <b>{p.buildings.length}</b></div>
                     <div className="ph-opp-sheet-cards">
                         {p.buildings.length === 0 && <p className="ph-empty">まだ建物はありません</p>}
                         {p.buildings.map(b => (
@@ -2674,14 +2610,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         const availHumans = Math.min(humans, avail);
         const availRobots = Math.max(0, avail - availHumans);
         return (
-            <div className="ph-topbar" data-player-id={myPid}>
+            <div className={`ph-topbar${isMyTurn && !isCpuTurn ? ' is-my-turn' : ''}`} data-player-id={myPid}>
                 <div className="ph-topbar-left">
                     <span className="ph-num">第{G.round}<i>ラウンド</i></span>
                     <span className="ph-sep" />
                     <span className="ph-lab">賃金</span><span key={wage} className="ph-num"
                         data-wage-change={phoneRoundAnnounce !== null && wage !== getWagePerWorker(phoneRoundAnnounce - 1) || undefined}>${wage}<i> / 人</i></span>
                     <span className="ph-sep" />
-                    <span className="ph-lab">家計</span><span className="ph-num">${G.household}</span>
+                    <span className="ph-lab">家計</span><span className="ph-num ph-household" data-household-anchor="true">${G.household}</span>
                 </div>
                 <div className="ph-topbar-right" data-player-origin={myPid}>
                     <span className="ph-total">
@@ -2715,6 +2651,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     };
     return (
         <div className={boardLayoutClassName} data-my-turn={isMyTurn && !isCpuTurn ? 'true' : undefined} ref={boardLayoutRef}>
+            <BoardEffectsLayer
+                events={displayEventBatch.events}
+                eventSeq={displayEventBatch.seq}
+                speedProfile={getSpeedProfile(soundManager.getSettings().animSpeed)}
+                ownPid={Number.isNaN(Number(myPid)) ? null : Number(myPid)}
+                gameVersion={rawG.version}
+                yourTurnPulseSeq={yourTurnPulseSeq}
+                setupAnimSeq={setupAnimSeq}
+                playerNames={rawG.playerNames}
+                cardBackSrc={toAssetUrl(getResolvedDeckFaceAssetPath('building', rawG.version, currentTheme) ?? '/card_back_building.png')}
+                consumableBackSrc={toAssetUrl(getResolvedDeckFaceAssetPath('consumable', rawG.version, currentTheme) ?? '/card_back_consumable.png')}
+            />
             {assist.enabled && <AssistHud assist={assist} G={rawG} />}
             {mecenatAssist.enabled && <MecenatAssistHud assist={mecenatAssist} G={rawG} />}
             {showExitConfirm && <dialog ref={exitDialog} className="match-exit-dialog" aria-labelledby="match-exit-title"
@@ -2948,13 +2896,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             })()}
             {showDiscard && <DiscardPileModal discard={G.discard} onClose={() => setShowDiscard(false)} />}
             <div className={gameScalerClassName} style={gameScalerStyle}>
-                {/* ラウンドアナウンスオーバーレイ */}
-                {isLandscapePhone && phoneRoundAnnounce !== null && (
-                    <div role="status" className="ph-round-announce" key={phoneRoundAnnounce} data-final={phoneRoundAnnounce === 9 || undefined}>
-                        {phoneRoundAnnounce === 9 ? '最終ラウンド' : `第${phoneRoundAnnounce}ラウンド`}
-                    </div>
-                )}
-                {!isLandscapePhone && roundAnnounce !== null && (
+                {/* ラウンド告知は BoardEffectsLayer へ一本化（PC非paperの従来演出のみ維持） */}
+                {!isLandscapePhone && !paperTheme && roundAnnounce !== null && (
                     <div className="round-announce-overlay" key={`round-${roundAnnounce}`}>
                         <div className="round-announce-text">Round {roundAnnounce}</div>
                     </div>
@@ -3387,7 +3330,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                 </div>
                                 )}
                                 {/* 消費財デッキ: 仮想的に10枚重ね描画 */}
-                                <div ref={consumableDeckRef} className="deck-card deck-consumable has-depth" style={{ position: 'relative' }}>
+                                <div ref={consumableDeckRef} data-deck-anchor="consumable" className="deck-card deck-consumable has-depth" style={{ position: 'relative' }}>
                                     {Array.from({ length: 10 }).map((_, i) => (
                                         <div key={`cons-stack-${i}`} className="deck-top-face" style={{
                                             position: i === 0 ? 'relative' : 'absolute',
@@ -3399,8 +3342,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         </div>
                                     ))}
                                 </div>
-                                {/* 建物カードデッキ: デッキ枚数分重ね描画 + ホバーポップアップ */}
-                                <div ref={buildingDeckRef} className={`deck-card deck-building ${deckDepthClass(G.deck.length)}`} style={{ position: 'relative' }}>
+                                {/* 建物カードデッキ: デッキ枚数分重ね描画 + コンパクト枚数バッジ（常設ラベル廃止） */}
+                                <div ref={buildingDeckRef} data-deck-anchor="building" aria-label={`山札 ${G.deck.length}枚`} className={`deck-card deck-building ${deckDepthClass(G.deck.length)}`} style={{ position: 'relative' }}>
                                     {Array.from({ length: Math.min(G.deck.length, 20) }).map((_, i) => (
                                         <div key={`build-stack-${i}`} className="deck-top-face" style={{
                                             position: i === 0 ? 'relative' : 'absolute',
@@ -3412,19 +3355,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         </div>
                                     ))}
                                     <div className="deck-count-popup">枚数: {G.deck.length}</div>
+                                    {isLandscapePhone && <span className="ph-pile-count" aria-hidden="true">{G.deck.length}</span>}
                                 </div>
-                                {isLandscapePhone && <div className="ph-deck-label">山札 <b>{G.deck.length}</b></div>}
-                                {/* 捨て札 */}
-                                <div className={`deck-card deck-discard ${deckDepthClass(G.discard.length)}`}
+                                {/* 捨て札: カードの束＋コンパクト枚数バッジ（常設ラベル廃止） */}
+                                <div data-deck-anchor="discard" aria-label={`捨て札 ${G.discard.length}枚`} className={`deck-card deck-discard ${deckDepthClass(G.discard.length)}`}
                                     onClick={() => { soundManager.playSFX('click'); setShowDiscard(true); }}
                                     style={{ cursor: 'pointer', position: 'relative' }}>
                                     {/* 最上位8枚の散らばりカード */}
                                     {G.discard.slice(-8).map((c, i) => {
-                                        // uidベースの決定論的シード値でランダム性を生成
                                         const seed = c.uid.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
-                                        const rot = ((seed % 13) - 6);  // -6 ~ +6 deg
-                                        const dx = ((seed * 7 % 7) - 3); // -3 ~ +3 px
-                                        const dy = ((seed * 13 % 7) - 3); // -3 ~ +3 px
+                                        const rot = ((seed % 13) - 6);
+                                        const dx = ((seed * 7 % 7) - 3);
+                                        const dy = ((seed * 13 % 7) - 3);
                                         return (
                                             <div key={c.uid} className="discard-scatter-card"
                                                 style={{
@@ -3437,27 +3379,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                             </div>
                                         );
                                     })}
-                                    {/* 枚数バッジ（右上角に小さく表示） */}
-                                    {G.discard.length > 0 && (
+                                    {G.discard.length > 0 && !isLandscapePhone && (
                                         <div style={{
                                             position: 'absolute', top: 2, right: 2, zIndex: 20,
                                             background: 'rgba(0,0,0,0.7)', borderRadius: 4, padding: '1px 4px',
                                             fontSize: 'var(--fs-md)', color: 'var(--text-dim)', fontWeight: 600, pointerEvents: 'none',
                                         }}>{G.discard.length}</div>
                                     )}
+                                    {isLandscapePhone && <span className="ph-pile-count" aria-hidden="true">{G.discard.length}</span>}
                                 </div>
-                                {isLandscapePhone && <div className="ph-deck-label">捨て札 <b>{G.discard.length}</b></div>}
                             </div>
 
-                            {/* 職場ステージ: スマホ時は真上に手番帯、中央に職場トレイ、直下にヒント専用行をまとめる */}
+                            {/* 職場ステージ: Phase 3 (§7) 常設手番帯を廃止しカード領域を最大化 */}
                             <div className="ph-workplace-stage">
-                                {isLandscapePhone && (
-                                    <div className="ph-turn-strip">
-                                        <div className={`ph-turn${isMyTurn && !isCpuTurn ? ' mine' : isLearnedMatch && isCpuTurn ? ' garnet' : ''}`}>
-                                            {isMyTurn && !isCpuTurn && G.phase === 'work' ? 'あなたの番' : localTurnLabel}
-                                        </div>
-                                    </div>
-                                )}
                             {/* 職場エリア: 初期配置 + ラウンド追加 + 売却建物 */}
                             <div ref={workplacesAreaRef} className="workplaces-area"
                                 data-has-more-below={workplacesHasMoreBelow ? 'true' : undefined}
@@ -3481,9 +3415,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
                                                         onClick={() => handleWorkplaceTap(wp.id)}
-                                                        onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2000 + col); }}
-                                                        onPointerUp={() => { if (!workerDragRender) endPreview(); }}
-                                                        onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
+                                                        onPointerDown={(e) => {
+                                                            if (workerDragRender) return;
+                                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                            else startWorkplacePreview(wp, 2000 + col);
+                                                        }}
+                                                        onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                                        onPointerUp={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                        onPointerCancel={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                        onPointerLeave={() => { endTouchTrack(); if (!workerDragRender) endPreview(); endHoverPreview(); }}
                                                         onPointerEnter={(e) => { startHoverWorkplacePreview(wp, 2000 + col, e); }}
                                                         className={`workplace-card ${ok ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                         style={{ position: 'relative', overflow: 'hidden' }}>
@@ -3516,9 +3456,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     <div key={wp.id}
                                                         data-workplace-id={wp.id}
                                                         onClick={() => handleWorkplaceTap(wp.id)}
-                                                        onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2100 + col); }}
-                                                        onPointerUp={() => { if (!workerDragRender) endPreview(); }}
-                                                        onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
+                                                        onPointerDown={(e) => {
+                                                            if (workerDragRender) return;
+                                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                            else startWorkplacePreview(wp, 2100 + col);
+                                                        }}
+                                                        onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                                        onPointerUp={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                        onPointerCancel={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                        onPointerLeave={() => { endTouchTrack(); if (!workerDragRender) endPreview(); endHoverPreview(); }}
                                                         onPointerEnter={(e) => { startHoverWorkplacePreview(wp, 2100 + col, e); }}
                                                         className={`workplace-card ${ok ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                         style={{ position: 'relative', overflow: 'hidden' }}>
@@ -3564,11 +3510,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     key={wp.id}
                                                     ref={(el) => { roundWorkplaceRefs.current[wp.addedAtRound] = el; }}
                                                     data-workplace-id={wp.id}
+                                                    data-new-workplace={newWorkplaceIds.has(wp.id) ? 'true' : undefined}
                                                     data-round-enter={isLandscapePhone && wp.addedAtRound === phoneRoundAnnounce || undefined}
                                                     onClick={() => handleWorkplaceTap(wp.id)}
-                                                    onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2200 + wp.addedAtRound); }}
-                                                    onPointerUp={() => { if (!workerDragRender) endPreview(); }}
-                                                    onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
+                                                    onPointerDown={(e) => {
+                                                        if (workerDragRender) return;
+                                                        if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                        else startWorkplacePreview(wp, 2200 + wp.addedAtRound);
+                                                    }}
+                                                    onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                                    onPointerUp={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                    onPointerCancel={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                    onPointerLeave={() => { endTouchTrack(); if (!workerDragRender) endPreview(); endHoverPreview(); }}
                                                     onPointerEnter={(e) => { startHoverWorkplacePreview(wp, 2200 + wp.addedAtRound, e); }}
                                                     className={`workplace-card ${ok && !hideForRoundAnimation ? 'workplace-available' : 'game-card-disabled'} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                     style={{ ...(hideForRoundAnimation ? { opacity: 0 } : {}), position: 'relative', overflow: 'hidden' }}>
@@ -3654,10 +3607,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     return (
                                                         <div key={wp.id}
                                                             data-workplace-id={wp.id}
+                                                            data-sold-workplace="true"
+                                                            data-new-workplace={newWorkplaceIds.has(wp.id) ? 'true' : undefined}
                                                             onClick={() => handleWorkplaceTap(wp.id)}
-                                                            onPointerDown={() => { if (!workerDragRender) startWorkplacePreview(wp, 2300 + soldWorkplaces.indexOf(wp)); }}
-                                                            onPointerUp={() => { if (!workerDragRender) endPreview(); }}
-                                                            onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
+                                                            onPointerDown={(e) => {
+                                                                if (workerDragRender) return;
+                                                                if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                                else startWorkplacePreview(wp, 2300 + soldWorkplaces.indexOf(wp));
+                                                            }}
+                                                            onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                                            onPointerUp={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                            onPointerCancel={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                                            onPointerLeave={() => { endTouchTrack(); if (!workerDragRender) endPreview(); endHoverPreview(); }}
                                                             onPointerEnter={(e) => { startHoverWorkplacePreview(wp, 2300 + soldWorkplaces.indexOf(wp), e); }}
                                                             className={`hand-card building-card-in-field ${ok ? 'hand-card-playable' : ''} ${!ok && wp.workers.length > 0 ? 'building-placed' : ''} ${workerDragRender?.hoveredUid === wp.id ? 'worker-drag-hover' : ''}`}
                                                             style={{
@@ -3717,7 +3678,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                     {/* 左: ワーカーコマ + 手札 */}
                     < div className="my-hand-section" ref={handAreaRef} >
                         {isLandscapePhone && (
-                            <div className="ph-field-label">手札 <b>{myPlayer.hand.length}</b>/{myPlayer.maxHandSize}</div>
+                            <span className="ph-hand-count-pill" aria-label={`手札 ${myPlayer.hand.length}/${myPlayer.maxHandSize}`}>
+                                {myPlayer.hand.length}/{myPlayer.maxHandSize}
+                            </span>
                         )}
                         {/* ワーカーコマ */}
                         {!isLandscapePhone && <div className="worker-tokens" >
@@ -3962,12 +3925,26 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                             return (
                                                 <div key={c.uid} data-hand-uid={c.uid}
                                                     onClick={() => {
-                                                        if (canClick && clickAction && !previewData) { soundManager.playSFX('click'); clickAction(); return; }
-                                                        if (isLandscapePhone) { soundManager.playSFX('click'); setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) }); }
+                                                        if (shouldSuppressClick()) return;
+                                                        if (canClick && clickAction && !previewData) {
+                                                            soundManager.playSFX('click');
+                                                            triggerHaptic('select');
+                                                            clickAction();
+                                                            return;
+                                                        }
+                                                        if (isLandscapePhone) {
+                                                            soundManager.playSFX('click');
+                                                            setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) });
+                                                        }
                                                     }}
-                                                    onPointerDown={() => { if (!isCons) startCardPreview(c, ci, 'above-hand'); }}
-                                                    onPointerUp={endPreview}
-                                                    onPointerLeave={() => { endPreview(); endHoverPreview(); }}
+                                                    onPointerDown={(e) => {
+                                                        if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) }));
+                                                        else if (!isCons) startCardPreview(c, ci, 'above-hand');
+                                                    }}
+                                                    onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                                    onPointerUp={() => { endTouchTrack(); endPreview(); }}
+                                                    onPointerCancel={() => { endTouchTrack(); endPreview(); }}
+                                                    onPointerLeave={() => { endTouchTrack(); endPreview(); endHoverPreview(); }}
                                                     onPointerEnter={(e) => { if (!isCons) startHoverCardPreviewWithMode(c, ci, e, 'above-hand'); }}
                                                     data-selected={isSelected || undefined}
                                                     className={`hand-card ${isCons ? 'hand-card-consumable' : ''} ${canClick || isDragBuildHighlight ? 'hand-card-playable' : ''} ${workerDragRender?.hoveredUid?.startsWith('carpenter') && !isDragBuildHighlight && !isCons ? 'hand-card-drag-dimmed' : ''} ${pressingCardIdxRef.current === ci ? 'hand-card-pressing' : ''}`}
@@ -4148,16 +4125,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                         data-worker-placement={canActivate || undefined}
                                         data-selected={isPaydaySelected || undefined}
                                         onClick={(e) => {
-                                            if (isLandscapePhone && !isPaydaySellable) {
-                                                soundManager.playSFX('click');
-                                                setPhoneSheet({ kind: 'building', uid: b.card.uid });
-                                                return;
-                                            }
-                                            // CLICK_PLACE_WORKERフラグ有効時: クリックでワーカーを配置
-                                            if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
-                                                handlePlaceWorkerOnBuilding(b.card.uid, e);
-                                                return;
-                                            }
+                                            if (shouldSuppressClick()) return;
                                             if (isPaydaySellable) {
                                                 const pps2 = paydayPlayerState!;
                                                 const alreadySelected = pps2.selectedBuildingIndices.includes(bi);
@@ -4166,13 +4134,34 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                                     const currentSellTotal = pps2.selectedBuildingIndices.reduce((sum: number, si: number) => sum + getCardDef(p2.buildings[si].card.defId).vp, 0);
                                                     if (p2.money + currentSellTotal >= pps2.totalWage) return;
                                                 }
-                                                soundManager.playSFX('click'); moves.togglePaydaySell(bi);
+                                                soundManager.playSFX('click');
+                                                triggerHaptic('select');
+                                                moves.togglePaydaySell(bi);
+                                                return;
+                                            }
+                                            // Phase 3 (§12): 配置可能な建物はタップで即時配置、それ以外は詳細表示
+                                            if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
+                                                const now = Date.now();
+                                                if (now - lastPlaceLockRef.current < 160) return;
+                                                lastPlaceLockRef.current = now;
+                                                triggerHaptic('place');
+                                                handlePlaceWorkerOnBuilding(b.card.uid, e);
+                                                return;
+                                            }
+                                            if (isLandscapePhone) {
+                                                soundManager.playSFX('click');
+                                                setPhoneSheet({ kind: 'building', uid: b.card.uid });
                                             }
                                         }}
-                                        onPointerDown={() => { if (!workerDragRender) startCardPreview(b.card, 1000 + bi); }}
-                                        onPointerUp={() => { if (!workerDragRender) endPreview(); }}
-                                        onPointerCancel={() => { if (!workerDragRender) { endPreview(); endHoverPreview(); } }}
-                                        onPointerLeave={() => { if (!workerDragRender) endPreview(); endHoverPreview(); }}
+                                        onPointerDown={(e) => {
+                                            if (workerDragRender) return;
+                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'building', uid: b.card.uid }));
+                                            else startCardPreview(b.card, 1000 + bi);
+                                        }}
+                                        onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
+                                        onPointerUp={() => { endTouchTrack(); if (!workerDragRender) endPreview(); }}
+                                        onPointerCancel={() => { endTouchTrack(); if (!workerDragRender) { endPreview(); endHoverPreview(); } }}
+                                        onPointerLeave={() => { endTouchTrack(); if (!workerDragRender) endPreview(); endHoverPreview(); }}
                                         onPointerEnter={(e) => { startHoverCardPreview(b.card, 1000 + bi, e); }}
                                         className={`hand-card building-card-in-field ${canActivate || isPaydaySellable ? 'hand-card-playable' : ''} ${b.workerPlaced && !isPaydayPhase ? 'building-placed' : ''} ${workerDragRender?.hoveredUid === b.card.uid && canActivate ? 'worker-drag-hover' : ''}`}
                                         style={{
@@ -4197,7 +4186,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                                             </>
                                         )}
                                         {b.workerPlaced && (isLandscapePhone
-                                            ? <><span className="ph-on-card"><Meeple color={seatColor(myPid)} size={22} /></span><Hanko /></>
+                                            ? <span className="ph-on-card"><Meeple color={seatColor(myPid)} size={22} /></span>
                                             : <img src={getMeepleSrc(parseInt(myPid))} className="worker-on-building-icon" alt="配置済み" />)}
                                         {isPaydaySelected && <span className="payday-sale-amount">売却 +${def.vp}</span>}
                                     </div>
@@ -4364,6 +4353,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
     */
     const [previewCard, setPreviewCard] = useState<Card | null>(null);
     const previewCardRef = useRef<Card | null>(null);
+    const suppressClickUntilRef = useRef<number>(0);
     const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const clearTimer = () => { if (previewTimer.current) { clearTimeout(previewTimer.current); previewTimer.current = null; } };
     useEffect(() => {
@@ -4371,14 +4361,20 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
     }, [previewCard]);
     const startCardPreview = (card: Card) => {
         clearTimer();
-        previewTimer.current = setTimeout(() => { setPreviewCard(card); }, 300);
+        previewTimer.current = setTimeout(() => {
+            suppressClickUntilRef.current = Date.now() + 450;
+            setPreviewCard(card);
+        }, 300);
     };
     const endCardPreview = () => { clearTimer(); };
     const closeCardPreview = () => { clearTimer(); setPreviewCard(null); };
     useEffect(() => {
         const handlePreviewRelease = () => {
             clearTimer();
-            if (matchesTouchOptimizedUi() && previewCardRef.current) setPreviewCard(null);
+            if (matchesTouchOptimizedUi() && previewCardRef.current) {
+                suppressClickUntilRef.current = Date.now() + 350;
+                setPreviewCard(null);
+            }
         };
         document.addEventListener('pointerup', handlePreviewRelease, true);
         document.addEventListener('pointercancel', handlePreviewRelease, true);
@@ -4439,7 +4435,7 @@ function DesignOfficeUI({ G, moves, onBeforeSelect, inline = false }: { G: GameS
                         return (
                             <div key={c.uid}
                                 onClick={() => {
-                                    if (previewCard) return; // プレビュー中は選択無効
+                                    if (previewCard || Date.now() < suppressClickUntilRef.current) return; // プレビュー中・解除直後は選択無効
                                     soundManager.playSFX('click');
                                     setSelectedIdx(isSelected ? null : ci);
                                 }}

@@ -76,6 +76,9 @@ function normalizeCardsPath(basePath: string, theme: ThemeName): string {
     const normalized = basePath.replace(/^\//, '');
     if (!normalized.startsWith('cards/')) return basePath;
     const afterCards = normalized.slice('cards/'.length);
+    if ((theme === 'japanese' || theme === 'watercolor') && afterCards.startsWith('mecenat/')) {
+        return `/cards/${afterCards}`;
+    }
     return `/cards/${theme}/${afterCards}`;
 }
 

@@ -11,37 +11,37 @@
   display: contents;
 }
 
-/* スマホ時は html/body 背景も卓と同じ深い青緑にそろえ、safe area やスクロール端で別色が覗かないようにする */
+/* スマホ時は html/body 背景も卓と同じ深い深緑チャコールにそろえ、safe area やスクロール端で別色が覗かないようにする */
 html:has(.phone-landscape),
 html:has(.phone-landscape) body {
-  background: #0d2429 !important;
+  background: #0f2124 !important;
 }
 
 .game-layout.phone-landscape.phone-landscape.phone-landscape {
-  /* 落ち着いた深い青緑の卓 × 白文字 × ミントの選択強調（カードが主役） */
-  --ph-bg: #0d2429;
-  --ph-table: rgba(6, 18, 22, 0.36);
-  --ph-panel: #122d33;
-  --ph-elevated: #183a42;
-  --ph-border: rgba(180, 225, 230, 0.18);
-  --ph-text: #f2f7f7;
-  --ph-sub: #9ab8be;
-  --ph-mint: #5eead4;
+  /* Phase 3 (§5): 卓上ボードゲームらしい深い森緑×チャコール。カードを主役にし、過剰な発光や装飾を排する */
+  --ph-bg: #0f2124;
+  --ph-table: rgba(7, 17, 20, 0.42);
+  --ph-panel: #142a2e;
+  --ph-elevated: #1b363c;
+  --ph-border: rgba(190, 224, 226, 0.16);
+  --ph-text: #f3f6f5;
+  --ph-sub: #9bb5b8;
+  --ph-mint: #6be5d0;
   --ph-mint-strong: #2dd4bf;
-  --ph-brass: #5eead4;
-  --ph-ok: #5eead4;
+  --ph-brass: #dfb968;
+  --ph-ok: #6be5d0;
   --ph-garnet: #7dd3fc;
-  --ph-garnet-bg: rgba(125, 211, 252, 0.14);
-  --ph-garnet-edge: rgba(125, 211, 252, 0.45);
+  --ph-garnet-bg: rgba(125, 211, 252, 0.12);
+  --ph-garnet-edge: rgba(125, 211, 252, 0.42);
   --ph-garnet-ink: #e0f2fe;
   --ph-hanko: #ff7b6b;
-  --ph-warn: #fbbf24;
-  --ph-on-pill: #062421;
-  --ph-hair: rgba(186, 230, 235, 0.10);
+  --ph-warn: #f4be55;
+  --ph-on-pill: #06211e;
+  --ph-hair: rgba(190, 224, 226, 0.10);
 
   /* 後方互換エイリアス */
-  --ph-gold: var(--ph-mint);
-  --ph-gold-soft: var(--ph-mint);
+  --ph-gold: var(--ph-brass);
+  --ph-gold-soft: var(--ph-brass);
   --ph-red: var(--ph-hanko);
 
   --ph-safe-l: max(env(safe-area-inset-left, 0px), 12px);
@@ -61,8 +61,7 @@ html:has(.phone-landscape) body {
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 76% 64% at 50% 18%, rgba(45, 130, 140, 0.18), transparent 70%),
-    radial-gradient(ellipse at 50% 118%, #07161a 0%, transparent 60%),
+    radial-gradient(ellipse 80% 58% at 50% 24%, rgba(34, 86, 84, 0.24), transparent 72%),
     var(--ph-bg);
   color: var(--ph-text);
   font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
@@ -411,18 +410,35 @@ html:has(.phone-landscape) body {
   pointer-events: none;
 }
 
-/* 相手の手番中：使用中だけ絵柄に薄墨を掛け、空いている職場は鮮やかなまま見分けられる */
-.game-layout.phone-landscape.phone-landscape.phone-landscape:not([data-my-turn="true"]) .workplaces-area :is(.workplace-card, .building-card-in-field):has(.ph-hanko)::before {
+/* 相手の手番中：駒が置かれた使用済み職場だけ絵柄上半分を静かに沈める（§10） */
+.game-layout.phone-landscape.phone-landscape.phone-landscape:not([data-my-turn="true"]) .workplaces-area :is(.workplace-card, .building-card-in-field):has(.ph-chip)::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 50%;
+  height: 46%;
   border-radius: 4px 4px 0 0;
-  background: rgba(7, 20, 24, 0.48);
+  background: rgba(7, 17, 20, 0.42);
   z-index: 2;
   pointer-events: none;
+}
+
+/* 配置可能な職場：細く明瞭なアウトラインのみ（過剰な発光・パルスなし、§10） */
+.game-layout.phone-landscape.phone-landscape.phone-landscape[data-my-turn="true"] .workplaces-area :is(.workplace-available, .building-card-in-field.hand-card-playable) {
+  outline: 1.5px solid var(--ph-mint);
+  outline-offset: 0;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.42);
+}
+
+/* 新規追加職場・売却建物の到着ハイライト（§6） */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .workplaces-area [data-new-workplace="true"] {
+  animation: ph-new-wp-pulse 1.1s ease-out;
+}
+@keyframes ph-new-wp-pulse {
+  0% { transform: scale(0.92); outline: 2px solid var(--ph-brass); }
+  55% { transform: scale(1.03); outline: 2px solid var(--ph-brass); }
+  100% { transform: scale(1); outline: 0 solid transparent; }
 }
 
 .game-layout.phone-landscape.phone-landscape.phone-landscape :is(.workplace-card, .hand-card) > .paper-card-face-image {
@@ -679,7 +695,7 @@ html:has(.phone-landscape) body {
 }
 
 .game-layout.phone-landscape.phone-landscape.phone-landscape .my-hand-section {
-  position: static;
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   display: block;
@@ -740,10 +756,78 @@ html:has(.phone-landscape) body {
 .game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan-container {
   position: relative;
   width: 100%;
-  height: calc(100% - 16px);
+  height: 100%;
   min-height: 0;
   padding: 0;
   overflow: visible;
+}
+
+.ph-hand-count-pill {
+  position: absolute;
+  right: 2px;
+  top: -2px;
+  z-index: 45;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(9, 22, 26, 0.82);
+  border: 1px solid var(--ph-border);
+  color: var(--ph-sub);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+/* 山札・捨て札：常設ラベル廃止、カード束の右下にコンパクト枚数バッジ（§8） */
+.ph-pile-count {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  z-index: 25;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(9, 22, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--ph-text);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 自分の手番時のプレイヤー領域強調（§7） */
+.game-layout.phone-landscape.phone-landscape.phone-landscape .ph-topbar.is-my-turn {
+  border-bottom-color: rgba(107, 229, 208, 0.45);
+  box-shadow: inset 0 -2px 0 rgba(107, 229, 208, 0.35);
+}
+
+/* カード詳細シート内の手番通知バナー（§15：閲覧中に閉じず手番を通知） */
+.ph-sheet-turn-notice {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--ph-mint);
+  color: var(--ph-on-pill);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  z-index: 3;
+}
+.ph-sheet {
+  position: relative;
+  animation: ph-sheet-zoom-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes ph-sheet-zoom-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan {
@@ -785,6 +869,10 @@ html:has(.phone-landscape) body {
 .game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan.ph-hand-overflow {
   overflow-x: auto;
   padding-top: 16px;
+  touch-action: pan-x;
+}
+
+.game-layout.phone-landscape.phone-landscape.phone-landscape .hand-fan.ph-hand-overflow .hand-card {
   touch-action: pan-x;
 }
 
@@ -1561,13 +1649,13 @@ html:has(.phone-landscape) body {
   line-height: 15px;
 }
 
-/* 3段目：職場ステージ（真上に手番帯・中央に幅基準4列固定トレイ・直下に固定高1行ヒント） */
+/* 3段目：職場ステージ（Phase 3 §6: 原則5列固定・余白最小化・カード面積最大化・縦スクロール） */
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-workplace-stage {
   grid-column: 1 / -1;
   grid-row: 3;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   height: 100%;
   min-height: 0;
 }
@@ -1576,15 +1664,15 @@ html:has(.phone-landscape) body {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: none;
   grid-auto-rows: max-content;
-  gap: 9px 7px;
-  padding: 8px;
+  gap: 6px 5px;
+  padding: 6px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding: 8px;
+  scroll-padding: 6px;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--ph-border) transparent;
@@ -1622,7 +1710,7 @@ html:has(.phone-landscape) body {
   padding: 0 5px;
 }
 
-/* 4段目左：山札＆捨て札（コンパクト横並び） */
+/* 4段目左：山札＆捨て札（常設文字ラベルを廃し、カードの束として最大化 §8） */
 .game-layout.phone-landscape.phone-portrait.phone-portrait .deck-column {
   grid-column: 1;
   grid-row: 4;
@@ -1630,44 +1718,28 @@ html:has(.phone-landscape) body {
   height: 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 1fr auto;
+  grid-template-rows: 1fr;
   align-items: center;
   justify-items: center;
-  gap: 2px 6px;
-  padding: 2px 0 0 !important;
+  gap: 6px;
+  padding: 0 !important;
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .deck-column .deck-building {
   grid-column: 1;
   grid-row: 1;
-  width: 44px;
-  height: 67px;
-}
-
-.game-layout.phone-landscape.phone-portrait.phone-portrait .deck-column .deck-building + .ph-deck-label {
-  grid-column: 1;
-  grid-row: 2;
+  width: 48px;
+  height: 74px;
+  box-shadow: 2px 2px 0 rgba(255, 255, 255, 0.14), 4px 4px 0 rgba(0, 0, 0, 0.35);
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .deck-column .deck-discard {
   grid-column: 2;
   grid-row: 1;
-  width: 44px;
-  height: 67px;
+  width: 48px;
+  height: 74px;
   margin-top: 0;
-}
-
-.game-layout.phone-landscape.phone-portrait.phone-portrait .deck-column .deck-discard + .ph-deck-label {
-  grid-column: 2;
-  grid-row: 2;
-}
-
-.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-deck-label {
-  font-size: 11px;
-}
-
-.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-deck-label b {
-  font-size: 11px;
+  box-shadow: 2px 2px 0 rgba(255, 255, 255, 0.10), 4px 4px 0 rgba(0, 0, 0, 0.32);
 }
 
 /* 4段目右（自分の建物）＆ 5段目（手札）：area-my-fieldを透過して2段に分離 */
@@ -1709,6 +1781,7 @@ html:has(.phone-landscape) body {
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .my-hand-section {
+  position: relative;
   grid-column: 1 / -1;
   grid-row: 5;
   width: 100%;
@@ -1719,6 +1792,10 @@ html:has(.phone-landscape) body {
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .hand-fan {
   justify-content: center;
+}
+
+.game-layout.phone-landscape.phone-portrait.phone-portrait .hand-fan.ph-hand-overflow {
+  justify-content: flex-start;
 }
 
 .game-layout.phone-landscape.phone-portrait.phone-portrait .hand-fan .hand-card[data-selected] {
@@ -1847,13 +1924,14 @@ html:has(.phone-landscape) body {
   }
 }
 
-/* 相手の欄：終盤に項目（機械人形・勝利点・未払い）が増えても所持金が枠に収まるよう、アイコンと間隔を詰める */
+/* 相手の欄：終盤に項目が増えても高さを跳ねさせず1行に収める（§9） */
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-row {
-  gap: 0 4px;
-  height: auto;
+  gap: 0 3px;
+  height: 18px;
   min-height: 18px;
-  flex-wrap: wrap;
-  line-height: 14px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  line-height: 16px;
 }
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-opp-cell {
   flex: none;

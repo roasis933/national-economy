@@ -37,6 +37,10 @@ export function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, o
         screen();
     };
     useEffect(() => {
+        soundManager.setScene('home');
+    }, []);
+
+    useEffect(() => {
         const media = matchMedia('(prefers-reduced-motion: reduce)');
         const frame = frameRef.current;
         const pause = () => frame?.contentWindow?.postMessage({
