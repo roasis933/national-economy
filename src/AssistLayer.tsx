@@ -7,7 +7,9 @@ import {
     ASSIST_FOCUS_WORLDS, HUMAN_SEAT, describeMove, gradeMove, marginText, moveTargetSelector, pct, rankMoves, rankText,
     sameMove, type GradeInfo,
 } from './assist';
-import { learnedFrame } from './learnedObservation';
+import { learnedFrame, type Move } from './learnedObservation';
+import type { Net } from './learnedPolicy';
+import { mecenatPolicyHint, type PolicyHint } from './mecenatHint';
 import type { GameState } from './types';
 import './assist.css';
 
@@ -18,6 +20,10 @@ const activeSeat = (G: GameState, curPid: string) =>
 
 export interface AssistState {
     enabled: boolean;
+    /** search：Garnet の先読み（勝率・順位）。policy：方策だけの「AI の直感」（メセナの第1段階） */
+    kind: 'search' | 'policy';
+    model: string;
+    policy: (PolicyHint & { names: string[] }) | null;
     position: number;
     humanTurn: boolean;
     results: Record<number, AssistResult>;
@@ -119,7 +125,40 @@ export function useAssist(G: GameState, curPid: string, enabled: boolean): Assis
         return () => clearTimeout(t);
     }, [toast]);
 
-    return { enabled, position, humanTurn, results, labels, chosen, grades, toast, failed };
+    return { enabled, kind: 'search', model: 'Garnet', policy: null, position, humanTurn, results, labels, chosen, grades, toast, failed };
+}
+
+/** メセナのヒント（第1段階）。人間の席（P1）の観測だけで、方策の確率を出す。先読み・判定・振り返りはない */
+export function usePolicyAssist(G: GameState, curPid: string, net: Net | null, model: string): AssistState {
+    const enabled = !!net;
+    const humanTurn = enabled && G.phase !== 'gameEnd' && activeSeat(G, curPid) === HUMAN_SEAT;
+    const policy = useMemo(() => {
+        if (!humanTurn || !net) return null;
+        try {
+            const hint = mecenatPolicyHint(net, G, Number(HUMAN_SEAT));
+            return { ...hint, names: hint.moves.map(move => describeMove(G, move as Move)) };
+        } catch {
+            return null;
+        }
+    }, [humanTurn, net, G]);
+    return { enabled, kind: 'policy', model, policy, position: 0, humanTurn, results: {}, labels: {}, chosen: {}, grades: {}, toast: null, failed: false };
+}
+
+/** 方策の確率の高い順に上位 n 手。同じ名前の手（大工が2つ等）は同じ手なので、確率を足して1つにまとめる */
+export function topPolicyMoves(assist: AssistState, n: number): { index: number; name: string; prob: number }[] {
+    const policy = assist.policy;
+    if (!policy) return [];
+    const byName = new Map<string, { index: number; name: string; prob: number; best: number }>();
+    policy.prob.forEach((prob, index) => {
+        const name = policy.names[index] ?? String(index);
+        const entry = byName.get(name);
+        if (!entry) byName.set(name, { index, name, prob, best: prob });
+        else {
+            entry.prob += prob;
+            if (prob > entry.best) { entry.best = prob; entry.index = index; }
+        }
+    });
+    return [...byName.values()].sort((a, b) => b.prob - a.prob).slice(0, n).map(({ index, name, prob }) => ({ index, name, prob }));
 }
 
 // ------------------------------------------------------------------
@@ -144,6 +183,7 @@ function uniqueTopMoves(assist: AssistState) {
 
 export function AssistHintBar({ assist }: { assist: AssistState }) {
     if (!assist.enabled) return null;
+    if (assist.kind === 'policy') return <PolicyHintBar assist={assist} />;
     const { current, names, top } = uniqueTopMoves(assist);
     if (!assist.humanTurn) {
         return (
@@ -199,6 +239,41 @@ export function AssistHintBar({ assist }: { assist: AssistState }) {
     );
 }
 
+// 推奨度の表し方：0% や 100% と言い切らない（方策の確率は端に寄りやすい）
+const policyPct = (p: number) => p >= 0.995 ? '99%超' : p < 0.005 ? '1%未満' : `${Math.round(p * 100)}%`;
+
+// 方策だけのヒント：上位3手と推奨度。勝率ではないことが分かる書き方にする
+function PolicyHintBar({ assist }: { assist: AssistState }) {
+    const tag = `${assist.model}の直感`;
+    if (!assist.humanTurn) {
+        return (
+            <div className="assist-hint-bar assist-hint-idle" aria-live="polite">
+                <span className="assist-hint-tag">{tag}</span>
+                <span className="assist-hint-main">相手の手番です</span>
+            </div>
+        );
+    }
+    const top = topPolicyMoves(assist, 3);
+    if (top.length === 0) {
+        return (
+            <div className="assist-hint-bar assist-hint-idle" aria-live="polite">
+                <span className="assist-hint-tag">{tag}</span>
+                <span className="assist-hint-main">候補を調べています…</span>
+            </div>
+        );
+    }
+    const shortName = (raw: string) => raw.replace(/に置く$/, '');
+    return (
+        <div className="assist-hint-bar assist-hint-policy" role="status" aria-live="polite">
+            <span className="assist-hint-tag">{tag}</span>
+            <span className="assist-hint-main">
+                {top.map((m, i) => <span key={m.index} className="assist-policy-item">{i + 1}. {shortName(m.name)} <small>推奨度{policyPct(m.prob)}</small></span>)}
+            </span>
+            <span className="assist-hint-sub">先読みなし（勝率ではありません）</span>
+        </div>
+    );
+}
+
 export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) {
     const [badges, setBadges] = useState<Badge[]>([]);
     const current = assist.humanTurn ? assist.results[assist.position] : undefined;
@@ -216,18 +291,29 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
     }, [ranked, assist.labels, assist.position]);
 
     // 推奨1番手だけ、カード外枠の左上角に小さなマークを貼る（絵柄に重ねない）
+    // 札を貼る先：一番手と、同じ名前の手（大工が2つ等）
+    const lead = useMemo(() => {
+        if (assist.kind === 'policy') {
+            const top = topPolicyMoves(assist, 1)[0];
+            const policy = assist.policy;
+            if (!top || !policy) return null;
+            return { moves: policy.moves as Move[], name: top.name, same: policy.names.map((n, j) => j).filter(j => policy.names[j] === top.name), tag: `${assist.model} の直感` };
+        }
+        if (!current || top1.length === 0) return null;
+        const names = assist.labels[assist.position] ?? [];
+        const index = top1[0].index;
+        const same = names[index] === undefined ? [index] : current.moves.map((_, j) => j).filter(j => names[j] === names[index]);
+        return { moves: current.moves, name: names[index], same, tag: 'Garnet 推奨' };
+    }, [assist, current, top1]);
+
     useEffect(() => {
         let frame = 0;
         const tick = () => {
             const dialogOpen = !!document.querySelector('[role="dialog"][aria-modal="true"]');
-            if (current && top1.length > 0 && !dialogOpen) {
+            if (lead && !dialogOpen) {
                 const next: Badge[] = [];
-                const names = assist.labels[assist.position] ?? [];
-                const lead = top1[0];
-                const same = names[lead.index] === undefined ? [lead.index]
-                    : current.moves.map((_, j) => j).filter(j => names[j] === names[lead.index]);
-                for (const j of same) {
-                    const selector = moveTargetSelector(G, current.moves[j]);
+                for (const j of lead.same) {
+                    const selector = moveTargetSelector(G, lead.moves[j]);
                     const el = selector ? document.querySelector(selector) : null;
                     if (!el) continue;
                     const rect = el.getBoundingClientRect();
@@ -239,7 +325,7 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
                         place: 0,
                         left: Math.max(4, Math.round(rect.left - 3)),
                         top: Math.max(4, Math.round(Math.max(rect.top - 5, (clip?.top ?? rect.top) - 2))),
-                        label: `${names[lead.index] ?? 'この手'}（Garnet 推奨）`,
+                        label: `${lead.name ?? 'この手'}（${lead.tag}）`,
                     });
                 }
                 setBadges(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next);
@@ -250,7 +336,7 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
         };
         frame = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frame);
-    }, [current, top1, G, assist.labels, assist.position]);
+    }, [lead, G]);
 
     if (!assist.enabled) return null;
     const toast = assist.toast;
@@ -284,7 +370,8 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
 // ------------------------------------------------------------------
 
 export function AssistReviewButton({ assist, onOpen }: { assist: AssistState; onOpen: () => void }) {
-    if (!assist.enabled) return null;
+    // 振り返りは先読みの判定を使うので、方策だけのヒントでは出さない
+    if (!assist.enabled || assist.kind !== 'search') return null;
     return <button type="button" className="btn-ghost assist-review-open" onClick={onOpen}>振り返り</button>;
 }
 

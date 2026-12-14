@@ -16,7 +16,8 @@ import { decideCPUMove } from './bots';
 import { chooseLearnedMove, downloadLearnedReplay, learnedReplayJSON, LEARNED_MODEL_NICKNAME, saveLearnedReplay } from './learnedMatch';
 import { learnedFrame } from './learnedObservation';
 import { createLearnedSearchClient } from './learnedSearchClient';
-import { AssistHintBar, AssistHud, AssistReview, AssistReviewButton, useAssist, type AssistState } from './AssistLayer';
+import { AssistHintBar, AssistHud, AssistReview, AssistReviewButton, useAssist, usePolicyAssist, type AssistState } from './AssistLayer';
+import { MECENAT_HINT_MODEL } from './mecenatHint';
 import type { CPUConfig } from './App';
 import { soundManager } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
@@ -903,7 +904,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const prevRoundRef = useRef(rawG.round);
     const soldBuildingsRef = useRef<HTMLDivElement>(null);
     const curPid = ctx.currentPlayer;
-    const assist = useAssist(rawG, curPid, !!cpuConfig?.learned?.assist && !!rawG.learnedMatch);
+    const garnetAssist = useAssist(rawG, curPid, !!cpuConfig?.learned?.assist && !!rawG.learnedMatch);
+    // メセナ：方策だけのヒント（AI の直感）。先読みが入るまでの第1段階
+    const policyAssist = usePolicyAssist(rawG, curPid, rawG.version === 'mecenat' ? cpuConfig?.mecenatLearned?.hint ?? null : null,
+        MECENAT_MODELS[MECENAT_HINT_MODEL].nickname);
+    const assist = policyAssist.enabled ? policyAssist : garnetAssist;
     const curIdx = parseInt(curPid);
     // CPU対戦: 最後に手番だった人間プレイヤーIDを保持（CPUターン中のmyPid固定用）
     const lastHumanPidRef = useRef(

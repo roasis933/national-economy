@@ -29,6 +29,7 @@ import { buildRetryState, createLearnedGame, downloadLearnedReplay, latestLearne
 import { startLearnedReplayUpload } from './learnedReplayUpload';
 import type { Net } from './learnedPolicy';
 import { loadMecenatPolicy, MECENAT_MODELS, mecenatModelLogText, type MecenatModelId } from './mecenatModel';
+import { MECENAT_HINT_MODEL } from './mecenatHint';
 import './frontDesk.css';
 
 // ============================================================
@@ -49,7 +50,8 @@ export type CPUConfig = {
         retry?: NonNullable<GameState['learnedMatch']>['actions'];
     };
     /** メセナの学習AI（Copper）。P2〜P4 を Copper が打つ（4人戦・方策だけ、先読みなし） */
-    mecenatLearned?: { net: Net; seed: number; model: MecenatModelId };
+    /** hint：ヒント（AI の直感）に使う方策。メセナの現王者（MECENAT_HINT_MODEL） */
+    mecenatLearned?: { net: Net; seed: number; model: MecenatModelId; hint?: Net };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
@@ -815,6 +817,9 @@ function LocalSetupScreen({ onStart, onBack }: {
     const [assist, setAssist] = useState(() => {
         try { return localStorage.getItem('ne-assist-mode') === '1'; } catch { return false; }
     });
+    const [mecenatHint, setMecenatHint] = useState(() => {
+        try { return localStorage.getItem('ne-mecenat-hint') === '1'; } catch { return false; }
+    });
     const [loading, setLoading] = useState(false);
     const [startError, setStartError] = useState('');
     const savedReplay = opponent === 'learned' ? latestLearnedReplay() : null;
@@ -849,10 +854,12 @@ function LocalSetupScreen({ onStart, onBack }: {
             setStartError('');
             try {
                 const net = await loadMecenatPolicy(mecenatModel!.id);
+                const hint = mecenatHint ? await loadMecenatPolicy(MECENAT_HINT_MODEL) : undefined;
                 const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+                try { localStorage.setItem('ne-mecenat-hint', mecenatHint ? '1' : '0'); } catch { /* 保存できなくても始められる */ }
                 onStart(4, 'mecenat', {
                     enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: cpuDifficulty,
-                    moveDelay: cpuMoveDelay, mecenatLearned: { net, seed, model: mecenatModel!.id },
+                    moveDelay: cpuMoveDelay, mecenatLearned: { net, seed, model: mecenatModel!.id, hint },
                 });
             } catch {
                 setStartError(`${mecenatModel!.nickname} を読み込めませんでした。もう一度お試しください。`);
@@ -996,6 +1003,18 @@ function LocalSetupScreen({ onStart, onBack }: {
                                         ))}
                                     </div>
                                     {mecenatModel && <p className="local-ai-note">P2〜P4を強化学習AI「{mecenatModel.nickname}」が打ちます。4人戦で遊びます。{mecenatModel.id === 'bronze' && 'Copper を学習で鍛え直した、いちばん強い相手です。'}</p>}
+                                    {mecenatModel && (
+                                        <div className="local-field">
+                                            <span className="local-field-label">AI のヒント</span>
+                                            <div className="local-seg-row" role="group" aria-label="AI のヒント">
+                                                <button type="button" className="btn-ghost" aria-pressed={!mecenatHint}
+                                                    disabled={loading} onClick={() => setMecenatHint(false)}>オフ</button>
+                                                <button type="button" className="btn-ghost" aria-pressed={mecenatHint}
+                                                    disabled={loading} onClick={() => setMecenatHint(true)}>オン</button>
+                                            </div>
+                                            {mecenatHint && <p className="local-ai-note">あなたの手番に、{MECENAT_MODELS[MECENAT_HINT_MODEL].nickname} が選びそうな手を3つ、推奨度つきで出します。先読みはしない「AI の直感」なので、勝率ではありません。</p>}
+                                        </div>
+                                    )}
                                 </div>
                             )}
                             {opponent === 'cpu' && (

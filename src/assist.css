@@ -234,3 +234,16 @@
 }
 
 .assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #D6C9B8; }
+
+/* メセナの「AI の直感」：上位3手を1行目、注意書きを2行目に（勝率と取り違えないように） */
+.assist-hint-bar.assist-hint-policy {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: 2px;
+  border-left-color: #b07a3a;
+}
+.assist-hint-policy .assist-hint-tag { background: #6f4d22; }
+.assist-hint-policy .assist-hint-main { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.assist-policy-item { white-space: nowrap; }
+.assist-policy-item small { margin-left: 2px; font-size: 11.5px; font-weight: 500; color: #d9c9a8; }
+.assist-hint-policy .assist-hint-sub { flex-basis: 100%; margin-left: 0; padding-left: 0; border-left: none; font-size: 11px; }
