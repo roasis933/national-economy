@@ -3,9 +3,10 @@
 // ============================================================
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
-import type { GameState, Card, PlayerState, Workplace, PaydayPlayerState } from './types';
+import type { GameState, Card, PlayerState, Workplace } from './types';
 import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo, getPaydaySale, usesModernismPayment, discardPaymentValue, isValidModernismPayment } from './game';
 import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
+import { chooseCpuActor } from './cpuActor';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -1810,18 +1811,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         if (cpuAnimInProgressRef.current) return;
 
         // CPU自動プレイ時の給料日・精算: 各CPUプレイヤーの未確認分を処理
-        let activePid = curPid;
-        if (cpuConfig.learned) {
-            activePid = String(G.paydayState?.currentPlayerIndex ?? G.cleanupState?.currentPlayerIndex ?? curPid);
-        } else if (G.phase === 'payday' && G.paydayState) {
-            // 未確認のCPUプレイヤーを探す
-            const unconfirmedPid = Object.keys(G.paydayState.playerStates)
-                .find((pid) => {
-                    const ps = G.paydayState!.playerStates[pid] as PaydayPlayerState | undefined;
-                    return !!ps && !ps.confirmed && ps.step !== 'done' && cpuConfig.cpuPlayers.includes(pid);
-                });
-            activePid = unconfirmedPid ?? String(G.paydayState.currentPlayerIndex);
-        }
+        const activePid = chooseCpuActor(G, curPid, cpuConfig.cpuPlayers, {
+            learned: !!cpuConfig.learned,
+            online: playerID !== null && playerID !== undefined,
+        });
 
         if (!cpuConfig.cpuPlayers.includes(activePid)) return;
 
