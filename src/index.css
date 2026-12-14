@@ -5059,3 +5059,8 @@ body {
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .rules-screen:not(.rules-portrait) { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important; }
 }
+
+/* メセナの相手の強さ：上に強さ、下に相手の名前 */
+.local-seg-strength button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.25; }
+.local-seg-strength .seg-level { font-size: 12px; opacity: .75; }
+.local-seg-strength .seg-name { font-weight: 700; white-space: nowrap; }

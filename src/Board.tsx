@@ -8,7 +8,7 @@ import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, 
 import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
 import { chooseCpuActor } from './cpuActor';
 import { chooseMecenatMove } from './mecenatObservation';
-import { MECENAT_MODEL_NICKNAME } from './mecenatModel';
+import { MECENAT_MODELS } from './mecenatModel';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -2384,7 +2384,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const isLearnedMatch = !!rawG.learnedMatch;
     const searching = isCpuTurn && searchPosition !== null && searchPosition === rawG.learnedMatch?.actions.length;
     const isCopperMatch = !!cpuConfig?.mecenatLearned && rawG.version === 'mecenat';
-    const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : isCopperMatch ? ` の手番 · ${MECENAT_MODEL_NICKNAME}` : ' の手番 · AI';
+    const mecenatNickname = cpuConfig?.mecenatLearned ? MECENAT_MODELS[cpuConfig.mecenatLearned.model].nickname : '';
+    const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : isCopperMatch ? ` の手番 · ${mecenatNickname}` : ' の手番 · AI';
     const localTurnLabel = G.phase === 'payday'
         ? (isMyTurn && !isCpuTurn ? '給料日 · あなた' : '給料日 · ' + playerName(displayCurPid))
         : isMyTurn && !isCpuTurn ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
@@ -3021,7 +3022,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
                 {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} previousReplay={previousReplay} onClose={() => setShowLog(false)} />}
-                {learnedError && <div className="learned-match-error" role="alert">{isCopperMatch ? `${MECENAT_MODEL_NICKNAME} が手を選べませんでした。` : '学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。'}</div>}
+                {learnedError && <div className="learned-match-error" role="alert">{isCopperMatch ? `${mecenatNickname} が手を選べませんでした。` : '学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。'}</div>}
                 {isLandscapePhone && showPhoneRoundReference && (
                     <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
                         <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />

@@ -1,4 +1,4 @@
-// メセナの学習AI（Copper）の一致確認。
+// メセナの学習AI（Copper・Bronze）の一致確認。
 // 研究側 glory-rl の mecenat/match.ts（対局の枠、観測 m1）と policy.ts を読み込み、
 // Web の src/mecenatObservation.ts・learnedPolicy.ts が、同じ手の列で1手ごとに
 // 観測・候補の手・候補の特徴・推論・選ぶ手が一致することを確かめる。相手の手札などの隠れ情報が
@@ -39,8 +39,12 @@ try {
 
     const reference = await bundle('reference', [path.join(research, 'mecenat/match.ts'), path.join(research, 'policy.ts')]);
     const web = await bundle('web', ['./src/mecenatObservation.ts', './src/learnedPolicy.ts', './src/mecenatModel.ts', './src/game.ts']);
-    const spec = JSON.parse(await readFile(new URL('../public/ai/mecenat-m1-copper.json', import.meta.url), 'utf8'));
-    web.checkMecenatSpec(spec);
+    // Copper と Bronze の両方を、同じ手順で確かめる（どちらも観測 m1・幅64、重みだけ違う）
+    for (const [modelId, exportName] of [['copper', 'Copper'], ['bronze', 'Bronze']]) {
+    console.log(`--- ${exportName} ---`);
+    const spec = JSON.parse(await readFile(new URL(`../public/ai/mecenat-m1-${modelId}.json`, import.meta.url), 'utf8'));
+    web.checkMecenatSpec(spec, modelId);
+    assert.throws(() => web.checkMecenatSpec(spec, modelId === 'copper' ? 'bronze' : 'copper'), 'spec must not pass as the other model');
     assert.equal(spec.input_size, reference.OBSERVATION_SIZE, 'observation size');
     assert.equal(web.MECENAT_OBSERVATION_SIZE, reference.OBSERVATION_SIZE, 'Web observation size');
     assert.deepEqual(web.MECENAT_CARDS, reference.CARDS, 'card dictionary');
@@ -123,11 +127,11 @@ try {
         console.log(`seed=${seed}: ${steps} matching decisions (privacy checked in ${testedPrivacy.size} phases)`);
     }
     // 研究側が書き出した照合用の対局（runs/export/Copper-m1-fixture.json）を、Web で打ち直して確かめる
-    const exported = JSON.parse(await readFile(path.join(research, 'runs/export/Copper-m1.json'), 'utf8'));
+    const exported = JSON.parse(await readFile(path.join(research, `runs/export/${exportName}-m1.json`), 'utf8'));
     assert.equal(exported.meta.sha256, spec.sha256, 'research export sha256');
     assert.deepEqual(exported.meta.cards, web.MECENAT_CARDS, 'research export card dictionary');
     assert.deepEqual(exported.net.tensors, spec.tensors, 'research export weights');
-    const fixture = JSON.parse(await readFile(path.join(research, 'runs/export/Copper-m1-fixture.json'), 'utf8'));
+    const fixture = JSON.parse(await readFile(path.join(research, `runs/export/${exportName}-m1-fixture.json`), 'utf8'));
     let fixtureDecisions = 0;
     let fixtureTies = 0;
     for (const game of fixture.games) {
@@ -168,8 +172,9 @@ try {
         console.log(`fixture seed=${game.seed}: ${game.decisions.length} decisions match, points ${points.join('/')}`);
     }
     assert.equal(fixtureTies, 0, 'argmax must match the research Node play exactly');
-    console.log(`Research fixture passed: ${fixture.games.length} games, ${fixtureDecisions} decisions (${fixtureTies} argmax mismatches).`);
-    console.log(`Mecenat parity passed: ${checked} decisions across ${phases.size} phases (${[...phases].join(', ')}).`);
+    console.log(`Research fixture passed (${exportName}): ${fixture.games.length} games, ${fixtureDecisions} decisions (${fixtureTies} argmax mismatches).`);
+    console.log(`Mecenat parity passed (${exportName}): ${checked} decisions across ${phases.size} phases (${[...phases].join(', ')}).`);
+    }
 } finally {
     await rm(temp, { recursive: true, force: true });
 }
