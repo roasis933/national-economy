@@ -1,14 +1,16 @@
-/* 上達モード：黒茶フェルト × 真鍮 × 深紅のガーネット（宝石） */
+/* 上達モード：落ち着いた深い青緑の卓 × 白文字 × ミント強調 */
 .assist-root {
-  --assist-bg: #17130e;
-  --assist-panel: #221c15;
-  --assist-border: rgba(217, 180, 95, 0.34);
-  --assist-ink: #f4ead6;
-  --assist-sub: #bfb39e;
-  --assist-brass: #e6c67c;
-  --assist-garnet: #9e2a3d;
-  --assist-garnet-edge: #e09aa6;
-  --assist-garnet-ink: #faf2e8;
+  --assist-bg: #0d2429;
+  --assist-panel: #122d33;
+  --assist-elevated: #183a42;
+  --assist-border: rgba(180, 225, 230, 0.16);
+  --assist-ink: #f2f7f7;
+  --assist-sub: #9ab8be;
+  --assist-mint: #5eead4;
+  --assist-mint-strong: #2dd4bf;
+  --assist-on-mint: #062421;
+  --assist-warn: #fbbf24;
+  --assist-danger: #fb8b7e;
   position: fixed;
   inset: 0;
   z-index: 180;
@@ -17,7 +19,7 @@
   color: var(--assist-ink);
 }
 
-/* カード外枠の左上角にそっと刺さる、深紅のガーネット菱形ピン */
+/* カード外枠の左上角にそっと刺さる、ミントの推奨ピン */
 .assist-badge {
   position: absolute;
   display: inline-grid;
@@ -26,13 +28,13 @@
   height: 15px;
   border-radius: 3px;
   transform: rotate(45deg);
-  border: 1.5px solid #f3d68e;
-  background: linear-gradient(135deg, #b83349, #7d1d2d);
-  color: #fff6e0;
+  border: 1.5px solid #e6fffa;
+  background: linear-gradient(135deg, #2dd4bf, #0f766e);
+  color: #04221f;
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 .assist-badge i {
   font-style: normal;
@@ -40,97 +42,241 @@
   display: block;
 }
 
-/* 職場トレイ直下の専用ヒント行（黒茶プレート × 真鍮細線 × 深紅ガーネット札） */
+/* 職場トレイ直下の専用ヒント行：固定高1行（手番・状態切替で高さが一切跳ねない） */
 .assist-hint-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: 5px;
-  border: 1px solid rgba(217, 180, 95, 0.26);
-  border-left: 2.5px solid #b83349;
-  background: rgba(24, 19, 14, 0.92);
-  color: #f4ead6;
+  width: 100%;
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(94, 234, 212, 0.22);
+  background: rgba(7, 21, 25, 0.62);
+  color: #f2f7f7;
+  font: inherit;
   font-size: 12px;
-  line-height: 1.3;
+  line-height: 1;
+  text-align: left;
   white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.assist-hint-bar.assist-hint-interactive {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.assist-hint-bar.assist-hint-interactive:hover,
+.assist-hint-bar.assist-hint-interactive:active {
+  background: rgba(15, 42, 49, 0.85);
+  border-color: rgba(94, 234, 212, 0.45);
 }
 
 .assist-hint-bar.assist-hint-idle {
-  border-left-color: rgba(217, 180, 95, 0.3);
-  background: rgba(18, 14, 10, 0.72);
-  color: #bfb39e;
+  border-color: rgba(180, 225, 230, 0.08);
+  background: rgba(7, 21, 25, 0.38);
+  color: #9ab8be;
 }
 
 .assist-hint-tag {
   flex-shrink: 0;
-  padding: 1px 7px;
-  border-radius: 3px;
-  background: #9e2a3d;
-  border: 1px solid rgba(243, 214, 142, 0.45);
-  color: #faf2e8;
-  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: rgba(45, 212, 191, 0.2);
+  border: 1px solid rgba(94, 234, 212, 0.42);
+  color: #ccfbf1;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
 }
 
 .assist-hint-idle .assist-hint-tag {
-  background: rgba(217, 180, 95, 0.12);
-  border-color: rgba(217, 180, 95, 0.28);
-  color: #bfb39e;
+  background: rgba(180, 225, 230, 0.08);
+  border-color: rgba(180, 225, 230, 0.16);
+  color: #9ab8be;
 }
 
 .assist-hint-main {
-  font-weight: 700;
-  color: #f4ead6;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: #f2f7f7;
   font-variant-numeric: tabular-nums;
+}
+
+.assist-hint-main b {
+  color: #5eead4;
+  font-weight: 700;
 }
 
 .assist-hint-idle .assist-hint-main {
   font-weight: 500;
-  color: #bfb39e;
+  color: #9ab8be;
 }
 
-.assist-hint-sub {
+.assist-hint-more {
+  flex-shrink: 0;
   margin-left: auto;
-  padding-left: 8px;
-  border-left: 1px solid rgba(217, 180, 95, 0.22);
-  color: #bfb39e;
-  font-size: 11.5px;
+  padding-left: 6px;
+  color: #5eead4;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* AI先読み詳細シート（ヒント行をタップして開く） */
+.assist-detail-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 410;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  background: rgba(5, 14, 17, 0.78);
+  font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
+}
+
+.assist-detail-sheet {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  border: 1px solid rgba(180, 225, 230, 0.18);
+  border-radius: 12px;
+  background: #122d33;
+  color: #f2f7f7;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+
+.assist-detail-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.assist-detail-sheet h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f2f7f7;
+}
+
+.assist-detail-sheet header button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(180, 225, 230, 0.2);
+  background: #183a42;
+  color: #f2f7f7;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assist-detail-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(7, 21, 25, 0.55);
+  font-size: 13.5px;
+}
+
+.assist-detail-lead b {
+  color: #5eead4;
+  font-size: 15px;
+}
+
+.assist-detail-stat {
+  color: #dceaea;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
-/* 一手ごとの判定：上から静かに出て消える */
+.assist-detail-reason {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #9ab8be;
+}
+
+.assist-detail-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.assist-detail-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(7, 21, 25, 0.38);
+  font-size: 12.5px;
+  color: #e6f2f2;
+  font-variant-numeric: tabular-nums;
+}
+
+.assist-detail-list li b {
+  color: #f2f7f7;
+  font-weight: 700;
+}
+
+.assist-detail-list li.assist-detail-pruned {
+  color: #88a7ad;
+}
+
+.assist-detail-list li.assist-detail-pruned b {
+  color: #9ab8be;
+}
+
+/* 一手ごとの判定：ヘッダーを隠さない位置（手番帯の右端など）に静かに出て消える */
 .assist-toast {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
   left: 50%;
   max-width: calc(100vw - 24px);
   overflow: hidden;
   text-overflow: ellipsis;
   transform: translateX(-50%);
-  padding: 6px 16px;
+  padding: 4px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(217, 180, 95, 0.55);
-  background: rgba(24, 19, 14, 0.96);
-  color: #f4ead6;
-  font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif;
-  font-size: 13px;
+  border: 1px solid rgba(94, 234, 212, 0.45);
+  background: rgba(11, 32, 37, 0.96);
+  color: #f2f7f7;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   animation: assist-toast 3.2s ease forwards;
 }
-.assist-toast[data-grade="最善"] { color: #f5dfa3; border-color: #d9b45f; }
-.assist-toast[data-grade="好手"] { color: #f4ead6; border-color: rgba(217, 180, 95, 0.45); }
-.assist-toast[data-grade="疑問手"] { color: #f0b860; border-color: rgba(240, 184, 96, 0.65); }
-.assist-toast[data-grade="悪手"] { color: #f28a97; border-color: rgba(184, 51, 73, 0.85); }
+.assist-toast[data-grade="最善"] { color: #5eead4; border-color: #2dd4bf; }
+.assist-toast[data-grade="好手"] { color: #f2f7f7; border-color: rgba(180, 225, 230, 0.38); }
+.assist-toast[data-grade="疑問手"] { color: #fbbf24; border-color: rgba(251, 191, 36, 0.6); }
+.assist-toast[data-grade="悪手"] { color: #fb8b7e; border-color: rgba(251, 139, 126, 0.72); }
 @keyframes assist-toast {
   0% { opacity: 0; }
   8% { opacity: 1; }
@@ -148,23 +294,23 @@
   align-items: center;
   justify-content: center;
   padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
-  background: rgba(25, 23, 21, 0.84);
+  background: rgba(5, 14, 17, 0.84);
 }
 .assist-review {
   width: min(520px, 100%);
   max-height: 100%;
   overflow: auto;
   padding: 16px 18px 18px;
-  border: 1px solid #A39787;
-  border-radius: 10px;
-  background: #302B26;
-  color: #F7F2E9;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(180, 225, 230, 0.18);
+  border-radius: 12px;
+  background: #122d33;
+  color: #f2f7f7;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 .assist-review header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .assist-review header button { min-height: 40px; padding: 0 14px; font-size: 13px; }
-.assist-review h2 { margin: 0; font-family: 'Shippori Mincho B1', 'Noto Serif JP', serif; font-size: 20px; color: #F7F2E9; }
-.assist-review h3 { margin: 16px 0 6px; font-size: 14px; color: #D6C9B8; }
+.assist-review h2 { margin: 0; font-size: 19px; color: #f2f7f7; }
+.assist-review h3 { margin: 16px 0 6px; font-size: 14px; color: #9ab8be; }
 .assist-review-counts { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 .assist-review-counts span {
   display: inline-flex;
@@ -172,40 +318,41 @@
   gap: 6px;
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid #A39787;
-  background: #24211E;
+  border: 1px solid rgba(180, 225, 230, 0.16);
+  background: #0d2429;
   font-size: 12px;
-  color: #D6C9B8;
+  color: #9ab8be;
 }
-.assist-review-counts b { font-size: 15px; color: #F7F2E9; }
-.assist-review-counts [data-grade="疑問手"] b { color: #F0AC76; }
-.assist-review-counts [data-grade="悪手"] b { color: #E88997; }
+.assist-review-counts b { font-size: 15px; color: #f2f7f7; }
+.assist-review-counts [data-grade="最善"] b { color: #5eead4; }
+.assist-review-counts [data-grade="疑問手"] b { color: #fbbf24; }
+.assist-review-counts [data-grade="悪手"] b { color: #fb8b7e; }
 .assist-chart { margin: 12px 0 0; }
-.assist-chart figcaption { font-size: 11px; color: #D6C9B8; margin-bottom: 4px; }
-.assist-chart svg { width: 100%; height: auto; display: block; background: #24211E; border-radius: 6px; }
-.assist-chart-grid { stroke: rgba(163, 151, 135, 0.25); stroke-width: 1; }
-.assist-chart-round { stroke: rgba(163, 151, 135, 0.35); stroke-width: 1; }
-.assist-chart-label { fill: #D6C9B8; font-size: 8px; }
-.assist-chart-no { fill: #211A12; font-size: 7px; font-weight: 800; }
-.assist-chart-line { fill: none; stroke: #E3BF79; stroke-width: 2; stroke-linejoin: round; }
-.assist-chart circle[data-grade="疑問手"] { fill: #F0AC76; }
-.assist-chart circle[data-grade="悪手"] { fill: #E88997; }
+.assist-chart figcaption { font-size: 11px; color: #9ab8be; margin-bottom: 4px; }
+.assist-chart svg { width: 100%; height: auto; display: block; background: #0d2429; border-radius: 6px; }
+.assist-chart-grid { stroke: rgba(180, 225, 230, 0.16); stroke-width: 1; }
+.assist-chart-round { stroke: rgba(180, 225, 230, 0.24); stroke-width: 1; }
+.assist-chart-label { fill: #9ab8be; font-size: 8px; }
+.assist-chart-no { fill: #062421; font-size: 7px; font-weight: 800; }
+.assist-chart-line { fill: none; stroke: #5eead4; stroke-width: 2; stroke-linejoin: round; }
+.assist-chart circle[data-grade="疑問手"] { fill: #fbbf24; }
+.assist-chart circle[data-grade="悪手"] { fill: #fb8b7e; }
 .assist-mistakes { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .assist-mistakes li {
   padding: 10px 12px;
-  border: 1px solid #A39787;
+  border: 1px solid rgba(180, 225, 230, 0.14);
   border-radius: 8px;
-  background: #24211E;
+  background: #0d2429;
 }
-.assist-mistake-head { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #D6C9B8; }
-.assist-mistake-head span { padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; color: #211A12; }
-.assist-mistake-head [data-grade="疑問手"] { background: #F0AC76; }
-.assist-mistake-head [data-grade="悪手"] { background: #E88997; }
+.assist-mistake-head { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #9ab8be; }
+.assist-mistake-head span { padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; color: #062421; }
+.assist-mistake-head [data-grade="疑問手"] { background: #fbbf24; }
+.assist-mistake-head [data-grade="悪手"] { background: #fb8b7e; }
 .assist-mistakes dl { margin: 0; display: grid; gap: 4px; }
 .assist-mistakes dl > div { display: grid; grid-template-columns: 56px 1fr; gap: 8px; font-size: 13px; }
-.assist-mistakes dt { color: #D6C9B8; font-size: 12px; }
+.assist-mistakes dt { color: #9ab8be; font-size: 12px; }
 .assist-mistakes dd { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
-.assist-mistakes dd small { color: #D6C9B8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.assist-mistakes dd small { color: #9ab8be; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .assist-mistakes button { margin-top: 8px; min-height: 40px; width: 100%; font-size: 13px; font-weight: 700; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -218,34 +365,20 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #E88997;
-  color: #211A12;
+  background: #fb8b7e;
+  color: #062421;
   font-style: normal;
   font-size: 11px;
   font-weight: 800;
 }
-.assist-mistake-loss { margin-left: auto; color: #E88997; font-size: 13px; font-variant-numeric: tabular-nums; }
+.assist-mistake-loss { margin-left: auto; color: #fb8b7e; font-size: 13px; font-variant-numeric: tabular-nums; }
 
-/* 横持ちスマホ：カードが小さいので推奨マークもコンパクトに */
+/* 横持ちスマホ：固定高 26px でコンパクトな1行に */
 @media (orientation: landscape) and (max-height: 500px) {
-  .assist-badge { width: 16px; height: 16px; font-size: 10px; }
-  .assist-hint-bar { min-height: 24px; padding: 2px 8px; font-size: 11px; }
-  .assist-hint-sub { font-size: 10.5px; }
+  .assist-badge { width: 15px; height: 15px; font-size: 9px; }
+  .assist-hint-bar { height: 26px; min-height: 26px; max-height: 26px; padding: 0 8px; font-size: 11px; }
+  .assist-hint-tag { height: 17px; padding: 0 5px; font-size: 10px; }
+  .assist-hint-more { font-size: 10.5px; }
 }
 
-.assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #D6C9B8; }
-
-/* メセナの先読み：推奨（1行目）・選び方（2行目）・ほかの候補（3行目）。数字の取り違えを防ぐため折り返して並べる */
-.assist-hint-bar.assist-hint-mecenat {
-  flex-wrap: wrap;
-  white-space: normal;
-  row-gap: 2px;
-  overflow-x: visible;
-}
-.assist-hint-mecenat .assist-hint-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
-.assist-mecenat-stat { white-space: nowrap; }
-.assist-mecenat-estimate small { margin-left: 1px; font-size: 11px; color: #d9c9a8; }
-.assist-hint-mecenat .assist-mecenat-reason { flex-basis: 100%; margin-left: 0; padding-left: 0; border-left: none; font-size: 11px; color: #d9c9a8; }
-.assist-mecenat-others { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; color: #e6dac4; }
-.assist-mecenat-other { white-space: nowrap; }
-.assist-mecenat-pruned { color: #a89c88; }
+.assist-note { margin: 6px 0 0; font-size: 11px; line-height: 1.5; color: #9ab8be; }

@@ -142,7 +142,36 @@ function uniqueTopMoves(assist: AssistState) {
     return { current, names, top };
 }
 
+type ToastAnchor = { top: number; right: number; maxWidth: number } | { top: number; center: true };
+
+function computeToastAnchor(): ToastAnchor | null {
+    const turnStrip = document.querySelector('.ph-turn-strip');
+    if (turnStrip) {
+        const rect = turnStrip.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+            const turnPill = turnStrip.querySelector('.ph-turn')?.getBoundingClientRect();
+            const usedLeft = turnPill ? Math.max(0, turnPill.right - rect.left) : 0;
+            return {
+                top: Math.round(rect.top + rect.height / 2),
+                right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+                maxWidth: Math.max(130, Math.round(rect.width - usedLeft - 8)),
+            };
+        }
+    }
+    const header = document.querySelector('.ph-topbar, .game-header, .public-top-bar');
+    if (header) {
+        const rect = header.getBoundingClientRect();
+        if (rect.height > 0) return { top: Math.round(rect.bottom + 8), center: true };
+    }
+    return null;
+}
+
 export function AssistHintBar({ assist }: { assist: AssistState }) {
+    const [showDetail, setShowDetail] = useState(false);
+    useEffect(() => {
+        setShowDetail(false);
+    }, [assist.position, assist.humanTurn]);
+
     if (!assist.enabled) return null;
     const { current, names, top } = uniqueTopMoves(assist);
     if (!assist.humanTurn) {
@@ -157,7 +186,7 @@ export function AssistHintBar({ assist }: { assist: AssistState }) {
         return (
             <div className="assist-hint-bar assist-hint-idle" aria-live="polite">
                 <span className="assist-hint-tag">Garnet</span>
-                <span className="assist-hint-main">おすすめの候補を計算しています…</span>
+                <span className="assist-hint-main">候補を計算中…</span>
             </div>
         );
     }
@@ -186,21 +215,64 @@ export function AssistHintBar({ assist }: { assist: AssistState }) {
         : `${leadName} · 1位見込み ${pct(lead.win)} · ${flat ? marginText(lead.margin) : `平均${lead.rank !== null ? `${lead.rank.toFixed(1)}位` : '—'}`}`;
 
     return (
-        <div className="assist-hint-bar" role="status" aria-live="polite">
-            <span className="assist-hint-tag">推奨</span>
-            <span className="assist-hint-main">{detail}</span>
-            {ties.length > 0 && (
-                <span className="assist-hint-sub">互角: {ties.join(' / ')}</span>
+        <>
+            <button
+                type="button"
+                className="assist-hint-bar assist-hint-interactive"
+                aria-haspopup="dialog"
+                aria-expanded={showDetail}
+                onClick={() => setShowDetail(true)}
+            >
+                <span className="assist-hint-tag">推奨</span>
+                <span className="assist-hint-main">{detail}</span>
+                <span className="assist-hint-more" aria-hidden="true">詳細 ▸</span>
+            </button>
+            {showDetail && createPortal(
+                <div className="assist-detail-backdrop" onClick={() => setShowDetail(false)}>
+                    <section className="assist-detail-sheet" role="dialog" aria-modal="true" aria-label="AI先読みの詳細" onClick={e => e.stopPropagation()}>
+                        <header>
+                            <h2>AI先読みの詳細</h2>
+                            <button type="button" className="btn-ghost" onClick={() => setShowDetail(false)}>閉じる</button>
+                        </header>
+                        <div className="assist-detail-lead">
+                            <span className="assist-hint-tag">推奨</span>
+                            <b>{leadName}</b>
+                            {searched ? (
+                                <>
+                                    <span className="assist-detail-stat">1位見込み {pct(lead.win)}</span>
+                                    <span className="assist-detail-stat">{flat ? marginText(lead.margin) : `平均${lead.rank !== null ? `${lead.rank.toFixed(1)}位` : '—'}`}</span>
+                                </>
+                            ) : (
+                                <span className="assist-detail-stat">候補度 {pct(lead.policy)}（計算中）</span>
+                            )}
+                        </div>
+                        {ties.length > 0 && <p className="assist-detail-reason">互角: {ties.join(' / ')}</p>}
+                        {ties.length === 0 && runnerUp && <p className="assist-detail-reason">次点: {runnerUp.name}（−{runnerUp.loss.toFixed(1)}位）</p>}
+                        {top.length > 1 && (
+                            <ul className="assist-detail-list">
+                                {top.slice(1).map(m => (
+                                    <li key={m.index}>
+                                        <b>{shortName(names[m.index] ?? '')}</b>
+                                        <span>
+                                            {m.win !== null
+                                                ? `1位見込み ${pct(m.win)} · 平均${m.rank !== null ? `${m.rank.toFixed(1)}位` : '—'}`
+                                                : `候補度 ${pct(m.policy)}`}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                </div>,
+                document.body,
             )}
-            {ties.length === 0 && runnerUp && (
-                <span className="assist-hint-sub">次点: {runnerUp.name}（−{runnerUp.loss.toFixed(1)}位）</span>
-            )}
-        </div>
+        </>
     );
 }
 
 export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) {
     const [badges, setBadges] = useState<Badge[]>([]);
+    const [toastAnchor, setToastAnchor] = useState<ToastAnchor | null>(null);
     const current = assist.humanTurn ? assist.results[assist.position] : undefined;
     const ranked = useMemo(() => current ? rankMoves(current) : [], [current]);
     // 同じ名前の職場（大工が2つ等）は同じ手なので1つにまとめる
@@ -214,6 +286,14 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
             return true;
         }).slice(0, 1);
     }, [ranked, assist.labels, assist.position]);
+
+    useEffect(() => {
+        if (!assist.toast) { setToastAnchor(null); return; }
+        const update = () => setToastAnchor(computeToastAnchor());
+        update();
+        window.addEventListener('resize', update, { passive: true });
+        return () => window.removeEventListener('resize', update);
+    }, [assist.toast]);
 
     // 推奨1番手だけ、カード外枠の左上角に小さなマークを貼る（絵柄に重ねない）
     useEffect(() => {
@@ -256,15 +336,20 @@ export function AssistHud({ assist, G }: { assist: AssistState; G: GameState }) 
     const toast = assist.toast;
     // どの手の判定かを必ず添える（判定は少し遅れて出るので、次の場面の札と取り違えないように）
     const gradeText = (p: number, g: GradeInfo) => {
-        const name = assist.labels[p]?.[g.chosen];
+        const name = assist.labels[p]?.[g.chosen]?.replace(/に置く$/, '');
         const head = name ? `${name}：` : '';
-        return g.grade === '最善' || g.grade === '好手' ? `${head}${g.grade}` : `${head}${g.grade}（${g.lossRank.toFixed(1)}位下がる）`;
+        return g.grade === '最善' || g.grade === '好手' ? `${head}${g.grade}` : `${head}${g.grade}（-${g.lossRank.toFixed(1)}位）`;
     };
+    const toastStyle: React.CSSProperties | undefined = toastAnchor
+        ? ('center' in toastAnchor
+            ? { top: toastAnchor.top }
+            : { top: toastAnchor.top, left: 'auto', right: toastAnchor.right, transform: 'translateY(-50%)', maxWidth: toastAnchor.maxWidth })
+        : undefined;
 
     return createPortal(
         <div className="assist-root">
             {toast && (
-                <div key={toast.key} className="assist-toast" data-grade={toast.grade.grade} role="status">
+                <div key={toast.key} className="assist-toast" data-grade={toast.grade.grade} role="status" style={toastStyle}>
                     {gradeText(toast.position, toast.grade)}
                 </div>
             )}

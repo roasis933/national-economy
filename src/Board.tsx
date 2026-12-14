@@ -583,30 +583,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
         }
         const el = workplacesAreaRef.current;
         if (!el) return;
-        // 列の数：職場が全部スクロールなしで収まる、いちばん少ない列（3〜5列）。収まらなければ5列でスクロール
-        const fitColumns = () => {
-            // 操作の案内が出ているあいだはステージが縮むが、列は変えない（カードの大きさが急に変わらないように）
-            if (el.closest('.game-layout')?.querySelector('.inline-info-bar, .buildings-info-bar')) return;
-            const cards = [...el.querySelectorAll<HTMLElement>('.workplace-card, .building-card-in-field')]
-                .filter(card => card.offsetParent !== null && !card.parentElement?.closest('.workplace-card, .building-card-in-field'));
-            const style = getComputedStyle(el);
-            const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-            const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-            const gapX = parseFloat(style.columnGap) || 7;
-            const gapY = parseFloat(style.rowGap) || 9;
-            const width = el.clientWidth - padX;
-            const height = el.clientHeight - padY;
-            let cols = 5;
-            for (const c of [3, 4, 5]) {
-                const cardH = (width - gapX * (c - 1)) / c * 88 / 57;
-                const rows = Math.ceil(cards.length / c);
-                // 下の余白（8px）に少しかかるのは許す
-                if (rows * cardH + (rows - 1) * gapY <= height + 6) { cols = c; break; }
-            }
-            if (el.style.getPropertyValue('--ph-p-cols') !== String(cols)) el.style.setProperty('--ph-p-cols', String(cols));
-        };
+        // 縦向きは幅基準の4列固定（手番・建物・ヒントでカードサイズが跳ねない）。後半はトレイ内スクロールで全て届く。
         const update = () => {
-            fitColumns();
             const hasMore = el.scrollHeight > el.clientHeight + 2 && (el.scrollTop + el.clientHeight < el.scrollHeight - 2);
             setWorkplacesHasMoreBelow(prev => (prev === hasMore ? prev : hasMore));
         };
@@ -622,7 +600,6 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             window.removeEventListener('resize', update);
             ro?.disconnect();
             mo?.disconnect();
-            el.style.removeProperty('--ph-p-cols');
         };
     }, [isPortraitPhone, rawG.publicWorkplaces.length, rawG.round, rawG.phase]);
 
@@ -3856,7 +3833,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
 
                                 // スマホ横向き：手札は重ねて扇形。入る幅に合わせて重なりを深くする（左上のコストは必ず見える幅を残す）
                                 // 中段（公共職場）の高さが固定なので、手札の高さもラウンドを通して一定かつ見切れないサイズに収める
-                                const phoneHandH = Math.max(88, Math.min(134, containerSize.h - 4));
+                                const phoneHandH = Math.max(88, Math.min(isPortraitPhone ? 156 : 134, containerSize.h - 4));
                                 const phoneHandW = Math.round(phoneHandH * 57 / 88);
                                 const phoneStep = visibleCards.length <= 1 ? phoneHandW
                                     : Math.max(24, Math.min(phoneHandW + 2, (containerSize.w - phoneHandW - 4) / (visibleCards.length - 1)));

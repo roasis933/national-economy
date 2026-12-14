@@ -160,8 +160,13 @@ const withinNoise = (r: MecenatAssistResult, i: number) => {
     return loss === null || loss <= Math.max(0.08, 2 * (r.lossSe[i] ?? Infinity));
 };
 
-/** 職場トレイの下のヒント行 */
+/** 職場トレイの下のヒント行（固定高1行。タップで詳細シートを開く） */
 export function MecenatHintBar({ assist }: { assist: MecenatAssistState }) {
+    const [showDetail, setShowDetail] = useState(false);
+    useEffect(() => {
+        setShowDetail(false);
+    }, [assist.position, assist.humanTurn]);
+
     if (!assist.enabled) return null;
     const idle = (main: string, tag = 'Bronze') => (
         <div className="assist-hint-bar assist-hint-idle assist-hint-mecenat" role="status" aria-live="polite">
@@ -173,10 +178,10 @@ export function MecenatHintBar({ assist }: { assist: MecenatAssistState }) {
     const r = assist.results[assist.position];
     const names = assist.labels[assist.position] ?? [];
     if (assist.failed || assist.errors[assist.position] || r?.error || r?.fallback) return idle('この場面は先読みできませんでした', '先読みなし');
-    if (assist.phase !== 'work') return idle('先読みは労働フェーズ（ワーカーを置く場面）だけです', '先読みなし');
-    if (!r) return idle('先読みの準備をしています…', '先読み');
-    if (!r.searched) return idle('置ける場所が1つだけなので、先読みしません', '先読みなし');
-    if (!r.complete || r.best === null) return idle(`先読みしています…（${r.worlds}/${r.target} 世界）`, '先読み');
+    if (assist.phase !== 'work') return idle('先読みは労働フェーズのみ', '先読みなし');
+    if (!r) return idle('先読みの準備中…', '先読み');
+    if (!r.searched) return idle('選択肢が1つのため先読みなし', '先読みなし');
+    if (!r.complete || r.best === null) return idle(`先読み中…（${r.worlds}/${r.target} 世界）`, '先読み');
 
     const { views, outside } = mecenatCandidateViews(r, names);
     const best = r.best;
@@ -187,41 +192,100 @@ export function MecenatHintBar({ assist }: { assist: MecenatAssistState }) {
         : 'Bronze の第一候補（ほかの手は、はっきりとは上回らず）';
     const others = views.filter(v => v.kind !== 'best');
     return (
-        <div className="assist-hint-bar assist-hint-mecenat" role="status" aria-live="polite">
-            <span className="assist-hint-tag">推奨</span>
-            <span className="assist-hint-main">
-                <b>{leadName}</b>
-                <span className="assist-mecenat-stat">平均{rankText(r.rank[best])}</span>
-                <span className="assist-mecenat-stat assist-mecenat-estimate">1位の見込み {pct(r.win[best])}<small>（{r.n[best]}世界の見積もり）</small></span>
-            </span>
-            <span className="assist-hint-sub assist-mecenat-reason">{reason}</span>
-            {(others.length > 0 || outside > 0) && (
-                <span className="assist-mecenat-others">
-                    {others.map(v => v.kind === 'full' ? (
-                        <span key={v.index} className="assist-mecenat-other">
-                            {shortName(names[v.index] ?? '')} 平均{rankText(r.rank[v.index])}
-                            {withinNoise(r, v.index) ? '（推奨との差はぶれの範囲）' : `（推奨より${(r.loss[v.index] ?? 0).toFixed(1)}位下）`}
-                        </span>
-                    ) : (
-                        <span key={v.index} className="assist-mecenat-other assist-mecenat-pruned"
-                            title="先読みの途中で、Bronze の第一候補を上回らないと分かったので打ち切った手">
-                            {shortName(names[v.index] ?? '')}：途中で打ち切り（{v.kind === 'pruned' ? v.n : 0}世界）
-                        </span>
-                    ))}
-                    {outside > 0 && <span className="assist-mecenat-other assist-mecenat-pruned">ほか{outside}手は先読みの対象外</span>}
+        <>
+            <button
+                type="button"
+                className="assist-hint-bar assist-hint-mecenat assist-hint-interactive"
+                aria-haspopup="dialog"
+                aria-expanded={showDetail}
+                onClick={() => setShowDetail(true)}
+            >
+                <span className="assist-hint-tag">推奨</span>
+                <span className="assist-hint-main">
+                    <b>{leadName}</b> · 平均{rankText(r.rank[best])} · 1位 {pct(r.win[best])}
                 </span>
+                <span className="assist-hint-more" aria-hidden="true">詳細 ▸</span>
+            </button>
+            {showDetail && createPortal(
+                <div className="assist-detail-backdrop" onClick={() => setShowDetail(false)}>
+                    <section className="assist-detail-sheet" role="dialog" aria-modal="true" aria-label="AI先読みの詳細" onClick={e => e.stopPropagation()}>
+                        <header>
+                            <h2>AI先読みの詳細</h2>
+                            <button type="button" className="btn-ghost" onClick={() => setShowDetail(false)}>閉じる</button>
+                        </header>
+                        <div className="assist-detail-lead">
+                            <span className="assist-hint-tag">推奨</span>
+                            <b>{leadName}</b>
+                            <span className="assist-detail-stat">平均{rankText(r.rank[best])}</span>
+                            <span className="assist-detail-stat">1位の見込み {pct(r.win[best])}（{r.n[best]}世界の見積もり）</span>
+                        </div>
+                        <p className="assist-detail-reason">{reason}</p>
+                        {(others.length > 0 || outside > 0) && (
+                            <ul className="assist-detail-list">
+                                {others.map(v => v.kind === 'full' ? (
+                                    <li key={v.index}>
+                                        <b>{shortName(names[v.index] ?? '')}</b>
+                                        <span>
+                                            平均{rankText(r.rank[v.index])}
+                                            {withinNoise(r, v.index) ? '（推奨との差はぶれの範囲）' : `（推奨より${(r.loss[v.index] ?? 0).toFixed(1)}位下）`}
+                                        </span>
+                                    </li>
+                                ) : (
+                                    <li key={v.index} className="assist-detail-pruned">
+                                        <b>{shortName(names[v.index] ?? '')}</b>
+                                        <span>途中で打ち切り（{v.kind === 'pruned' ? v.n : 0}世界）</span>
+                                    </li>
+                                ))}
+                                {outside > 0 && <li className="assist-detail-pruned"><span>ほか{outside}手は先読みの対象外</span></li>}
+                            </ul>
+                        )}
+                    </section>
+                </div>,
+                document.body,
             )}
-        </div>
+        </>
     );
 }
 
 type Badge = { key: string; left: number; top: number; label: string };
+type ToastAnchor = { top: number; right: number; maxWidth: number } | { top: number; center: true };
+
+function computeToastAnchor(): ToastAnchor | null {
+    const turnStrip = document.querySelector('.ph-turn-strip');
+    if (turnStrip) {
+        const rect = turnStrip.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+            const turnPill = turnStrip.querySelector('.ph-turn')?.getBoundingClientRect();
+            const usedLeft = turnPill ? Math.max(0, turnPill.right - rect.left) : 0;
+            return {
+                top: Math.round(rect.top + rect.height / 2),
+                right: Math.max(8, Math.round(window.innerWidth - rect.right)),
+                maxWidth: Math.max(130, Math.round(rect.width - usedLeft - 8)),
+            };
+        }
+    }
+    const header = document.querySelector('.ph-topbar, .game-header, .public-top-bar');
+    if (header) {
+        const rect = header.getBoundingClientRect();
+        if (rect.height > 0) return { top: Math.round(rect.bottom + 8), center: true };
+    }
+    return null;
+}
 
 /** 推奨の手の外枠に小さな印を貼り、打った手の判定を短く知らせる */
 export function MecenatAssistHud({ assist, G }: { assist: MecenatAssistState; G: GameState }) {
     const [badges, setBadges] = useState<Badge[]>([]);
+    const [toastAnchor, setToastAnchor] = useState<ToastAnchor | null>(null);
     const current = assist.humanTurn && assist.phase === 'work' ? assist.results[assist.position] : undefined;
     const best = current?.searched && current.complete && !current.fallback && !current.error ? current.best : null;
+
+    useEffect(() => {
+        if (!assist.toast) { setToastAnchor(null); return; }
+        const update = () => setToastAnchor(computeToastAnchor());
+        update();
+        window.addEventListener('resize', update, { passive: true });
+        return () => window.removeEventListener('resize', update);
+    }, [assist.toast]);
 
     useEffect(() => {
         let frame = 0;
@@ -260,13 +324,18 @@ export function MecenatAssistHud({ assist, G }: { assist: MecenatAssistState; G:
     const toast = assist.toast;
     const gradeText = (p: number, g: GradeInfo) => {
         const name = assist.labels[p]?.[g.chosen];
-        const head = name ? `${name}：` : '';
-        return g.grade === '最善' || g.grade === '好手' ? `${head}${g.grade}` : `${head}${g.grade}（${g.lossRank.toFixed(1)}位下がる）`;
+        const head = name ? `${shortName(name)}：` : '';
+        return g.grade === '最善' || g.grade === '好手' ? `${head}${g.grade}` : `${head}${g.grade}（-${g.lossRank.toFixed(1)}位）`;
     };
+    const toastStyle: React.CSSProperties | undefined = toastAnchor
+        ? ('center' in toastAnchor
+            ? { top: toastAnchor.top }
+            : { top: toastAnchor.top, left: 'auto', right: toastAnchor.right, transform: 'translateY(-50%)', maxWidth: toastAnchor.maxWidth })
+        : undefined;
     return createPortal(
         <div className="assist-root">
             {toast && (
-                <div key={toast.key} className="assist-toast" data-grade={toast.grade.grade} role="status">
+                <div key={toast.key} className="assist-toast" data-grade={toast.grade.grade} role="status" style={toastStyle}>
                     {gradeText(toast.position, toast.grade)}
                 </div>
             )}

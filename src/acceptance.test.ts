@@ -492,7 +492,15 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     const tray = page.locator('.workplaces-area');
     expect(await tray.locator('.workplace-card').first().evaluate(el => getComputedStyle(el).touchAction)).toBe('pan-y');
     const handBox = (await page.locator('.my-hand-section').boundingBox())!;
-    expect(handBox.height).toBeLessThanOrEqual(130);
+    expect(handBox.height).toBeGreaterThanOrEqual(136);
+    expect(handBox.height).toBeLessThanOrEqual(170);
+    expect(handBox.y + handBox.height).toBeGreaterThanOrEqual(874 - 20);
+    const firstRowCols = await tray.evaluate(el => {
+        const cards = [...el.querySelectorAll<HTMLElement>('.workplace-card, .building-card-in-field')].filter(c => c.offsetParent !== null);
+        const y0 = cards[0]?.getBoundingClientRect().y ?? 0;
+        return cards.filter(c => Math.abs(c.getBoundingClientRect().y - y0) < 4).length;
+    });
+    expect(firstRowCols).toBe(4);
 
     await page.locator('[data-workplace-id="carpenter"]').tap();
     await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
@@ -505,6 +513,75 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     expect(barBox.x + barBox.width).toBeGreaterThanOrEqual(402 - 12);
     expect(barBox.y + barBox.height).toBeLessThanOrEqual(buildingsBox.y + 1);
     expect(barBox.y).toBeGreaterThanOrEqual(trayBox.y + trayBox.height - 1);
+});
+
+test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場4列とカード寸法が跳ねず、1行ヒントはタップで詳細、判定はヘッダーに重ならない', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.addInitScript(() => {
+        const randomValues = crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues = array => {
+            if (array instanceof Uint32Array && array.length === 1) { array[0] = 7; return array; }
+            return randomValues(array);
+        };
+    });
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: 'Mécénat（メセナ）' }).tap();
+    await page.getByRole('button', { name: /Bronze/ }).tap();
+    await page.getByRole('button', { name: 'オン', exact: true }).tap();
+    await page.locator('input[type="range"]').first().fill('1500');
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 20_000 });
+
+    const snap = () => page.evaluate(() => {
+        const cards = [...document.querySelectorAll<HTMLElement>('.workplaces-area .workplace-card, .workplaces-area .building-card-in-field')]
+            .filter(el => el.offsetParent !== null);
+        const r0 = cards[0]!.getBoundingClientRect();
+        const cols = cards.filter(c => Math.abs(c.getBoundingClientRect().y - r0.y) < 4).length;
+        const hint = document.querySelector('.assist-hint-bar')!.getBoundingClientRect();
+        const layout = document.querySelector('.game-layout')!.getBoundingClientRect();
+        return {
+            cols,
+            cardW: Math.round(r0.width * 10) / 10,
+            cardH: Math.round(r0.height * 10) / 10,
+            hintH: Math.round(hint.height * 10) / 10,
+            layoutBottom: Math.round(layout.bottom),
+            bodyBg: getComputedStyle(document.body).backgroundColor,
+            layoutBg: getComputedStyle(document.querySelector('.game-layout')!).backgroundColor,
+        };
+    });
+
+    // 相手の手番
+    const opp = await snap();
+    expect(opp.cols).toBe(4);
+    expect(opp.hintH).toBe(32);
+    expect(opp.layoutBottom).toBe(874);
+    expect(opp.bodyBg).toBe(opp.layoutBg);
+
+    // 自分の手番＆推奨確定
+    await expect(page.locator('.ph-turn')).toContainText('あなたの番', { timeout: 30_000 });
+    await expect(page.locator('.assist-hint-bar')).toContainText('推奨', { timeout: 45_000 });
+    const mine = await snap();
+    expect(mine.cols).toBe(4);
+    expect(mine.cardW).toBe(opp.cardW);
+    expect(mine.cardH).toBe(opp.cardH);
+    expect(mine.hintH).toBe(opp.hintH);
+
+    // タップで詳細シートが開き、閉じられる
+    await page.locator('.assist-hint-bar').tap();
+    const detail = page.getByRole('dialog', { name: 'AI先読みの詳細' });
+    await expect(detail).toBeVisible();
+    await detail.getByRole('button', { name: '閉じる', exact: true }).tap();
+    await expect(detail).toHaveCount(0);
+
+    // 着手後の判定トーストはヘッダー（.ph-topbar）に重ならない
+    await page.locator('[data-workplace-id="mine"]').tap();
+    await page.getByRole('button', { name: 'ここに置く', exact: true }).tap();
+    const toast = page.locator('.assist-toast');
+    await expect(toast).toBeVisible({ timeout: 30_000 });
+    const toastBox = (await toast.boundingBox())!;
+    const topbarBox = (await page.locator('.ph-topbar').boundingBox())!;
+    expect(toastBox.y).toBeGreaterThanOrEqual(topbarBox.y + topbarBox.height);
 });
 
 test('@landscape-phone 上達モード：候補手の勝率がカードの札に常に出て、選んだ手が判定される', async ({ page }) => {
@@ -529,5 +606,9 @@ test('@landscape-phone 上達モード：候補手の勝率がカードの札に
         await expect(page.locator('.assist-badge')).toHaveCount(0);
         await place.tap();
     }
-    await expect(page.locator('.assist-toast')).toHaveText(/最善|好手/, { timeout: 30_000 });
+    const toast = page.locator('.assist-toast');
+    await expect(toast).toHaveText(/最善|好手/, { timeout: 30_000 });
+    const toastBox = (await toast.boundingBox())!;
+    const topbarBox = (await page.locator('.ph-topbar').boundingBox())!;
+    expect(toastBox.y).toBeGreaterThanOrEqual(topbarBox.y + topbarBox.height);
 });
