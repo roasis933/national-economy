@@ -2294,7 +2294,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
             dualConstruction: G.buildState?.action === 'mc_earth_construction' ? '🏗️ 地球建設' : '🏗️ 二胡市建設',
         };
         return (
-            <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 'var(--app-h, 100vh)', padding: 16 }}>
+            <div className="game-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: 16 }}>
                 <div className="glass-card animate-slide-up" style={{ padding: 40, maxWidth: 420, width: '100%', textAlign: 'center' }}>
                     <div style={{ fontSize: 'var(--fs-icon)', marginBottom: 16, animation: 'pulse 2s ease-in-out infinite' }}>⏳</div>
                     <h2 style={{ fontSize: 'var(--fs-4xl)', fontWeight: 700, color: 'var(--gold)', marginBottom: 8 }}>{playerName(G.activePlayer)} が操作中...</h2>

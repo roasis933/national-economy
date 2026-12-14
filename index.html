@@ -47,66 +47,36 @@
           if (event.touches.length > 1) event.preventDefault();
         }, { passive: false });
       })();
-      // ホーム画面に追加して開いた iPhone では、時計の裏まで広げる設定のせいで、ページの高さ（100dvh や
-      // 画面の下端に固定した層）が時計の帯の分だけ短くなり、下に帯が残る。画面の本当の高さを測り、
-      // 足りないときだけ --app-h（本当の高さ）と --app-gap（固定した層の下端から本当の下端まで）を入れる。
-      // ?vp=1 を付けると、測った値を画面の左上に出す（実機で確かめる用）。?vp-force=高さ は試験用。
+      // ?vp=1 を付けて開くと、画面の高さの測った値を左上に出す（ホーム画面のアプリの下の帯を実機で調べる用）。
       (() => {
+        if (!new URLSearchParams(location.search).has('vp')) return;
         const root = document.documentElement;
-        const params = new URLSearchParams(location.search);
-        const forced = Number(params.get('vp-force')) || 0;
-        if (!forced && navigator.standalone !== true && !params.has('vp')) return;
         const measure = (css) => {
           const el = document.createElement('div');
           el.style.cssText = 'position:fixed;left:0;width:0;visibility:hidden;pointer-events:none;' + css;
           root.appendChild(el);
           const style = getComputedStyle(el);
-          const rect = el.getBoundingClientRect();
+          const height = el.getBoundingClientRect().height;
           el.remove();
-          return { height: rect.height, style };
-        };
-        const values = () => {
-          const portrait = innerHeight >= innerWidth;
-          const screenH = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-          const insets = measure('top:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)').style;
-          return {
-            standalone: navigator.standalone, displayMode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser',
-            innerHeight, innerWidth, visual: window.visualViewport ? Math.round(visualViewport.height) : null,
-            client: root.clientHeight, screenH, screen: `${screen.width}x${screen.height}`,
-            layout: measure('top:0;bottom:0').height, vh: measure('top:0;height:100vh').height,
-            dvh: measure('top:0;height:100dvh').height, lvh: measure('top:0;height:100lvh').height,
-            safe: ['top', 'right', 'bottom', 'left'].map(edge => insets.getPropertyValue(`padding-${edge}`)).join(' '),
-          };
+          return { height, style };
         };
         const update = () => {
-          const v = values();
-          const full = forced || (navigator.standalone === true ? v.screenH : 0);
-          const shortBy = full - Math.min(v.layout, v.dvh);
-          // 足りない分が時計の帯くらい（120px 未満）のときだけ直す。測り違いで大きく伸ばさない
-          if (shortBy > 1 && shortBy < 120) {
-            root.style.setProperty('--app-h', `${full}px`);
-            root.style.setProperty('--app-gap', `${Math.max(0, full - v.layout)}px`);
-            root.dataset.appFill = '';
-          } else {
-            root.style.removeProperty('--app-h');
-            root.style.removeProperty('--app-gap');
-            delete root.dataset.appFill;
-          }
-          if (params.has('vp')) {
-            const box = document.getElementById('vp-debug') || document.createElement('pre');
-            box.id = 'vp-debug';
-            box.style.cssText = 'position:fixed;left:4px;top:40px;z-index:2147483647;margin:0;padding:6px 8px;max-width:92vw;white-space:pre-wrap;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none';
-            box.textContent = Object.entries({ ...v, appH: root.style.getPropertyValue('--app-h') || '-', appGap: root.style.getPropertyValue('--app-gap') || '-' })
-              .map(([key, value]) => `${key}: ${value}`).join('\n');
-            if (document.body && !box.isConnected) document.body.appendChild(box);
-          }
+          const insets = measure('top:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)').style;
+          const values = {
+            standalone: navigator.standalone, displayMode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser',
+            innerHeight, innerWidth, screen: `${screen.width}x${screen.height}`, html: Math.round(root.getBoundingClientRect().height),
+            layout: measure('top:0;bottom:0').height, dvh: measure('top:0;height:100dvh').height, lvh: measure('top:0;height:100lvh').height,
+            safe: ['top', 'right', 'bottom', 'left'].map(edge => insets.getPropertyValue(`padding-${edge}`)).join(' '),
+          };
+          const box = document.getElementById('vp-debug') || document.createElement('pre');
+          box.id = 'vp-debug';
+          box.style.cssText = 'position:fixed;left:4px;top:40px;z-index:2147483647;margin:0;padding:6px 8px;white-space:pre-wrap;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.78);border-radius:6px;pointer-events:none';
+          box.textContent = Object.entries(values).map(([key, value]) => `${key}: ${value}`).join('\n');
+          if (document.body && !box.isConnected) document.body.appendChild(box);
         };
-        update();
-        addEventListener('DOMContentLoaded', update);
         addEventListener('load', update);
         addEventListener('resize', update);
         addEventListener('orientationchange', () => setTimeout(update, 300));
-        window.visualViewport?.addEventListener('resize', update);
       })();
     </script>
   </head>

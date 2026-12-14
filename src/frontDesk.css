@@ -12,7 +12,7 @@
     radial-gradient(ellipse 68% 72% at 50% 10%, rgba(45, 130, 140, 0.18), transparent 68%),
     var(--surface);
   font-family: 'Zen Kaku Gothic New', 'Noto Sans JP', system-ui, sans-serif;
-  height: var(--app-h, 100dvh);
+  height: 100dvh;
   overflow: auto;
   padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
 }
@@ -359,7 +359,7 @@
 .gallery-dialog {
   inset: 0;
   width: min(calc(100% - max(28px, env(safe-area-inset-left) + env(safe-area-inset-right))), 690px);
-  max-height: calc(var(--app-h, 100dvh) - max(22px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  max-height: calc(100dvh - max(22px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
   margin: auto;
   padding: 0;
   overflow: auto;

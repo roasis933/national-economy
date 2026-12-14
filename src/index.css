@@ -552,13 +552,17 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ホーム画面に追加して開いた iPhone では、ページの高さが上の時計の帯の分だけ短く計算され、下に帯が残る。
-   index.html が本当の高さを測ったとき（data-app-fill）だけ、画面いっぱいに広げる層を下の端まで伸ばす */
-html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist-root, .ne-settings-backdrop,
-  .ph-sheet-backdrop, .phone-design-office, .assist-detail-backdrop, .assist-review-backdrop,
-  .modal-overlay, .modal-backdrop, .card-preview-overlay, .rules-portrait) {
-  bottom: auto !important;
-  height: var(--app-h) !important;
+/* iOS 26 のホーム画面のアプリ（時計の裏まで広げる設定）は、ページの枠が時計の帯の高さの分だけ下で短くなる
+   （WebKit の不具合 301108）。文書を画面の高さまで伸ばすと枠も伸びる、という回避策（iOS 26.2 のシミュレーターで確認された例あり）。
+   効かない場合に備え、下に残る帯は各画面の下端の色にそろえる */
+@media (display-mode: standalone) {
+  html {
+    min-height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+  }
+}
+html:has(.title-frame-host),
+html:has(.title-frame-host) body {
+  background: #17140f;
 }
 
 * {
@@ -589,7 +593,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
     radial-gradient(ellipse at 20% 50%, rgba(212, 168, 83, 0.03) 0%, transparent 50%),
     radial-gradient(ellipse at 80% 20%, rgba(45, 212, 191, 0.02) 0%, transparent 50%),
     linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-primary) 100%);
-  min-height: var(--app-h, 100vh);
+  min-height: 100vh;
 }
 
 /* スチームパンクテーマ: タイトル画面背景 */
@@ -1491,7 +1495,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 /* --- アスペクト比固定ラッパー --- */
 .game-layout {
   width: 100vw;
-  height: var(--app-h, 100vh);
+  height: 100vh;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -3297,7 +3301,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 
 .card-preview-card {
   width: min(280px, 70vw);
-  max-height: calc(var(--app-h, 100vh) - 16px);
+  max-height: calc(100vh - 16px);
   border-radius: 12px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -3561,7 +3565,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 
 .game-layout.mobile-touch-ui .game-scaler,
 .game-scaler.mobile-touch-ui {
-  --scaler-h: var(--app-h, 100vh);
+  --scaler-h: 100vh;
   --main-area-opponents-track: 30fr;
   --main-area-public-track: 70fr;
   --main-area-gap: 4px;
@@ -3606,9 +3610,9 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
   --worker-on-building-icon-size: 9px;
   --fs: clamp(7px, min(1.9vh, 1.9vw), 10px);
   width: 100vw;
-  height: var(--app-h, 100vh);
+  height: 100vh;
   width: 100dvw;
-  height: var(--app-h, 100dvh);
+  height: 100dvh;
   min-width: 0;
   min-height: 0;
   grid-template-rows: minmax(0, 75fr) minmax(0, 25fr);
@@ -4278,7 +4282,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
   display: flex;
   flex-direction: column;
   width: min(480px, 100%);
-  max-height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px);
   padding: 0;
   color: var(--text-primary);
   overflow: hidden;
@@ -4334,7 +4338,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 }
 
 .game-result-screen {
-  min-height: var(--app-h, 100dvh);
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 12px;
@@ -4555,12 +4559,12 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .game-result-screen {
-    min-height: var(--app-h, 100dvh);
+    min-height: 100dvh;
     padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)) !important;
   }
 
   .game-result-screen > .modal-content {
-    max-height: calc(var(--app-h, 100dvh) - env(safe-area-inset-bottom) - 16px);
+    max-height: calc(100dvh - env(safe-area-inset-bottom) - 16px);
     padding: 12px;
   }
 }
@@ -4629,7 +4633,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 }
 
 .local-setup-screen {
-  height: var(--app-h, 100dvh);
+  height: 100dvh;
   background:
     radial-gradient(ellipse 65% 75% at 50% 10%, rgba(255, 214, 140, 0.13), transparent 68%),
     radial-gradient(ellipse at 50% 120%, #090705 0%, transparent 60%),
@@ -5075,7 +5079,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 
 /* 横向き・PC のルールブックも黒・金トーン＆セーフエリアに統一 */
 .rules-screen.rules-landscape {
-  min-height: var(--app-h, 100dvh);
+  min-height: 100dvh;
   overflow-y: auto;
   padding: calc(env(safe-area-inset-top, 0px) + 10px) calc(env(safe-area-inset-right, 0px) + 14px) calc(env(safe-area-inset-bottom, 0px) + 16px) calc(env(safe-area-inset-left, 0px) + 14px) !important;
   background:
@@ -5124,7 +5128,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
 @media (orientation: landscape) and (max-height: 500px) {
   .rules-screen.rules-landscape {
     --rules-manual-offset-y: 6px;
-    --rules-manual-width: min(86vw, calc((var(--app-h, 100dvh) - 96px) * 2));
+    --rules-manual-width: min(86vw, calc((100dvh - 96px) * 2));
   }
   .rules-screen.rules-landscape .rules-header {
     position: relative;
@@ -5135,7 +5139,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
   .rules-screen.rules-landscape .rules-header h1 { font-size: 17px !important; }
   .rules-screen.rules-landscape .rules-back { min-height: 34px; padding: 0 12px !important; font-size: 13px !important; }
   .rules-screen.rules-landscape .rules-manual-shell { margin-top: 6px !important; }
-  .rules-screen.rules-landscape .rules-manual-image { max-height: calc(var(--app-h, 100dvh) - 96px); width: auto; }
+  .rules-screen.rules-landscape .rules-manual-image { max-height: calc(100dvh - 96px); width: auto; }
   .rules-screen.rules-landscape .rules-page-controls { margin-top: 6px; }
 }
 
@@ -5144,7 +5148,7 @@ html[data-app-fill] :is(.game-layout.phone-landscape, .title-frame-host, .assist
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: var(--app-h, 100dvh);
+  min-height: 100dvh;
   height: auto !important;
   overflow-y: auto !important;
   padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 16px)) calc(env(safe-area-inset-bottom, 0px) + 20px) max(16px, env(safe-area-inset-left, 16px));
