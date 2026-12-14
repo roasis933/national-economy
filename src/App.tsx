@@ -28,6 +28,7 @@ import { matchesPhoneUi } from './browserPlatform';
 import { buildRetryState, createLearnedGame, downloadLearnedReplay, latestLearnedReplay, LEARNED_MODEL_NICKNAME, loadLearnedPolicy, type LearnedSelection } from './learnedMatch';
 import { startLearnedReplayUpload } from './learnedReplayUpload';
 import type { Net } from './learnedPolicy';
+import { loadMecenatPolicy, MECENAT_MODEL_NICKNAME, mecenatModelLogText } from './mecenatModel';
 import './frontDesk.css';
 
 // ============================================================
@@ -47,6 +48,8 @@ export type CPUConfig = {
         /** 振り返りから「この場面からやり直す」：同じ配りで、この手まで進めた状態から始める */
         retry?: NonNullable<GameState['learnedMatch']>['actions'];
     };
+    /** メセナの学習AI（Copper）。P2〜P4 を Copper が打つ（4人戦・方策だけ、先読みなし） */
+    mecenatLearned?: { net: Net; seed: number };
 };
 
 type Screen = 'menu' | 'local_setup' | 'online_menu' | 'host' | 'join' | 'playing' | 'card_gallery' | 'rules';
@@ -633,6 +636,8 @@ function LocalSetupScreen({ onStart, onBack }: {
     const [cpuDifficulty, setCpuDifficulty] = useState<AIDifficulty>('heuristic');
     const [cpuMoveDelay, setCpuMoveDelay] = useState(soundManager.getSettings().cpuMoveDelay);
     const [opponent, setOpponent] = useState<'learned' | 'cpu' | 'passplay'>('learned');
+    const [mecenatOpponent, setMecenatOpponent] = useState<'copper' | 'classic'>('copper');
+    const useCopper = opponent === 'cpu' && version === 'mecenat' && mecenatOpponent === 'copper';
     const [selection, setSelection] = useState<LearnedSelection>('argmax');
     const [searchEnabled, setSearchEnabled] = useState(false);
     const [assist, setAssist] = useState(() => {
@@ -667,6 +672,23 @@ function LocalSetupScreen({ onStart, onBack }: {
         }
 
         soundManager.setCPUMoveDelay(cpuMoveDelay);
+        if (useCopper) {
+            setLoading(true);
+            setStartError('');
+            try {
+                const net = await loadMecenatPolicy();
+                const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+                onStart(4, 'mecenat', {
+                    enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: cpuDifficulty,
+                    moveDelay: cpuMoveDelay, mecenatLearned: { net, seed },
+                });
+            } catch {
+                setStartError(`${MECENAT_MODEL_NICKNAME} を読み込めませんでした。もう一度お試しください。`);
+            } finally {
+                setLoading(false);
+            }
+            return;
+        }
         if (opponent === 'cpu') {
             const cpuPlayers = Array.from({ length: numPlayers - 1 }, (_, i) => String(i + 1));
             onStart(numPlayers, version, {
@@ -769,7 +791,8 @@ function LocalSetupScreen({ onStart, onBack }: {
                                 <span className="local-field-label">プレイヤー数</span>
                                 <div className="local-seg-row" role="group" aria-label="プレイヤー数">
                                     {[2, 3, 4].map(n => (
-                                        <button key={n} type="button" className="btn-ghost" aria-pressed={numPlayers === n}
+                                        <button key={n} type="button" className="btn-ghost" aria-pressed={useCopper ? n === 4 : numPlayers === n}
+                                            disabled={useCopper && n !== 4}
                                             onClick={() => { soundManager.playSFX('click'); setNumPlayers(n); }}>{n}人</button>
                                     ))}
                                 </div>
@@ -785,9 +808,21 @@ function LocalSetupScreen({ onStart, onBack }: {
                                         onClick={() => { soundManager.playSFX('click'); setVersion('glory'); }}>Glory（拡張）</button>
                                 </div>
                             </div>
+                            {opponent === 'cpu' && version === 'mecenat' && (
+                                <div className="local-field">
+                                    <span className="local-field-label">メセナの相手</span>
+                                    <div className="local-seg-row" role="group" aria-label="メセナの相手">
+                                        <button type="button" className="btn-ghost" aria-pressed={mecenatOpponent === 'copper'}
+                                            disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent('copper'); }}>{MECENAT_MODEL_NICKNAME}（学習AI）</button>
+                                        <button type="button" className="btn-ghost" aria-pressed={mecenatOpponent === 'classic'}
+                                            disabled={loading} onClick={() => { soundManager.playSFX('click'); setMecenatOpponent('classic'); }}>従来のCPU</button>
+                                    </div>
+                                    {mecenatOpponent === 'copper' && <p className="local-ai-note">P2〜P4を強化学習AI「{MECENAT_MODEL_NICKNAME}」が打ちます。4人戦で遊びます。</p>}
+                                </div>
+                            )}
                             {opponent === 'cpu' && (
                                 <>
-                                    <div className="local-field">
+                                    {!useCopper && <div className="local-field">
                                         <span className="local-field-label">CPUの強さ</span>
                                         <div className="local-seg-row" role="group" aria-label="CPUの強さ">
                                             <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'random'}
@@ -797,7 +832,7 @@ function LocalSetupScreen({ onStart, onBack }: {
                                             <button type="button" className="btn-ghost" aria-pressed={cpuDifficulty === 'strategic'}
                                                 onClick={() => { soundManager.playSFX('click'); setCpuDifficulty('strategic'); }}>戦略</button>
                                         </div>
-                                    </div>
+                                    </div>}
                                     <label className="local-field">
                                         <span className="local-field-label-row">
                                             <span>CPUの追加待ち時間</span>
@@ -814,9 +849,9 @@ function LocalSetupScreen({ onStart, onBack }: {
             </div>
 
             <div className="local-setup-actions">
-                {startError && opponent === 'learned' && <p role="alert">{startError}</p>}
+                {startError && (opponent === 'learned' || useCopper) && <p role="alert">{startError}</p>}
                 <button type="button" onClick={handleStart} disabled={loading} className="local-setup-start">
-                    {loading ? `${LEARNED_MODEL_NICKNAME} を読み込み中…` : 'ゲーム開始'}
+                    {loading ? `${useCopper ? MECENAT_MODEL_NICKNAME : LEARNED_MODEL_NICKNAME} を読み込み中…` : 'ゲーム開始'}
                 </button>
                 <button type="button" className="btn-ghost local-setup-back" disabled={loading} onClick={() => { soundManager.playSFX('click'); onBack(); }}>
                     ← メニューに戻る
@@ -1553,6 +1588,13 @@ export default function App() {
             const rematch = (previousReplay?: string) => {
                 const { cpuConfig } = config;
                 const learned = cpuConfig.learned;
+                const mecenat = cpuConfig.mecenatLearned;
+                if (mecenat) {
+                    const randomSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+                    const seed = randomSeed === mecenat.seed ? (randomSeed + 1) >>> 0 : randomSeed;
+                    setConfig({ ...config, cpuConfig: { ...cpuConfig, mecenatLearned: { ...mecenat, seed } } });
+                    return;
+                }
                 if (!learned) {
                     setConfig({ ...config });
                     return;
@@ -1576,6 +1618,17 @@ export default function App() {
             const gameWithVersion = learnedConfig
                 ? createLearnedGame(learnedConfig.seed, learnedConfig.selection, learnedConfig.searchSeed,
                     { assist: learnedConfig.assist, retryFrom: learnedConfig.retry?.length })
+                : config.cpuConfig.mecenatLearned
+                ? {
+                    ...NationalEconomy,
+                    setup: (ctx: any) => {
+                        // Copper 戦：研究側と同じ配り方（dealSeed）。対局ログの最初に、使ったモデルとハッシュを残す
+                        const seed = config.cpuConfig.mecenatLearned!.seed;
+                        const G = NationalEconomy.setup!(ctx, { version: 'mecenat', dealSeed: seed });
+                        G.log.unshift({ round: G.round, text: mecenatModelLogText(seed) });
+                        return G;
+                    },
+                }
                 : {
                     ...NationalEconomy,
                     setup: (ctx: any) => NationalEconomy.setup!(ctx, { version: config.version }),

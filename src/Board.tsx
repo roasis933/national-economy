@@ -7,6 +7,8 @@ import type { GameState, Card, PlayerState, Workplace } from './types';
 import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo, getPaydaySale, usesModernismPayment, discardPaymentValue, isValidModernismPayment } from './game';
 import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
 import { chooseCpuActor } from './cpuActor';
+import { chooseMecenatMove } from './mecenatObservation';
+import { MECENAT_MODEL_NICKNAME } from './mecenatModel';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
 import type { FeatureFlags } from './constants';
 import { DebugPanel } from './components/DebugPanel';
@@ -1864,11 +1866,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                             action = { moveName, args: arg === undefined ? [] : [arg] };
                         }
                     }
+                } else if (cpuConfig.mecenatLearned && G.version === 'mecenat') {
+                    action = chooseMecenatMove(cpuConfig.mecenatLearned.net, G, activePid);
                 } else {
                     action = decideCPUMove(G, activePid, cpuConfig.difficulty);
                 }
             } catch (error) {
-                if (!cpuConfig.learned) throw error;
+                if (!cpuConfig.learned && !cpuConfig.mecenatLearned) throw error;
                 console.error(error);
                 setLearnedError(true);
                 return;
@@ -2352,10 +2356,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
     const discardSelectionValue = discardPaymentValue(myPlayer.hand, discardState?.selectedIndices ?? [], paysWithModernism);
     const isLearnedMatch = !!rawG.learnedMatch;
     const searching = isCpuTurn && searchPosition !== null && searchPosition === rawG.learnedMatch?.actions.length;
-    const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : ' の手番 · AI';
+    const isCopperMatch = !!cpuConfig?.mecenatLearned && rawG.version === 'mecenat';
+    const cpuTurnSuffix = isLearnedMatch ? ` の手番 · ${LEARNED_MODEL_NICKNAME}` : isCopperMatch ? ` の手番 · ${MECENAT_MODEL_NICKNAME}` : ' の手番 · AI';
     const localTurnLabel = G.phase === 'payday'
         ? (isMyTurn && !isCpuTurn ? '給料日 · あなた' : '給料日 · ' + playerName(displayCurPid))
-        : isMyTurn && !isCpuTurn ? (isLearnedMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
+        : isMyTurn && !isCpuTurn ? (isLearnedMatch || isCopperMatch ? 'あなたの手番' : playerName(displayCurPid) + ' のターン')
             : playerName(displayCurPid) + (searching ? ' · 探索中' : isCpuTurn ? cpuTurnSuffix : ' のターン');
     const canConfirmDiscard = !!discardState && (paysWithModernism
         ? isValidModernismPayment(myPlayer.hand, discardState.selectedIndices, discardState.count)
@@ -2989,7 +2994,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onR
                 {import.meta.env.DEV && showDebugPanel && <DebugPanel features={featureFlags} onFeaturesChange={setFeatureFlags} onClose={() => setShowDebugPanel(false)} />}
 
                 {showLog && <LogModal log={G.log} learnedMatch={rawG.learnedMatch} previousReplay={previousReplay} onClose={() => setShowLog(false)} />}
-                {learnedError && <div className="learned-match-error" role="alert">学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。</div>}
+                {learnedError && <div className="learned-match-error" role="alert">{isCopperMatch ? `${MECENAT_MODEL_NICKNAME} が手を選べませんでした。` : '学習AIが手を選べませんでした。対戦ログから途中までの記録を書き出せます。'}</div>}
                 {isLandscapePhone && showPhoneRoundReference && (
                     <PhoneBoardDialog title="ラウンド職場早見表" onClose={() => setShowPhoneRoundReference(false)}>
                         <RoundWorkplaceReferenceCard currentRound={G.round} version={G.version} />

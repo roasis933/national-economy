@@ -17,8 +17,10 @@ args = parser.parse_args()
 
 config = json.loads(args.config.read_text(encoding="utf-8"))
 ruleset = config["ruleset"]
-if ruleset not in ("r2", "r3") or config["obs_version"] != 3:
-    parser.error("Expected Glory r2/r3 / observation v3")
+obs_version = config["obs_version"]
+# Glory r2/r3 は観測 v3、メセナ m1 は観測 m1（研究側 mecenat/match.ts）
+if not ((ruleset in ("r2", "r3") and obs_version == 3) or (ruleset == "m1" and obs_version == "m1")):
+    parser.error("Expected Glory r2/r3 / observation v3, or Mecenat m1 / observation m1")
 
 state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
 width, input_size = state["encoder.0.weight"].shape
@@ -33,7 +35,7 @@ for name, value in state.items():
 sha256 = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
 payload = {
     "input_size": input_size, "width": width, "tensors": tensors,
-    "obs_version": 3, "ruleset": ruleset, "name": args.checkpoint.parent.name + "/" + args.checkpoint.name,
+    "obs_version": obs_version, "ruleset": ruleset, "name": args.checkpoint.parent.name + "/" + args.checkpoint.name,
     "sha256": sha256,
 }
 if args.nickname:
