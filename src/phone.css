@@ -50,7 +50,7 @@ html:has(.phone-landscape) body {
   --ph-deck-w: 64px;
   --ph-opp-w: 162px;
   --ph-gap: 6px;
-  --ph-wp-h: clamp(62px, calc((100dvh - var(--ph-top-h) - 56px) * 0.56 / 2 - 4px), 88px);
+  --ph-wp-h: clamp(62px, calc((var(--app-h, 100dvh) - var(--ph-top-h) - 56px) * 0.56 / 2 - 4px), 88px);
   --ph-wp-w: calc(var(--ph-wp-h) * 57 / 88);
   --ph-bld-h: min(76px, 20dvh);
   --ph-bld-w: calc(var(--ph-bld-h) * 57 / 88);
@@ -891,7 +891,7 @@ html:has(.phone-landscape) body {
 }
 
 .phone-design-office .modal-content {
-  max-height: calc(100dvh - 22px);
+  max-height: calc(var(--app-h, 100dvh) - 22px);
   padding: 12px;
 }
 
@@ -1071,7 +1071,7 @@ html:has(.phone-landscape) body {
 .ph-sheet-art {
   position: relative;
   flex: 0 0 auto;
-  height: min(260px, calc(100dvh - 72px));
+  height: min(260px, calc(var(--app-h, 100dvh) - 72px));
   aspect-ratio: 57 / 88;
   border-radius: 6px;
   overflow: hidden;
@@ -1233,7 +1233,7 @@ html:has(.phone-landscape) body {
 .ph-opp-sheet-card {
   position: relative;
   flex: 0 0 auto;
-  height: min(160px, calc(100dvh - 150px));
+  height: min(160px, calc(var(--app-h, 100dvh) - 150px));
   aspect-ratio: 57 / 88;
   padding: 0;
   border: none;
@@ -1736,7 +1736,9 @@ html:has(.phone-landscape) body {
   position: fixed;
   left: max(10px, env(safe-area-inset-left, 0px));
   right: max(10px, env(safe-area-inset-right, 0px));
-  bottom: calc(var(--ph-p-hand-h) + var(--ph-p-mid-h) + var(--ph-p-pad-b) + 12px);
+  /* 盤面が下の端まで伸びたとき（--app-h・--app-gap）も、手札と自分の建物の上にとどまるようにする。
+     手札の高さ（--ph-p-hand-h の 19%）は、ここでは画面の高さではなく盤面の高さで測り直す */
+  bottom: calc(clamp(136px, calc(var(--app-h, 100%) * 0.19), 168px) + var(--ph-p-mid-h) + var(--ph-p-pad-b) + 12px - var(--app-gap, 0px));
   top: auto;
   width: auto;
   max-width: none;
