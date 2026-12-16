@@ -596,7 +596,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                             <InlineSeatMarker seat={seat} color={color} />
                                             <Meeple color={color} size={12} />
                                             <span>{getPlayerName(seat)}</span>
-                                            {ownSeat === seat && <span className="rs-you-tag">あなた</span>}
+                                            {ownSeat === seat && getPlayerName(seat) !== 'あなた' && <span className="rs-you-tag">あなた</span>}
                                         </button>
                                     );
                                 })}
@@ -795,7 +795,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                                 </span>
                                                 <span className="rs-player-name-wrap">
                                                     <span className="rs-player-name">{getPlayerName(seat)}</span>
-                                                    {isOwn && <span className="rs-you-tag">あなた</span>}
+                                                    {isOwn && getPlayerName(seat) !== 'あなた' && <span className="rs-you-tag">あなた</span>}
                                                 </span>
                                             </span>
 
@@ -838,7 +838,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                 <Meeple color={getPlayerLineColor(exhibition.playerIndex)} size={16} />
                                 <span className="rs-exhibition-rank">{exhibition.rank}位</span>
                                 <h3 className="rs-exhibition-name">{exhibition.name} の得点内訳・建物展示</h3>
-                                {ownSeat === exhibition.playerIndex && <span className="rs-you-tag">あなた</span>}
+                                {ownSeat === exhibition.playerIndex && exhibition.name !== 'あなた' && <span className="rs-you-tag">あなた</span>}
                             </div>
                             <span
                                 className="rs-exhibition-total"
@@ -916,7 +916,9 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                     </dd>
                                     {exhibition.exemptedDebts > 0 && (
                                         <span className="rs-breakdown-note">
-                                            {(G.version as string) === 'tokyo' ? '永田町免除' : '法律事務所免除'}: {exhibition.exemptedDebts}枚
+                                            {(G.version as string) === 'tokyo'
+                                                ? `永田町で${exhibition.exemptedDebts}枚免除`
+                                                : `法律事務所で${exhibition.exemptedDebts}枚免除`}
                                         </span>
                                     )}
                                 </div>

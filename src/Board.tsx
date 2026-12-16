@@ -399,6 +399,7 @@ function buildGamePaperAutomatonVariantMap(G: GameState): Record<string, string>
 
 function toDisplayCardRef(card: Pick<Card, 'uid' | 'defId'>, paperAutomatonVariantMap: Record<string, string>): ThemedCardImageRef {
     return {
+        uid: card.uid,
         defId: card.defId,
         paperVariant: card.defId === 'gl_automaton' ? paperAutomatonVariantMap[card.uid] : undefined,
     };
@@ -1227,6 +1228,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const scoreTimelineRef = useRef<ScorePoint[]>([]);
     const lastRecordedRoundRef = useRef<number>(-1);
     const [showResultLog, setShowResultLog] = useState(false);
+    // TOKYO「情報流出」公開手札通知＆閲覧モーダル
+    const [dismissedInfoLeakKey, setDismissedInfoLeakKey] = useState<string | null>(null);
+    const [infoLeakInspectPid, setInfoLeakInspectPid] = useState<string | null>(null);
 
     useEffect(() => {
         // 対局開始セットアップ演出（マウント時に1回）
@@ -1236,11 +1240,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     useEffect(() => {
         // R0開始時スナップショット＋各ラウンド終了／主要イベント時の実暫定得点を記録
         if (rawG.round === 1 && lastRecordedRoundRef.current === -1) {
-            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始')];
+            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始', 0)];
             lastRecordedRoundRef.current = 0;
         } else if (rawG.round < lastRecordedRoundRef.current) {
             // 再戦リセット
-            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始')];
+            scoreTimelineRef.current = [evaluateProvisionalPoint(rawG, 0, '開始', 0)];
             lastRecordedRoundRef.current = 0;
         }
         const statsLen = rawG.stats?.players?.['0']?.length ?? 0;
@@ -2607,6 +2611,32 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         // Phase 3 (§10): 常設の「使用中」スタンプは廃止し、駒で占有を表現（スタンプは配置時の一時演出へ転用）
         return null;
     };
+    // 作品ごとの存在リソース判定（TOKYOでは勝利点カード・機械人形を非表示）
+    const hasVpTokens = rawG.version === 'mecenat' || rawG.version === 'glory';
+    const hasRobots = rawG.version === 'glory';
+    const tkRawState = asTokyoState(rawG);
+    const activeInfoLeak = tkRawState?.lastInfoLeak ?? null;
+    const infoLeakKey = activeInfoLeak
+        ? `${activeInfoLeak.round}:${activeInfoLeak.playerId}:${activeInfoLeak.cardDefIds.join(',')}`
+        : null;
+    const getRevealedHandCards = (pid: string): Card[] => {
+        const tp = tkRawState?.players[pid];
+        if (!tp || !tp.revealedHandUids?.length) return [];
+        const uidSet = new Set(tp.revealedHandUids);
+        return (rawG.players[pid]?.hand ?? []).filter(c => uidSet.has(c.uid));
+    };
+    const isBoughtThisRoundUid = (uid: string | undefined): boolean => {
+        if (!tkRawState || !uid) return false;
+        return Object.values(tkRawState.players).some(pl =>
+            pl.buildings.some(slot => slot.card.uid === uid && Boolean(slot.boughtThisRound)),
+        );
+    };
+    const formatHandCostLabel = (defId: string, printedCost: number): string => {
+        const reduction = G.phase === 'build' ? (G.buildState?.costReduction ?? 0) : 0;
+        const actual = getConstructionCost(myPlayer, defId, reduction);
+        return actual !== printedCost ? `通常${printedCost}枚 → 現在${actual}枚` : `${printedCost}枚`;
+    };
+
     // ====== スマホ横向き：押したときの詳しい表示（職場・自分の建物・カード） ======
     const phoneWhyCannotPlace = (wp: Workplace | null): string | null => {
         const me = rawG.players[myPid];
@@ -2654,11 +2684,20 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
             const b = myPlayer.buildings.find(x => x.card.uid === phoneSheet.uid);
             if (!b) return null;
             const def = getCardDef(b.card.defId);
+            const boughtThisRound = Boolean((b as { boughtThisRound?: boolean }).boughtThisRound);
             art = <CardBgImage card={getDisplayCardRef(b.card)} />;
             title = def.name;
-            body = <><p className="ph-sheet-stats">得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p><p>{renderEffectText(def.effectText)}</p></>;
+            body = (
+                <>
+                    <p className="ph-sheet-stats">得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p>
+                    <p>{renderEffectText(def.effectText)}</p>
+                    {boughtThisRound && <p className="ph-sheet-stats">次のラウンドから使用できます</p>}
+                </>
+            );
             const ok = curPid === myPid && G.phase === 'work' && canInteract && canPlaceOwnedWorkplace(G, myPlayer, b);
-            status = b.workerPlaced ? '使用中です' : ok ? 'ここに置けます'
+            status = boughtThisRound ? '次のラウンドから使用できます'
+                : b.workerPlaced ? '使用中です'
+                : ok ? 'ここに置けます'
                 : phoneWhyCannotPlace(null) ?? 'この建物の配置条件を満たしていません';
             if (ok) place = () => {
                 close();
@@ -2679,7 +2718,16 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 body = <p>売ったり、建物を建てるときの支払いに使います。</p>;
             } else {
                 const def = getCardDef(card.defId);
-                body = <><p className="ph-sheet-stats">建てる費用 {def.cost}枚 ・ 得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p><p>{renderEffectText(def.effectText)}</p></>;
+                const isOwnHandCard = myPlayer.hand.some(c => c.uid === card.uid);
+                const costText = isOwnHandCard ? formatHandCostLabel(card.defId, def.cost) : `${def.cost}枚`;
+                const boughtThisRound = isBoughtThisRoundUid(card.uid);
+                body = (
+                    <>
+                        <p className="ph-sheet-stats">建てる費用 {costText} ・ 得点 {def.vp}{def.unsellable ? ' ・ 売れない建物' : ''}</p>
+                        <p>{renderEffectText(def.effectText)}</p>
+                        {boughtThisRound && <p className="ph-sheet-stats">次のラウンドから使用できます</p>}
+                    </>
+                );
             }
         }
         return (
@@ -2708,6 +2756,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         const p = G.players[opponentDetailsPid];
         if (!p) return null;
         const humans = humanWorkerCount(p);
+        const revealedCards = getRevealedHandCards(opponentDetailsPid);
         return (
             <div className="ph-sheet-backdrop" onClick={() => setOpponentDetailsPid(null)}>
                 <div className="ph-opp-sheet" role="dialog" aria-modal="true" aria-label={`${playerName(opponentDetailsPid)}の建物`} onClick={e => e.stopPropagation()}>
@@ -2717,9 +2766,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         {Number(opponentDetailsPid) === G.startPlayer && <Shovel size={24} />}
                         <span className="ph-money">${p.money}</span>
                         <span className="ph-stat" aria-label={`労働者 ${humans}`}><Meeple color={seatColor(opponentDetailsPid)} size={13} />{humans}</span>
-                        {p.robotWorkers > 0 && <span className="ph-stat" aria-label={`機械人形 ${p.robotWorkers}`}><Robot size={13} />{p.robotWorkers}</span>}
+                        {hasRobots && p.robotWorkers > 0 && <span className="ph-stat" aria-label={`機械人形 ${p.robotWorkers}`}><Robot size={13} />{p.robotWorkers}</span>}
                         <span className="ph-stat" aria-label={`手札 ${p.hand.length}`}><HandIcon />{p.hand.length}</span>
-                        <span className="ph-stat" aria-label={`勝利点 ${p.vpTokens}`}><VpCard size={16} />{p.vpTokens}</span>
+                        {hasVpTokens && <span className="ph-stat" aria-label={`勝利点 ${p.vpTokens}`}><VpCard size={16} />{p.vpTokens}</span>}
                         {p.unpaidDebts > 0 && <span className="ph-stat ph-debt" aria-label={`未払い ${p.unpaidDebts}`}><DebtCard size={16} />{p.unpaidDebts}</span>}
                     </header>
                     <div className="ph-opp-sheet-cards">
@@ -2732,6 +2781,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                             </button>
                         ))}
                     </div>
+                    {revealedCards.length > 0 && (
+                        <>
+                            <p className="ph-opp-sheet-label">公開中の手札（<b>{revealedCards.length}枚</b>・情報流出）</p>
+                            <div className="ph-opp-sheet-cards">
+                                {revealedCards.map(c => (
+                                    <button type="button" key={c.uid} className="ph-opp-sheet-card"
+                                        onClick={() => setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) })}>
+                                        <CardBgImage card={getDisplayCardRef(c)} />
+                                    </button>
+                                ))}
+                            </div>
+                        </>
+                    )}
                     <footer className="ph-opp-sheet-foot">
                         <button type="button" className="ph-btn" onClick={() => setOpponentDetailsPid(null)}>閉じる</button>
                         <div className="ph-tabs">
@@ -2802,13 +2864,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     <span className="ph-sep" />
                     <span className="ph-workers">
                         {Array.from({ length: humans }).map((_, i) => <Meeple key={`h${i}`} color={seatColor(myPid)} size={13} dim={i >= availHumans} />)}
-                        {Array.from({ length: robots }).map((_, i) => <Robot key={`r${i}`} size={13} dim={i >= availRobots} />)}
+                        {hasRobots && Array.from({ length: robots }).map((_, i) => <Robot key={`r${i}`} size={13} dim={i >= availRobots} />)}
                     </span>
-                    <span className="ph-sep" />
-                    <span className="ph-total" role="img" aria-label={`勝利点カード ${currentVp}枚`}>
-                        <VpCard size={17} /><span className="ph-vp">{currentVp}</span>
-                        {!!phoneDelta?.vp && <span key={currentVp} className="ph-delta">{phoneDelta.vp > 0 ? '+' : '−'}{Math.abs(phoneDelta.vp)}枚</span>}
-                    </span>
+                    {hasVpTokens && (
+                        <>
+                            <span className="ph-sep" />
+                            <span className="ph-total" role="img" aria-label={`勝利点カード ${currentVp}枚`}>
+                                <VpCard size={17} /><span className="ph-vp">{currentVp}</span>
+                                {!!phoneDelta?.vp && <span key={currentVp} className="ph-delta">{phoneDelta.vp > 0 ? '+' : '−'}{Math.abs(phoneDelta.vp)}枚</span>}
+                            </span>
+                        </>
+                    )}
                     {myPlayer.unpaidDebts > 0 && <button type="button" className="ph-debt-button ph-debt"
                         aria-label={`未払い賃金カード ${myPlayer.unpaidDebts}枚`} data-new-debt={(phoneDelta?.debt ?? 0) > 0 || undefined}
                         onClick={() => setShowDebtCards(true)}>
@@ -2926,15 +2992,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     }
                     const def = getCardDef(previewData.card.defId);
                     const image = getThemedCardImagePathForCard(previewData.card, currentTheme);
+                    const isOwnHandCard = myPlayer.hand.some(c => c.uid === previewData.card.uid);
+                    const costText = isOwnHandCard ? formatHandCostLabel(previewData.card.defId, def.cost) : `${def.cost}枚`;
+                    const boughtThisRound = isBoughtThisRoundUid(previewData.card.uid);
                     return (
                         <PhoneBoardDialog title={def.name} onClose={closePreview}>
                             <div className="phone-detail-card">
                                 {image && <img alt="" src={toAssetUrl(image)} />}
                                 <div>
                                     {def.id !== CONSUMABLE_DEF_ID && (
-                                        <p className="phone-card-stats">建設コスト {def.cost}枚 · {def.vp}VP{def.unsellable ? ' · 売却不可' : ''}</p>
+                                        <p className="phone-card-stats">建設コスト {costText} · {def.vp}VP{def.unsellable ? ' · 売却不可' : ''}</p>
                                     )}
                                     <p>{renderEffectText(def.id === CONSUMABLE_DEF_ID ? '売却や建設コストの支払いなどに使います。' : def.effectText)}</p>
+                                    {boughtThisRound && <p className="phone-card-stats">次のラウンドから使用できます</p>}
                                 </div>
                             </div>
                         </PhoneBoardDialog>
@@ -2991,6 +3061,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     const themedCardPath = getThemedCardImagePathForCard(previewData.card, currentTheme);
                     const imgSrc = themedCardPath ? toAssetUrl(themedCardPath) : null;
                     const hasPaperPreview = paperTheme && Boolean(imgSrc);
+                    const boughtThisRound = isBoughtThisRoundUid(previewData.card.uid);
                     const tagLabel = pDef.tags.includes('farm') ? '農場' : pDef.tags.includes('factory') ? '工場' : '施設';
                     return (
                         <div className={`card-preview-overlay${featureFlags.DARKEN_ON_PREVIEW ? '' : ' no-darken'}`} onPointerUp={closePreview} onClick={closePreview} onPointerMove={handlePreviewPointerMove}>
@@ -3002,6 +3073,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 )}
                                 {hasPaperPreview && (pDef.id === 'gl_game_cafe' || pDef.id === 'gl_automaton') && (
                                     <div className="card-preview-effect">{renderEffectText(pDef.effectText)}</div>
+                                )}
+                                {boughtThisRound && (
+                                    <div className="card-preview-effect" style={{ color: '#f6d88b', fontWeight: 700, textAlign: 'center', marginTop: 6 }}>
+                                        次のラウンドから使用できます
+                                    </div>
                                 )}
                                 {!hasPaperPreview && (
                                     <div className="card-preview-info">
@@ -3202,6 +3278,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     const stacked = p.buildings.slice(3);
                                     const money = rawG.players[pid].money;
                                     const moneyDelta = phoneDeltas?.[pid]?.money;
+                                    const revealedCount = getRevealedHandCards(pid).length;
                                     return (
                                         <button type="button" key={pid} data-player-id={pid}
                                             className={`ph-opp${active ? ' active' : ''}${p.buildings.length === 0 ? ' ph-opp-empty' : ''}`}
@@ -3210,9 +3287,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                             <span className="ph-opp-row">
                                                 <span className="ph-opp-name" style={{ color: seatColor(pid) }}>{playerName(pid)}</span>
                                                 <span className="ph-opp-cell ph-opp-workers" data-player-origin={pid}><Meeple color={seatColor(pid)} size={14} />{humans}</span>
-                                                <span className={`ph-opp-cell${p.robotWorkers ? '' : ' zero'}`}><Robot size={11} />{p.robotWorkers}</span>
+                                                {hasRobots && <span className={`ph-opp-cell${p.robotWorkers ? '' : ' zero'}`}><Robot size={11} />{p.robotWorkers}</span>}
                                                 <span className="ph-opp-cell"><HandIcon />{p.hand.length}</span>
-                                                <span className={`ph-opp-cell${p.vpTokens ? '' : ' zero'}`}><VpCard size={13} />{p.vpTokens}</span>
+                                                {revealedCount > 0 && <span className="ph-opp-cell" style={{ color: '#f6d88b', fontWeight: 700 }}>公開{revealedCount}</span>}
+                                                {hasVpTokens && <span className={`ph-opp-cell${p.vpTokens ? '' : ' zero'}`}><VpCard size={13} />{p.vpTokens}</span>}
                                                 {p.unpaidDebts > 0 && <span className="ph-opp-cell ph-debt"><DebtCard size={13} />{p.unpaidDebts}</span>}
                                                 <span className="ph-money ph-total">${money}
                                                     {!!moneyDelta && <span key={money} className={`ph-delta${moneyDelta < 0 ? ' loss' : ''}`}>
@@ -3260,7 +3338,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px' }}>
                                                     <IconWorker size={"calc(var(--fs) * 0.89)"} color="var(--blue)" /><b style={{ color: 'var(--blue)' }}>{p.availableWorkers}/{p.workers}</b>
                                                 </span>
-                                                {p.unpaidDebts > 0 && !isLandscapePhone && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {p.unpaidDebts}</b></span>}
+                                                {p.unpaidDebts > 0 && !isLandscapePhone && <span className="stat-badge" style={{ fontSize: 'var(--fs-md)', padding: '1px 4px', borderColor: 'var(--red-30)' }}><b style={{ color: 'var(--red)' }}>未払い {p.unpaidDebts}</b></span>}
+                                                {!isLandscapePhone && getRevealedHandCards(pid).length > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { soundManager.playSFX('click'); setInfoLeakInspectPid(pid); }}
+                                                        className="stat-badge"
+                                                        style={{ fontSize: 'var(--fs-md)', padding: '1px 5px', borderColor: 'rgba(246, 216, 139, 0.55)', color: '#f6d88b', cursor: 'pointer', background: 'rgba(246, 216, 139, 0.12)' }}
+                                                        title="情報流出で公開中の手札を見る"
+                                                    >
+                                                        <b>公開 {getRevealedHandCards(pid).length}</b>
+                                                    </button>
+                                                )}
                                                 {/* NPC手札トグルボタン（CPUプレイヤーのみ表示） */}
                                                 {isCpu && !isLandscapePhone && !isLearnedMatch && (
                                                     <button
@@ -3294,7 +3383,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 <div className="opponent-hand-fan-shell">
                                                     <div className="opponent-hand-fan" style={{ paddingLeft: opponentHandLayout.paddingLeft }}>
                                                         {p.hand.map((c: Card, ci: number) => {
-                                                            const isVisibleCard = isNpcHandShown && !isHidden(c);
+                                                            const isRevealedByInfoLeak = Boolean(tkRawState?.players[pid]?.revealedHandUids?.includes(c.uid));
+                                                            const isVisibleCard = (isNpcHandShown || isRevealedByInfoLeak) && !isHidden(c);
                                                             return (
                                                                 <div key={c.uid}
                                                                     onPointerDown={() => { if (isVisibleCard) startCardPreview(c, 4000 + pidNumber * 100 + ci); }}
@@ -4189,7 +4279,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 const p = G.players[isOnline ? myPid : String(ps.currentPlayerIndex)];
                                 const pps = paydayPlayerState!;
                                 const { sellTotal, shortfall, excessive: isExcessive, canConfirm } = getPaydaySale(p, pps);
-                                const unpaidHint = `未払い ${shortfall}枚（終局で最大 −${shortfall * 3}VP）`;
+                                const unpaidHint = `未払い ${shortfall}枚（終了時に最大−${shortfall * 3}点）`;
                                 return (
                                     <div className="buildings-info-bar" style={{ borderColor: 'var(--red)' }}>
                                         {isLandscapePhone ? (
@@ -4314,6 +4404,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 const isPaydaySelected = canInteract && needsPaydaySelling && (paydayPlayerState?.selectedBuildingIndices ?? []).includes(bi);
                                 const color = isPaydaySelected ? 'var(--red)'
                                     : (canActivate || isPaydaySellable) ? 'var(--teal-40)' : 'var(--teal-15)';
+                                const boughtThisRound = Boolean((b as { boughtThisRound?: boolean }).boughtThisRound);
                                 return (
                                     <div key={b.card.uid}
                                         data-building-uid={b.card.uid}
@@ -4365,7 +4456,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                             ...(isPaydaySelected ? { boxShadow: '0 0 12px var(--red-30)' } : {}),
                                             ...(canInteract && needsPaydaySelling && def.unsellable ? { opacity: 0.5 } : {}),
                                         }}
-                                        title={`${def.name} (${def.vp}VP) ${def.effectText}`}>
+                                        title={`${def.name} (${def.vp}VP) ${def.effectText}${boughtThisRound ? '（次のラウンドから使用できます）' : ''}`}>
                                         <CardBgImage card={getDisplayCardRef(b.card)} />
                                         {!(paperTheme && getThemedCardImagePathForCard(getDisplayCardRef(b.card))) && (
                                             <>
@@ -4402,7 +4493,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 </span>
                             )}
                             {
-                                myPlayer.vpTokens > 0 && (
+                                hasVpTokens && myPlayer.vpTokens > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px' }}>
                                         <IconTrophy size={"var(--fs)"} color="var(--gold)" /><b style={{ color: 'var(--gold)' }}>{myPlayer.vpTokens}</b>
                                     </span>
@@ -4415,17 +4506,21 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     </span>
                                 )
                             }
-                            {
-                                isTokyoState(G) && ((myPlayer as unknown as TokyoPlayerState).wageDiscountThisRound ?? 0) > 0 && (
-                                    <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--teal-40)' }} title="渋谷スタートアップの今ラウンド賃金軽減">
-                                        <b style={{ color: 'var(--green)' }}>賃金-${(myPlayer as unknown as TokyoPlayerState).wageDiscountThisRound}</b>
+                            {(() => {
+                                if (!isTokyoState(G)) return null;
+                                const rawDiscount = (myPlayer as unknown as TokyoPlayerState).wageDiscountThisRound ?? 0;
+                                const effectiveDiscount = Math.min(wage * myPlayer.workers, rawDiscount);
+                                if (effectiveDiscount <= 0) return null;
+                                return (
+                                    <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--teal-40)' }} title="渋谷スタートアップによるこのラウンドの賃金軽減">
+                                        <b style={{ color: 'var(--green)' }}>賃金-${effectiveDiscount}</b>
                                     </span>
-                                )
-                            }
+                                );
+                            })()}
                             {
                                 myPlayer.unpaidDebts > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--red-30)' }}>
-                                        <b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {myPlayer.unpaidDebts}</b>
+                                        <b style={{ color: 'var(--red)' }}>未払い {myPlayer.unpaidDebts}</b>
                                     </span>
                                 )
                             }
@@ -4441,6 +4536,134 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     </div >
                 </div >
             </div >
+            {activeInfoLeak && infoLeakKey && infoLeakKey !== dismissedInfoLeakKey && (
+                <div
+                    className="ne-info-leak-banner"
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                        position: 'fixed',
+                        top: 'calc(max(8px, env(safe-area-inset-top, 0px)) + 64px)',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 1120,
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '6px 10px',
+                        width: 'min(378px, calc(100vw - 20px))',
+                        padding: '8px 12px',
+                        borderRadius: 10,
+                        background: 'rgba(18, 45, 51, 0.96)',
+                        border: '1px solid rgba(226, 188, 107, 0.55)',
+                        color: '#f6efe0',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        lineHeight: 1.35,
+                        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+                    }}
+                >
+                    <span style={{ flex: '1 1 auto', minWidth: 140 }}>
+                        {playerName(activeInfoLeak.playerId)}が手札を公開しました
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, marginLeft: 'auto' }}>
+                        <button
+                            type="button"
+                            className="ne-dialog-btn ne-dialog-btn-primary"
+                            style={{ minHeight: 32, padding: '0 10px', fontSize: 12, whiteSpace: 'nowrap' }}
+                            onClick={() => {
+                                soundManager.playSFX('click');
+                                setInfoLeakInspectPid(activeInfoLeak.playerId);
+                            }}
+                        >
+                            公開手札を見る
+                        </button>
+                        <button
+                            type="button"
+                            className="ne-dialog-btn"
+                            style={{ minHeight: 32, padding: '0 8px', fontSize: 12, whiteSpace: 'nowrap' }}
+                            onClick={() => {
+                                soundManager.playSFX('click');
+                                setDismissedInfoLeakKey(infoLeakKey);
+                            }}
+                        >
+                            閉じる
+                        </button>
+                    </div>
+                </div>
+            )}
+            {infoLeakInspectPid !== null && (() => {
+                const remainingCards = getRevealedHandCards(infoLeakInspectPid);
+                return (
+                    <div
+                        className="ne-dialog-backdrop ne-design-backdrop"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`${playerName(infoLeakInspectPid)}の公開中の手札`}
+                        onClick={() => setInfoLeakInspectPid(null)}
+                    >
+                        <section className="ne-dialog ne-design-dialog" onClick={e => e.stopPropagation()}>
+                            <header className="ne-dialog-head">
+                                <h2 className="ne-dialog-title">情報流出 — {playerName(infoLeakInspectPid)}の公開中の手札</h2>
+                            </header>
+                            <p className="ne-dialog-desc ne-design-desc">
+                                このラウンド中に公開されたカードのうち、現在も手札に残っているカードです（その後引いたカードは非公開です）。
+                            </p>
+                            {remainingCards.length > 0 ? (
+                                <div className="ne-design-cards">
+                                    {remainingCards.map(c => {
+                                        const isCons = isConsumable(c);
+                                        const def = isCons ? null : getCardDef(c.defId);
+                                        return (
+                                            <button
+                                                key={c.uid}
+                                                type="button"
+                                                className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
+                                                onClick={() => {
+                                                    if (isLandscapePhone) {
+                                                        setInfoLeakInspectPid(null);
+                                                        setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) });
+                                                    }
+                                                }}
+                                            >
+                                                <CardBgImage card={getDisplayCardRef(c)} />
+                                                {!paperTheme && (
+                                                    <div className="ne-design-card-meta">
+                                                        <div className="ne-design-card-name">{cName(c.defId)}</div>
+                                                        {def && (
+                                                            <div className="ne-design-card-stats">
+                                                                <span>C{def.cost}</span>
+                                                                <b>{def.vp}VP</b>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="ne-dialog-desc ne-design-desc" style={{ textAlign: 'center', opacity: 0.85 }}>
+                                    公開されていたカードは現在手札に残っていません。
+                                </p>
+                            )}
+                            <div className="ne-dialog-actions ne-design-actions" style={{ flexShrink: 0 }}>
+                                <button
+                                    type="button"
+                                    className="ne-dialog-btn ne-dialog-btn-primary"
+                                    onClick={() => {
+                                        soundManager.playSFX('click');
+                                        setInfoLeakInspectPid(null);
+                                    }}
+                                >
+                                    閉じる
+                                </button>
+                            </div>
+                        </section>
+                    </div>
+                );
+            })()}
             {(() => {
                 const tkRaw = asTokyoState(rawG);
                 if (!tkRaw || !isMyTurn || isCpuTurn) return null;

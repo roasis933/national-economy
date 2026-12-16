@@ -25,6 +25,7 @@ const PAPER_ASSET_DIRECTORY = PAPER_RENDER_ASSET_FORMAT === 'png' ? 'paper_png' 
 const PAPER_ASSET_EXTENSION = PAPER_RENDER_ASSET_FORMAT;
 
 export type ThemedCardImageRef = {
+    uid?: string;
     defId: string;
     paperVariant?: string | null;
 };

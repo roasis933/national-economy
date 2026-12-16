@@ -1,16 +1,23 @@
 // ============================================================
 // tokyo.test.ts — ナショナルエコノミー：TOKYO 単体・統合・不変条件テスト
 // ============================================================
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Client } from 'boardgame.io/client';
 import {
+    TOKYO_CARD_BACK_IMAGE,
     TOKYO_CARD_DEFS,
     TOKYO_CONSUMABLE_DEF_ID,
+    TOKYO_SHINJUKU_IMAGE,
     getRoppongiBuyoutPrice,
     getTokyoCardDef,
     getTokyoConstructionCost,
     getTsukijiIncome,
 } from './tokyoCards';
+import { buildPlayerScoreExhibition, buildScoreTimeline, evaluateProvisionalPoint } from '../../board/scoreTimeline';
+import { renderCardText } from '../../components/CardMetadata';
+import type { GameState } from '../../types';
 import {
     calculateTokyoScores,
     canExecuteTokyoBuildingEffect,
@@ -466,6 +473,141 @@ describe('TOKYO 看板カード＆Astra指摘ルール穴の厳密検証', () =>
     it('getTokyoCardDefは消費財と全28種を正しく返す', () => {
         expect(getTokyoCardDef(TOKYO_CONSUMABLE_DEF_ID).name).toBe('消費財');
         expect(canExecuteTokyoBuildingEffect(makeClient(19).getState()!.G as TokyoGameState, '0', 'tk_tokyo_tower', null)).toBe(false);
+    });
+
+    it('回帰: TOKYO得点推移がcurrentVPで記録され、途中ラウンドが0にならず開始点・最終点・ボーナス内訳が完全一致する', () => {
+        const client = makeClient(105, 4);
+        const initialG = client.getState()!.G as TokyoGameState;
+        const r0Point = evaluateProvisionalPoint(initialG as unknown as GameState, 0, '開始', 0);
+        expect(r0Point.round).toBe(0);
+        // スタートプレイヤーに応じた初期所持金（5,6,7,8）
+        for (let i = 0; i < 4; i++) {
+            const expectedStart = 5 + ((i - initialG.initialStartPlayer + 4) % 4);
+            expect(r0Point.scores[i]).toBe(expectedStart);
+        }
+
+        const { G } = runFullBotGame(105, 4);
+        expect(G.phase).toBe('gameEnd');
+        for (let pid = 0; pid < 4; pid++) {
+            const stats = G.stats.players[String(pid)];
+            expect(stats.length).toBe(9);
+            // 途中ラウンドが全員0になるバグが起きない（全ラウンドで currentVP が数値）
+            expect(stats.every(s => typeof s.currentVP === 'number')).toBe(true);
+            expect(stats.slice(0, 8).some(s => s.currentVP > 0)).toBe(true);
+        }
+
+        const timeline = buildScoreTimeline(G as unknown as GameState, [r0Point]);
+        expect(timeline.hasTimeline).toBe(true);
+        expect(timeline.points[0].round).toBe(0);
+        expect(timeline.points[0].scores).toEqual(r0Point.scores);
+        // 途中ラウンド（R1〜R8）が0点平坦にならない
+        const midNonZero = timeline.points.slice(1, -1).some(pt => pt.scores.some(s => s > 0));
+        expect(midNonZero).toBe(true);
+        // 終点が正式得点と一致
+        const last = timeline.points[timeline.points.length - 1];
+        for (const fsItem of G.finalScores!) {
+            expect(last.scores[fsItem.playerIndex]).toBe(fsItem.score);
+        }
+
+        // 全プレイヤーの得点内訳合計が最終得点と1点もズレない
+        for (let pid = 0; pid < 4; pid++) {
+            const exh = buildPlayerScoreExhibition(G as unknown as GameState, pid, `P${pid + 1}`);
+            expect(exh.buildingBaseTotal + exh.buildingBonusTotal + exh.moneyVP + exh.debtVP).toBe(exh.totalScore);
+            expect(exh.vpTokens).toBe(0);
+            expect(exh.vpTokenBasePoints).toBe(0);
+        }
+    });
+
+    it('回帰: TOKYOの4種終了時ボーナスカード（ビッグサイト・上野動物園・首都高・麻布台ヒルズ）のbonusNoteと内訳が完全一致する', () => {
+        const client = makeClient(33, 4, G => {
+            const p0 = G.players['0'];
+            p0.buildings = [
+                { card: { uid: 't1', defId: 'tk_bigsight' }, workerPlaced: false },
+                { card: { uid: 't2', defId: 'tk_ueno_zoo' }, workerPlaced: false },
+                { card: { uid: 't3', defId: 'tk_shutoko' }, workerPlaced: false },
+                { card: { uid: 't4', defId: 'tk_azabudai' }, workerPlaced: false },
+                { card: { uid: 'f1', defId: 'tk_nerima_farm' }, workerPlaced: false },
+                { card: { uid: 'f2', defId: 'tk_jiro' }, workerPlaced: false },
+                { card: { uid: 'f3', defId: 'tk_toyosu' }, workerPlaced: false },
+                { card: { uid: 'k1', defId: 'tk_ota_factory' }, workerPlaced: false },
+                { card: { uid: 'k2', defId: 'tk_keihin' }, workerPlaced: false },
+                { card: { uid: 'k3', defId: 'tk_haneda' }, workerPlaced: false },
+                { card: { uid: 'n1', defId: 'tk_nagatacho' }, workerPlaced: false },
+            ];
+            p0.hand = Array.from({ length: 4 }, (_, i) => ({ uid: `c${i}`, defId: TOKYO_CONSUMABLE_DEF_ID }));
+            p0.workers = 5;
+            p0.hadFiveWorkersAtR6End = true;
+            p0.money = 10;
+            p0.unpaidDebts = 6; // 永田町で5枚免除→実効1枚(-3点)
+
+            const p1 = G.players['1'];
+            p1.buildings = [{ card: { uid: 'a1', defId: 'tk_azabudai' }, workerPlaced: false }];
+            p1.workers = 5;
+            p1.hadFiveWorkersAtR6End = false;
+            p1.money = 5;
+            G.finalScores = calculateTokyoScores(G);
+        });
+        const G = client.getState()!.G as TokyoGameState;
+        const exh0 = buildPlayerScoreExhibition(G as unknown as GameState, 0, 'P1');
+        expect(exh0.buildingBaseTotal + exh0.buildingBonusTotal + exh0.moneyVP + exh0.debtVP).toBe(exh0.totalScore);
+        expect(exh0.exemptedDebts).toBe(5);
+        expect(exh0.cards.find(c => c.defId === 'tk_bigsight')?.bonusNote).toBe('消費財4枚以上');
+        expect(exh0.cards.find(c => c.defId === 'tk_ueno_zoo')?.bonusNote).toBe('農業の建物3つ以上');
+        expect(exh0.cards.find(c => c.defId === 'tk_shutoko')?.bonusNote).toBe('工業の建物3つ以上');
+        expect(exh0.cards.find(c => c.defId === 'tk_azabudai')?.bonusNote).toBe('労働者5人・第6ラウンド終了時に達成');
+
+        const exh1 = buildPlayerScoreExhibition(G as unknown as GameState, 1, 'P2');
+        expect(exh1.cards.find(c => c.defId === 'tk_azabudai')?.bonusNote).toBe('労働者5人');
+    });
+
+    it('回帰: 情報流出後に新しく引いたカードは非公開のままで、残っている公開カードのみ revealedHandUids に保持される', () => {
+        const client = makeClient(44, 4, G => {
+            const pid = String(G.startPlayer);
+            G.players[pid].buildings = [{ card: { uid: 'l1', defId: 'tk_info_leak' }, workerPlaced: false }];
+            G.players[pid].workers = 2;
+            G.players[pid].availableWorkers = 2;
+            for (const op of Object.keys(G.players)) {
+                if (op !== pid) G.players[op].availableWorkers = 0;
+            }
+        });
+        const pid = client.getState()!.ctx.currentPlayer;
+        client.moves.placeWorkerOnBuilding(0);
+        client.moves.toggleDiscardCard(0);
+        client.moves.confirmDiscard();
+
+        const afterLeak = client.getState()!.G as TokyoGameState;
+        const revealedAfterDiscard = [...afterLeak.players[pid].revealedHandUids];
+        expect(revealedAfterDiscard.length).toBe(afterLeak.players[pid].hand.length);
+
+        // 同じラウンドに鉱山で1枚新しく引いても、その新カードは公開対象にならない
+        client.moves.placeWorker('mine');
+        const afterMine = client.getState()!.G as TokyoGameState;
+        // まだ同一ラウンド内なら新カードは非公開のまま（給料日でラウンド進行していれば全クリア）
+        if (afterMine.round === 1) {
+            expect(afterMine.players[pid].hand.length).toBe(revealedAfterDiscard.length + 1);
+            expect(afterMine.players[pid].revealedHandUids).toEqual(revealedAfterDiscard);
+        } else {
+            expect(afterMine.players[pid].revealedHandUids).toEqual([]);
+            expect(afterMine.lastInfoLeak).toBeNull();
+        }
+    });
+
+    it('回帰: TOKYO全28種の効果文が統一スタイルガイドに準拠し、全30枚のカード画像が実在する', () => {
+        const forbidden = /【建設時】|【職場】|1体|当R|1R|今R|次R|リーク実行|TOB買収|マシマシ|覇権|炎上|空腹ボーナス/;
+        const publicDir = path.resolve(process.cwd(), 'public');
+        for (const def of TOKYO_CARD_DEFS) {
+            expect(def.effectText, `${def.id}: ${def.effectText}`).not.toMatch(forbidden);
+            const rel = def.image.replace(/^\/+/, '');
+            expect(fs.existsSync(path.join(publicDir, rel)), `Missing PNG: ${rel}`).toBe(true);
+        }
+        expect(fs.existsSync(path.join(publicDir, TOKYO_SHINJUKU_IMAGE.replace(/^\/+/, '')))).toBe(true);
+        expect(fs.existsSync(path.join(publicDir, TOKYO_CARD_BACK_IMAGE.replace(/^\/+/, '')))).toBe(true);
+
+        // CardMetadata の強調が「+18点」「未払い賃金カード」に対応し「京浜工業地帯」を壊さない
+        const nodes = renderCardText('終了時:未払い賃金カードを5枚まで免除し+18点（京浜工業地帯）');
+        expect(Array.isArray(nodes)).toBe(true);
+        const flatText = (nodes as any[]).map(n => (typeof n === 'string' ? n : n?.props?.children ?? '')).join('');
+        expect(flatText).toBe('終了時:未払い賃金カードを5枚まで免除し+18点（京浜工業地帯）');
     });
 });
 

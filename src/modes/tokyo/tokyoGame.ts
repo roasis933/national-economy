@@ -111,6 +111,14 @@ function revealForShinjuku(G: TokyoGameState, count: number): TokyoCard[] {
     return revealed;
 }
 
+function describeDrawnCards(cards: TokyoCard[]): string {
+    const buildings = cards.filter(c => !isTokyoConsumable(c)).length;
+    const consumables = cards.length - buildings;
+    if (buildings > 0 && consumables > 0) return `建物カード${buildings}枚と消費財${consumables}枚`;
+    if (consumables > 0) return `消費財${consumables}枚`;
+    return `建物カード${buildings}枚`;
+}
+
 function discardCard(G: TokyoGameState, card: TokyoCard): void {
     if (!isTokyoConsumable(card)) {
         G.discard.push(card);
@@ -182,11 +190,11 @@ function findNextPlayer(G: TokyoGameState, ctx: Ctx): string | null {
 // ============================================================
 function createInitialWorkplaces(numPlayers: number): TokyoWorkplace[] {
     const wps: TokyoWorkplace[] = [
-        { id: 'quarry', name: '採石場', effectText: '建物1枚引く＋スタートプレイヤー', multipleAllowed: false, workers: [], specialEffect: 'start_player_draw', addedAtRound: 0, fromBuilding: false },
-        { id: 'mine', name: '鉱山', effectText: '建物1枚引く（複数配置可）', multipleAllowed: true, workers: [], specialEffect: 'draw1', addedAtRound: 0, fromBuilding: false },
-        { id: 'school', name: '学校', effectText: '労働者+1（次Rから・最大5人）', multipleAllowed: false, workers: [], specialEffect: 'hire_worker', addedAtRound: 0, fromBuilding: false },
-        { id: 'carpenter', name: '大工', effectText: '建物を1つ建設', multipleAllowed: false, workers: [], specialEffect: 'build', addedAtRound: 0, fromBuilding: false },
-        { id: 'shinjuku', name: '新宿駅', effectText: '山札から3枚公開→1枚手札・残りは捨て札', multipleAllowed: false, workers: [], specialEffect: 'shinjuku', addedAtRound: 0, fromBuilding: false },
+        { id: 'quarry', name: '採石場', effectText: 'カード1枚引く＋スタートプレイヤー', multipleAllowed: false, workers: [], specialEffect: 'start_player_draw', addedAtRound: 0, fromBuilding: false },
+        { id: 'mine', name: '鉱山', effectText: 'カード1枚引く（複数配置可）', multipleAllowed: true, workers: [], specialEffect: 'draw1', addedAtRound: 0, fromBuilding: false },
+        { id: 'school', name: '学校', effectText: '労働者+1（次ラウンドから）', multipleAllowed: false, workers: [], specialEffect: 'hire_worker', addedAtRound: 0, fromBuilding: false },
+        { id: 'carpenter', name: '大工', effectText: '建物を1つ建てる', multipleAllowed: false, workers: [], specialEffect: 'build', addedAtRound: 0, fromBuilding: false },
+        { id: 'shinjuku', name: '新宿駅', effectText: '山札から3枚公開し、1枚を手札に加え残りを捨てる', multipleAllowed: false, workers: [], specialEffect: 'shinjuku', addedAtRound: 0, fromBuilding: false },
     ];
     const carpCount = numPlayers <= 2 ? 1 : numPlayers <= 3 ? 2 : 3;
     for (let i = 1; i < carpCount; i++) {
@@ -199,11 +207,11 @@ function getRoundWorkplace(round: number, numPlayers: number): TokyoWorkplace | 
     const map: Record<number, { id: string; name: string; et: string; se: string; ma3p: boolean }> = {
         2: { id: 'stall', name: '露店', et: '手札1枚捨て→家計$6', se: 'sell_1_6', ma3p: true },
         3: { id: 'market', name: '市場', et: '手札2枚捨て→家計$12', se: 'sell_2_12', ma3p: true },
-        4: { id: 'high_school', name: '高等学校', et: '労働者を4人に（次Rから）', se: 'expand4', ma3p: false },
-        5: { id: 'supermarket', name: 'スーパー', et: '手札3枚捨て→家計$18', se: 'sell_3_18', ma3p: true },
-        6: { id: 'university', name: '大学', et: '労働者を5人に（次Rから）', se: 'expand5', ma3p: false },
+        4: { id: 'high_school', name: '高等学校', et: '労働者を4人に', se: 'expand4', ma3p: false },
+        5: { id: 'supermarket', name: 'スーパーマーケット', et: '手札3枚捨て→家計$18', se: 'sell_3_18', ma3p: true },
+        6: { id: 'university', name: '大学', et: '労働者を5人に', se: 'expand5', ma3p: false },
         7: { id: 'dept_store', name: '百貨店', et: '手札4枚捨て→家計$24', se: 'sell_4_24', ma3p: true },
-        8: { id: 'vocational', name: '専門学校', et: '労働者+1（即使用可・最大5人）', se: 'hire_immediate', ma3p: false },
+        8: { id: 'vocational', name: '専門学校', et: '労働者+1（即使用可）', se: 'hire_immediate', ma3p: false },
         9: { id: 'expo', name: '万博', et: '手札5枚捨て→家計$30', se: 'sell_5_30', ma3p: true },
     };
     const d = map[round];
@@ -555,10 +563,12 @@ function recordRoundStats(G: TokyoGameState): void {
     const vpMap = new Map(scores.map(s => [String(s.playerIndex), s.score]));
     for (const pid of Object.keys(G.players)) {
         const p = G.players[pid];
+        const currentVP = vpMap.get(pid) ?? 0;
         G.stats.players[pid].push({
             round: G.round,
             money: p.money,
-            vp: vpMap.get(pid) ?? 0,
+            currentVP,
+            vp: currentVP,
             buildingsCount: p.buildings.length,
             workers: p.workers,
             debts: p.unpaidDebts,
@@ -632,7 +642,7 @@ function syncPaydayTurnState(G: TokyoGameState): string | null {
 function startPayday(G: TokyoGameState, ctx: Ctx, events: any): void {
     G.phase = 'payday';
     const wage = getTokyoWagePerWorker(G.round);
-    pushLog(G, `--- ラウンド${G.round} 給料日（賃金$${wage}/人） ---`);
+    pushLog(G, `--- 給料日（賃金$${wage}/人） ---`);
 
     const playerStates: { [pid: string]: TokyoPaydayPlayerState } = {};
     for (let i = 0; i < G.numPlayers; i++) {
@@ -652,7 +662,7 @@ function startPayday(G: TokyoGameState, ctx: Ctx, events: any): void {
             confirmed: false,
         };
         if (discount > 0) {
-            pushLog(G, `P${i + 1}: スタートアップ自動化で賃金-$${discount}軽減（$${rawTotal}→$${total}）`);
+            pushLog(G, `P${i + 1}: [渋谷スタートアップ] 賃金総額-$${discount}（$${rawTotal}→$${total}）`);
         }
 
         if (p.money >= total) {
@@ -706,7 +716,7 @@ function finishRound(G: TokyoGameState, _ctx: Ctx, events: any): void {
     if (G.round >= 9) {
         G.finalScores = calculateTokyoScores(G);
         G.phase = 'gameEnd';
-        pushLog(G, '=== 全9ラウンド終了！最終決算 ===');
+        pushLog(G, '=== ゲーム終了！ ===');
         return;
     }
 
@@ -733,7 +743,10 @@ function finishRound(G: TokyoGameState, _ctx: Ctx, events: any): void {
     G.lastInfoLeak = null;
     G.phase = 'work';
     G.activePlayer = G.startPlayer;
-    pushLog(G, `=== ラウンド ${G.round} 開始（追加職場: ${newWp?.name ?? 'なし'}） ===`);
+    pushLog(G, `=== ラウンド ${G.round} 開始（賃金: $${getTokyoWagePerWorker(G.round)}, 家計: $${G.household}） ===`);
+    if (newWp) {
+        pushLog(G, `新職場[${newWp.name}]が追加された`);
+    }
     events.endTurn({ next: String(G.startPlayer) });
 }
 
@@ -754,7 +767,7 @@ function executeTokyoBuildingEffect(
     switch (defId) {
         case 'tk_nerima_farm':
             drawConsumables(G, pid, 2);
-            pushLog(G, `P${pNum}: [練馬の畑] 消費財を2枚獲得`);
+            pushLog(G, `P${pNum}: [練馬の畑] 消費財を2枚引いた`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -762,7 +775,7 @@ function executeTokyoBuildingEffect(
         case 'tk_jiro': {
             const count = p.hand.length === 0 ? 4 : 2;
             drawConsumables(G, pid, count);
-            pushLog(G, `P${pNum}: [ラーメン二郎] ${count === 4 ? '空腹マシマシ！' : ''}消費財を${count}枚獲得`);
+            pushLog(G, `P${pNum}: [ラーメン二郎] 消費財を${count}枚引いた`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -772,7 +785,7 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 1,
-                reason: '立ち食いそば：手札1枚を捨てて$8獲得',
+                reason: '立ち食いそば（手札1枚捨て→$8）',
                 selectedIndices: [],
                 callbackAction: 'cash_gain',
                 callbackData: { amount: 8, label: '立ち食いそば' },
@@ -799,11 +812,11 @@ function executeTokyoBuildingEffect(
             };
             G.telemetry.infoLeakUses += 1;
             const names = p.hand.map(c => getTokyoCardDef(c.defId).name).join('・');
-            pushLog(G, `P${pNum}: [情報流出] 建物3枚獲得＆手札全公開（${names}）`);
+            pushLog(G, `P${pNum}: [情報流出] ${describeDrawnCards(drawn)}を引き、手札を公開した（${names}）`);
             G.phase = 'discard';
             G.discardState = {
                 count: 1,
-                reason: '情報流出：手札から1枚選んで捨てる',
+                reason: '情報流出（1枚捨てる）',
                 selectedIndices: [],
                 callbackAction: 'info_leak_finish',
                 callbackData: {},
@@ -815,7 +828,7 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 2,
-                reason: '大田区の町工場：手札2枚を捨てて建物4枚引く',
+                reason: '大田区の町工場（手札2枚捨て→4枚引く）',
                 selectedIndices: [],
                 callbackAction: 'draw_buildings',
                 callbackData: { drawCount: 4, label: '大田区の町工場' },
@@ -826,7 +839,7 @@ function executeTokyoBuildingEffect(
             const hasConsumable = p.hand.some(isTokyoConsumable);
             const count = hasConsumable ? 3 : 2;
             drawConsumables(G, pid, count);
-            pushLog(G, `P${pNum}: [豊洲市場] 消費財を${count}枚獲得`);
+            pushLog(G, `P${pNum}: [豊洲市場] 消費財を${count}枚引いた`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -837,7 +850,7 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 1,
-                reason: '渋谷スクランブル：手札1枚を捨てて$16獲得（未払い+1）',
+                reason: '渋谷スクランブル（手札1枚捨て→$16・未払い1枚）',
                 selectedIndices: [],
                 callbackAction: 'shibuya_scramble',
                 callbackData: {},
@@ -846,10 +859,11 @@ function executeTokyoBuildingEffect(
 
         case 'tk_akihabara': {
             const emptyBefore = p.hand.length === 0;
-            p.hand.push(...drawBuildingCards(G, 1));
+            const drawn = drawBuildingCards(G, 1);
+            p.hand.push(...drawn);
             const consCount = emptyBefore ? 2 : 1;
             drawConsumables(G, pid, consCount);
-            pushLog(G, `P${pNum}: [秋葉原電気街] 建物1枚＋消費財${consCount}枚獲得`);
+            pushLog(G, `P${pNum}: [秋葉原電気街] ${describeDrawnCards(drawn)}と消費財${consCount}枚を引いた`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -873,8 +887,9 @@ function executeTokyoBuildingEffect(
                 const slot = p.buildings[idx];
                 slot.workerPlaced = false;
                 p.availableWorkers += 1;
-                p.hand.push(...drawBuildingCards(G, 1));
-                pushLog(G, `P${pNum}: [山手線] [${getTokyoCardDef(slot.card.defId).name}]の労働者を回収＆建物1枚獲得`);
+                const drawn = drawBuildingCards(G, 1);
+                p.hand.push(...drawn);
+                pushLog(G, `P${pNum}: [山手線] [${getTokyoCardDef(slot.card.defId).name}]から労働者を手元に戻し、${describeDrawnCards(drawn)}を引いた`);
                 G.phase = 'work';
                 advanceTurnOrPhase(G, ctx, events);
             } else {
@@ -890,7 +905,7 @@ function executeTokyoBuildingEffect(
                 G.household -= 8;
                 p.money += 8;
                 G.telemetry.roppongiFallbacks += 1;
-                pushLog(G, `P${pNum}: [六本木ヒルズ] 売却対象なし→家計から$8獲得`);
+                pushLog(G, `P${pNum}: [六本木ヒルズ] 対象の職場がなく、家計から$8を得た`);
                 G.phase = 'work';
                 advanceTurnOrPhase(G, ctx, events);
                 return;
@@ -914,7 +929,7 @@ function executeTokyoBuildingEffect(
         case 'tk_yoyogi': {
             const need = Math.max(0, 5 - p.hand.length);
             drawConsumables(G, pid, need);
-            pushLog(G, `P${pNum}: [代々木公園] 消費財を${need}枚獲得（手札${p.hand.length}枚）`);
+            pushLog(G, `P${pNum}: [代々木公園] 消費財を${need}枚引いた（手札${p.hand.length}枚）`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -924,7 +939,7 @@ function executeTokyoBuildingEffect(
             const inc = getTsukijiIncome(p);
             G.household -= inc;
             p.money += inc;
-            pushLog(G, `P${pNum}: [築地場外] 家計から$${inc}獲得`);
+            pushLog(G, `P${pNum}: [築地場外] 家計から$${inc}を得た`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -934,7 +949,7 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 3,
-                reason: '京浜工業地帯：手札3枚を捨てて建物6枚引く',
+                reason: '京浜工業地帯（手札3枚捨て→6枚引く）',
                 selectedIndices: [],
                 callbackAction: 'draw_buildings',
                 callbackData: { drawCount: 6, label: '京浜工業地帯' },
@@ -951,7 +966,7 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 2,
-                reason: '歌舞伎町：手札2枚を捨てて$22獲得（手札0枚なら消費財+2）',
+                reason: '歌舞伎町（手札2枚捨て→$22）',
                 selectedIndices: [],
                 callbackAction: 'kabukicho',
                 callbackData: {},
@@ -959,10 +974,11 @@ function executeTokyoBuildingEffect(
             return;
 
         case 'tk_shibuya_startup': {
-            p.hand.push(...drawBuildingCards(G, 2));
+            const drawn = drawBuildingCards(G, 2);
+            p.hand.push(...drawn);
             const prev = p.wageDiscountThisRound;
             p.wageDiscountThisRound = Math.min(6, prev + 6);
-            pushLog(G, `P${pNum}: [渋谷スタートアップ] 建物2枚獲得＆今R賃金-$${p.wageDiscountThisRound}軽減`);
+            pushLog(G, `P${pNum}: [渋谷スタートアップ] ${describeDrawnCards(drawn)}を引き、このラウンドの賃金総額を$${p.wageDiscountThisRound}減らす`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
@@ -972,19 +988,21 @@ function executeTokyoBuildingEffect(
             G.phase = 'discard';
             G.discardState = {
                 count: 2,
-                reason: '銀座：手札2枚を捨てて$26獲得',
+                reason: '銀座（手札2枚捨て→$26）',
                 selectedIndices: [],
                 callbackAction: 'cash_gain',
                 callbackData: { amount: 26, label: '銀座' },
             };
             return;
 
-        case 'tk_haneda':
-            p.hand.push(...drawBuildingCards(G, 4));
-            pushLog(G, `P${pNum}: [羽田空港] 建物カードを4枚獲得`);
+        case 'tk_haneda': {
+            const drawn = drawBuildingCards(G, 4);
+            p.hand.push(...drawn);
+            pushLog(G, `P${pNum}: [羽田空港] ${describeDrawnCards(drawn)}を引いた`);
             G.phase = 'work';
             advanceTurnOrPhase(G, ctx, events);
             return;
+        }
     }
 }
 
@@ -1082,7 +1100,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 paydayState: null,
                 pendingPlacement: null,
                 activePlayer: initialStartPlayer,
-                log: [{ text: '=== ナショナルエコノミー：TOKYO ラウンド1 開始 ===', round: 1 }],
+                log: [{ text: `=== ラウンド 1 開始（${ctx.numPlayers}人プレイ / トウキョウ） ===`, round: 1 }],
                 lastPlacementEvent: null,
                 lastInfoLeak: null,
                 finalScores: null,
@@ -1112,34 +1130,38 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
 
                 if (wp.fromBuilding && wp.fromBuildingDefId) {
                     G.telemetry.publicSoldUses += 1;
-                    pushLog(G, `P${pNum}が公共職場[${wp.name}]に配置`);
+                    pushLog(G, `P${pNum}が[${wp.name}]に配置`);
                     executeTokyoBuildingEffect(G, ctx, events, pid, wp.fromBuildingDefId, null);
                     return;
                 }
 
                 switch (wp.specialEffect) {
-                    case 'start_player_draw':
+                    case 'start_player_draw': {
                         G.startPlayer = parseInt(pid, 10);
-                        p.hand.push(...drawBuildingCards(G, 1));
-                        pushLog(G, `P${pNum}: [採石場] 建物1枚獲得＆次Rスタートプレイヤー`);
+                        const drawn = drawBuildingCards(G, 1);
+                        p.hand.push(...drawn);
+                        pushLog(G, `P${pNum}が[採石場]に配置（${describeDrawnCards(drawn)}を引き、スタートプレイヤーになった）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
+                    }
 
-                    case 'draw1':
-                        p.hand.push(...drawBuildingCards(G, 1));
-                        pushLog(G, `P${pNum}: [鉱山] 建物1枚獲得`);
+                    case 'draw1': {
+                        const drawn = drawBuildingCards(G, 1);
+                        p.hand.push(...drawn);
+                        pushLog(G, `P${pNum}が[鉱山]に配置（${describeDrawnCards(drawn)}を引いた）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
+                    }
 
                     case 'hire_worker':
                         p.workers = Math.min(p.maxWorkers, p.workers + 1);
-                        pushLog(G, `P${pNum}: [学校] 労働者+1（次Rから${p.workers}人）`);
+                        pushLog(G, `P${pNum}が[学校]に配置（労働者${p.workers}人・次ラウンドから）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
 
                     case 'expand4':
                         p.workers = Math.max(p.workers, 4);
-                        pushLog(G, `P${pNum}: [高等学校] 労働者を4人に増員（次Rから）`);
+                        pushLog(G, `P${pNum}が[高等学校]に配置（労働者を4人に・次ラウンドから）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
 
@@ -1147,14 +1169,14 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         p.workers = Math.max(p.workers, 5);
                         if (G.round === 6) G.telemetry.universityUsesR6 += 1;
                         else G.telemetry.universityUsesR7Plus += 1;
-                        pushLog(G, `P${pNum}: [大学] 労働者を5人に増員（次Rから）`);
+                        pushLog(G, `P${pNum}が[大学]に配置（労働者を5人に・次ラウンドから）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
 
                     case 'hire_immediate':
                         p.workers = Math.min(p.maxWorkers, p.workers + 1);
                         p.availableWorkers += 1;
-                        pushLog(G, `P${pNum}: [専門学校] 労働者+1＆即使用可（計${p.workers}人）`);
+                        pushLog(G, `P${pNum}が[専門学校]に配置（労働者${p.workers}人・このラウンドから使用可）`);
                         advanceTurnOrPhase(G, ctx, events);
                         return;
 
@@ -1168,17 +1190,18 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         G.telemetry.shinjukuUses += 1;
                         const revealed = revealForShinjuku(G, 3);
                         if (revealed.length === 0) {
+                            pushLog(G, `P${pNum}が[新宿駅]に配置（山札・捨て札にカードなし）`);
                             advanceTurnOrPhase(G, ctx, events);
                             return;
                         }
                         if (revealed.length === 1) {
                             p.hand.push(revealed[0]);
-                            pushLog(G, `P${pNum}: [新宿駅] [${getTokyoCardDef(revealed[0].defId).name}]を獲得`);
+                            pushLog(G, `P${pNum}が[新宿駅]に配置（1枚公開し[${getTokyoCardDef(revealed[0].defId).name}]を手札に加えた）`);
                             advanceTurnOrPhase(G, ctx, events);
                             return;
                         }
-                        const names = revealed.map(c => getTokyoCardDef(c.defId).name).join(' / ');
-                        pushLog(G, `P${pNum}: [新宿駅] 3枚公開（${names}）`);
+                        const names = revealed.map(c => getTokyoCardDef(c.defId).name).join('・');
+                        pushLog(G, `P${pNum}が[新宿駅]に配置（${revealed.length}枚公開: ${names}）`);
                         G.phase = 'shinjuku';
                         G.shinjukuState = { revealedCards: revealed };
                         G.designOfficeState = { revealedCards: revealed };
@@ -1192,7 +1215,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                     G.phase = 'discard';
                     G.discardState = {
                         count: sale.count,
-                        reason: `${wp.name}：手札${sale.count}枚を捨てて$${sale.amount}獲得`,
+                        reason: `${wp.name}（${sale.count}枚捨て→$${sale.amount}）`,
                         selectedIndices: [],
                         callbackAction: 'cash_gain',
                         callbackData: { amount: sale.amount, label: wp.name },
@@ -1224,7 +1247,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 p.availableWorkers -= 1;
                 G.pendingPlacement = { pid, kind: 'building', buildingUid: slot.card.uid };
                 recordPlacement(G, pid, 'placeWorkerOnBuilding', slot.card.uid, def.name);
-                pushLog(G, `P${parseInt(pid, 10) + 1}が自社[${def.name}]に配置`);
+                pushLog(G, `P${parseInt(pid, 10) + 1}が自分の[${def.name}]に配置`);
                 executeTokyoBuildingEffect(G, ctx, events, pid, def.id, buildingIndex);
             },
 
@@ -1284,7 +1307,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
 
                 pushLog(
                     G,
-                    `P${parseInt(pid, 10) + 1}: [霞が関] P${parseInt(target.ownerPid, 10) + 1}の[${target.cardName}]をリーク実行！`,
+                    `P${parseInt(pid, 10) + 1}: [霞が関] P${parseInt(target.ownerPid, 10) + 1}の[${target.cardName}]の効果を使った`,
                 );
                 G.kasumigasekiState = null;
                 executeTokyoBuildingEffect(G, ctx, events, pid, target.defId, null);
@@ -1304,10 +1327,11 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 const slot = p.buildings[buildingIndex];
                 slot.workerPlaced = false;
                 p.availableWorkers += 1;
-                p.hand.push(...drawBuildingCards(G, 1));
+                const drawn = drawBuildingCards(G, 1);
+                p.hand.push(...drawn);
                 pushLog(
                     G,
-                    `P${parseInt(pid, 10) + 1}: [山手線] [${getTokyoCardDef(slot.card.defId).name}]の労働者を回収＆建物1枚獲得`,
+                    `P${parseInt(pid, 10) + 1}: [山手線] [${getTokyoCardDef(slot.card.defId).name}]から労働者を手元に戻し、${describeDrawnCards(drawn)}を引いた`,
                 );
                 G.yamanoteState = null;
                 G.phase = 'work';
@@ -1342,7 +1366,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 G.telemetry.roppongiTotalPaid += option.price;
                 pushLog(
                     G,
-                    `P${parseInt(pid, 10) + 1}: [六本木ヒルズ] [${option.name}](${option.vp}VP)を$${option.price}でTOB買収！`,
+                    `P${parseInt(pid, 10) + 1}: [六本木ヒルズ] [${option.name}]（資産価値${option.vp}）を$${option.price}で買い取った`,
                 );
                 G.roppongiState = null;
                 G.phase = 'work';
@@ -1388,7 +1412,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 G.telemetry.towamanTotalAfterVP += builtDef.vp;
                 pushLog(
                     G,
-                    `P${parseInt(pid, 10) + 1}: [タワマン再開発] [${demoDef.name}]解体→[${builtDef.name}](${builtDef.vp}VP)を無料建設！`,
+                    `P${parseInt(pid, 10) + 1}: [タワマン再開発] [${demoDef.name}]を捨て、[${builtDef.name}]を無料で建てた`,
                 );
                 G.towamanState = null;
                 G.phase = 'work';
@@ -1416,10 +1440,10 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                     p.buildings.push({ card: built, workerPlaced: false });
                     pruneRevealedUids(p);
                     const def = getTokyoCardDef(built.defId);
-                    pushLog(G, `P${parseInt(pid, 10) + 1}: [${def.name}]を建設（コスト0）`);
+                    pushLog(G, `P${parseInt(pid, 10) + 1}: [${def.name}]を建てた（コスト0）`);
                     if (action === 'tk_shimokitazawa') {
                         drawConsumables(G, pid, 1);
-                        pushLog(G, `P${parseInt(pid, 10) + 1}: [下北沢の古着屋] 消費財を1枚獲得`);
+                        pushLog(G, `P${parseInt(pid, 10) + 1}: [下北沢の古着屋] 消費財を1枚引いた`);
                     }
                     G.buildState = null;
                     G.phase = 'work';
@@ -1481,11 +1505,12 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                     pruneRevealedUids(p);
                     pushLog(
                         G,
-                        `P${parseInt(pid, 10) + 1}: [丸の内オフィス] [${getTokyoCardDef(c1.defId).name}]＆[${getTokyoCardDef(c2.defId).name}]を同時建設！`,
+                        `P${parseInt(pid, 10) + 1}: [丸の内オフィス] [${getTokyoCardDef(c1.defId).name}]と[${getTokyoCardDef(c2.defId).name}]を同時に建てた`,
                     );
                     if (p.hand.length === 0) {
-                        p.hand.push(...drawBuildingCards(G, 3));
-                        pushLog(G, `P${parseInt(pid, 10) + 1}: [丸の内オフィス] 手札0枚ボーナス！建物3枚獲得`);
+                        const drawn = drawBuildingCards(G, 3);
+                        p.hand.push(...drawn);
+                        pushLog(G, `P${parseInt(pid, 10) + 1}: [丸の内オフィス] 手札が無くなり${describeDrawnCards(drawn)}を引いた`);
                     }
                     G.dualConstructionState = null;
                     G.buildState = null;
@@ -1497,7 +1522,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 G.phase = 'discard';
                 G.discardState = {
                     count: totalCost,
-                    reason: `丸の内オフィス：2件同時建設コスト（${totalCost}枚捨てる）`,
+                    reason: `丸の内オフィスの建設コスト（${totalCost}枚捨てる）`,
                     selectedIndices: [],
                     callbackAction: 'dual_build_cost',
                     callbackData: { uid1: c1.uid, uid2: c2.uid },
@@ -1597,27 +1622,28 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                     const amount = Number(data.amount);
                     G.household -= amount;
                     p.money += amount;
-                    pushLog(G, `P${pNum}: [${data.label}] 家計から$${amount}獲得`);
+                    pushLog(G, `P${pNum}: [${data.label}] 家計から$${amount}を得た`);
                 } else if (action === 'draw_buildings') {
                     const drawCount = Number(data.drawCount);
-                    p.hand.push(...drawBuildingCards(G, drawCount));
-                    pushLog(G, `P${pNum}: [${data.label}] 建物カードを${drawCount}枚獲得`);
+                    const drawn = drawBuildingCards(G, drawCount);
+                    p.hand.push(...drawn);
+                    pushLog(G, `P${pNum}: [${data.label}] ${describeDrawnCards(drawn)}を引いた`);
                 } else if (action === 'shibuya_scramble') {
                     G.household -= 16;
                     p.money += 16;
                     p.unpaidDebts += 1;
-                    pushLog(G, `P${pNum}: [渋谷スクランブル] 家計から$16獲得＆未払い+1（計${p.unpaidDebts}）`);
+                    pushLog(G, `P${pNum}: [渋谷スクランブル] 家計から$16を得て、未払い賃金カードを1枚受け取った（計${p.unpaidDebts}枚）`);
                 } else if (action === 'kabukicho') {
                     G.household -= 22;
                     p.money += 22;
                     if (p.hand.length === 0) {
                         drawConsumables(G, pid, 2);
-                        pushLog(G, `P${pNum}: [歌舞伎町] 家計から$22＋手札0枚ボーナス消費財2枚獲得`);
+                        pushLog(G, `P${pNum}: [歌舞伎町] 家計から$22を得て、手札が無くなり消費財を2枚引いた`);
                     } else {
-                        pushLog(G, `P${pNum}: [歌舞伎町] 家計から$22獲得`);
+                        pushLog(G, `P${pNum}: [歌舞伎町] 家計から$22を得た`);
                     }
                 } else if (action === 'info_leak_finish') {
-                    pushLog(G, `P${pNum}: [情報流出] 1枚捨てて解決完了`);
+                    pushLog(G, `P${pNum}: [情報流出] 手札を1枚捨てた`);
                 } else if (action === 'build_cost') {
                     const cardUid = String(data.cardUid);
                     const buildIdx = p.hand.findIndex(c => c.uid === cardUid);
@@ -1626,11 +1652,11 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         p.buildings.push({ card: built, workerPlaced: false });
                         pruneRevealedUids(p);
                         const def = getTokyoCardDef(built.defId);
-                        pushLog(G, `P${pNum}: [${def.name}]を建設！`);
+                        pushLog(G, `P${pNum}: [${def.name}]を建てた`);
                     }
                     if (data.buildAction === 'tk_shimokitazawa') {
                         drawConsumables(G, pid, 1);
-                        pushLog(G, `P${pNum}: [下北沢の古着屋] 消費財を1枚獲得`);
+                        pushLog(G, `P${pNum}: [下北沢の古着屋] 消費財を1枚引いた`);
                     }
                     G.buildState = null;
                 } else if (action === 'dual_build_cost') {
@@ -1646,10 +1672,11 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         }
                     }
                     pruneRevealedUids(p);
-                    pushLog(G, `P${pNum}: [丸の内オフィス] [${builtNames.join(']＆[')}]を同時建設！`);
+                    pushLog(G, `P${pNum}: [丸の内オフィス] [${builtNames.join(']と[')}]を同時に建てた`);
                     if (p.hand.length === 0) {
-                        p.hand.push(...drawBuildingCards(G, 3));
-                        pushLog(G, `P${pNum}: [丸の内オフィス] 手札0枚ボーナス！建物3枚獲得`);
+                        const drawn = drawBuildingCards(G, 3);
+                        p.hand.push(...drawn);
+                        pushLog(G, `P${pNum}: [丸の内オフィス] 手札が無くなり${describeDrawnCards(drawn)}を引いた`);
                     }
                     G.dualConstructionState = null;
                     G.buildState = null;
@@ -1715,7 +1742,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         fromBuildingDefId: def.id,
                         fromBuildingUid: soldSlot.card.uid,
                     });
-                    pushLog(G, `P${parseInt(pid, 10) + 1}: [${def.name}]を$${def.vp}で売却（公共職場化）`);
+                    pushLog(G, `P${parseInt(pid, 10) + 1}: [${def.name}]を$${def.vp}で売却した`);
                 }
 
                 resolvePaydayPayment(G, pid, pps);

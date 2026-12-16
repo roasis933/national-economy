@@ -169,7 +169,8 @@ export interface TokyoScoreBreakdown {
 export interface TokyoPlayerRoundStat {
     round: number;
     money: number;
-    vp: number;
+    currentVP: number;
+    vp?: number;
     buildingsCount: number;
     workers: number;
     debts: number;

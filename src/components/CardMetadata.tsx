@@ -48,7 +48,7 @@ export function TagIconBadges({ defId, compact = false, size }: { defId: string;
 
 export function renderCardText(text: string): React.ReactNode {
     if (!text) return null;
-    const tokenPattern = /(\$\d+|\d+枚|\d+つ|\d+人|[+\-]\d+VP|\d+VP|コスト[+\-]?\d+|農園マーク|工場マーク|売却不可マーク|\[農園マーク\]|\[工場マーク\]|\[売却不可マーク\]|\[※農園\]|\[※工場\]|\[売却不可\]|[※]?農園|[※]?工場|売却不可|消費財|手札|山札|捨て札|家計|負債トークン|負債|労働者|建物|建設|無料)/g;
+    const tokenPattern = /(\$\d+|\d+枚|\d+つ|\d+人|[+\-]\d+VP|\d+VP|[+\-]\d+点|\d+点|コスト[+\-]?\d+|農園マーク|工場マーク|売却不可マーク|\[農園マーク\]|\[工場マーク\]|\[売却不可マーク\]|\[※農園\]|\[※工場\]|\[売却不可\]|[※]?農園|[※]?工場|売却不可|消費財|手札|山札|捨て札|家計|未払い賃金カード|未払い賃金|負債トークン|負債|労働者|建物|建設|無料)/g;
     const parts: React.ReactNode[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;

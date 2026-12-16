@@ -41,17 +41,25 @@ type RoundEntry = {
     image: string | null;
 };
 
-const ROUNDS: readonly RoundEntry[] = [
-    { round: 1, wage: 2, name: '初期職場のみ', effect: '採石場・鉱山・学校・大工（グローリーは遺跡も）', image: null },
-    { round: 2, wage: 2, name: '露店', effect: '手札1枚捨て → 家計から$6', image: 'cards/stall.png' },
-    { round: 3, wage: 3, name: '市場', effect: '手札2枚捨て → 家計から$12', image: 'cards/market.png' },
-    { round: 4, wage: 3, name: '高等学校', effect: '労働者を4人に増やす（次ラウンドから）', image: 'cards/highschool.png' },
-    { round: 5, wage: 3, name: 'スーパーマーケット', effect: '手札3枚捨て → 家計から$18', image: 'cards/supermarket.png' },
-    { round: 6, wage: 4, name: '大学', effect: '労働者を5人に増やす（次ラウンドから）', image: 'cards/university.png' },
-    { round: 7, wage: 4, name: '百貨店', effect: '手札4枚捨て → 家計から$24', image: 'cards/department_store.png' },
-    { round: 8, wage: 5, name: '専門学校', effect: '労働者+1（このラウンドから即使用可）', image: 'cards/vocational_school.png' },
-    { round: 9, wage: 5, name: '万博', effect: '手札5枚捨て → 家計から$30', image: 'cards/world_expo.png' },
-] as const;
+function getRounds(edition: GalleryEdition): readonly RoundEntry[] {
+    const r1Effect =
+        edition === 'glory'
+            ? '採石場・鉱山・学校・大工・遺跡'
+            : edition === 'tokyo'
+                ? '採石場・鉱山・学校・大工・新宿駅'
+                : '採石場・鉱山・学校・大工';
+    return [
+        { round: 1, wage: 2, name: '初期職場のみ', effect: r1Effect, image: null },
+        { round: 2, wage: 2, name: '露店', effect: '手札1枚捨て → 家計から$6', image: 'cards/stall.png' },
+        { round: 3, wage: 3, name: '市場', effect: '手札2枚捨て → 家計から$12', image: 'cards/market.png' },
+        { round: 4, wage: 3, name: '高等学校', effect: '労働者を4人に増やす（次ラウンドから）', image: 'cards/highschool.png' },
+        { round: 5, wage: 3, name: 'スーパーマーケット', effect: '手札3枚捨て → 家計から$18', image: 'cards/supermarket.png' },
+        { round: 6, wage: 4, name: '大学', effect: '労働者を5人に増やす（次ラウンドから）', image: 'cards/university.png' },
+        { round: 7, wage: 4, name: '百貨店', effect: '手札4枚捨て → 家計から$24', image: 'cards/department_store.png' },
+        { round: 8, wage: 5, name: '専門学校', effect: '労働者+1（このラウンドから即使用可）', image: 'cards/vocational_school.png' },
+        { round: 9, wage: 5, name: '万博', effect: '手札5枚捨て → 家計から$30', image: 'cards/world_expo.png' },
+    ];
+}
 
 const EDITION_LEAD: Record<GalleryEdition, { summary: string }> = {
     base: {
@@ -64,7 +72,7 @@ const EDITION_LEAD: Record<GalleryEdition, { summary: string }> = {
         summary: '初期職場「遺跡」、勝利点カードによる建設コスト割引、賃金不要の「機械人形」、労働者2体配置の強力な職場が登場する第3作です。',
     },
     tokyo: {
-        summary: '初期職場「新宿駅」、山手線（再稼働）、霞が関（相手職場リーク）、六本木ヒルズ（半額TOB買収）、タワマン再開発、ラーメン二郎などが登場するオリジナル第4作です。',
+        summary: '初期職場「新宿駅」が加わるオリジナル第4作です。労働者を手元に戻したり、売却された職場を買い取ったりできます。',
     },
 };
 
@@ -90,7 +98,8 @@ const TOPICS: readonly TopicMeta[] = [
         related: ['round-flow', 'build', 'edition-rules'],
         searchText: ed =>
             '初期 公共職場 採石場 スタートプレイヤー 鉱山 複数配置 学校 労働者 大工 建設 人数' +
-            (ed === 'glory' ? ' 遺跡 消費財 勝利点カード VPトークン' : ''),
+            (ed === 'glory' ? ' 遺跡 消費財 勝利点カード VPトークン' : '') +
+            (ed === 'tokyo' ? ' 新宿駅 山札 3枚 公開' : ''),
     },
     {
         id: 'build',
@@ -100,7 +109,8 @@ const TOPICS: readonly TopicMeta[] = [
         searchText: ed =>
             'カード 読み方 建設 コスト 資産価値 勝利点 農業 工業 売却不可 消費財 自分専用 捨て札 山札 尽きた シャッフル' +
             (ed === 'mecenat' ? ' 施設 変動コスト' : '') +
-            (ed === 'glory' ? ' 変動コスト 勝利点カード割引' : ''),
+            (ed === 'glory' ? ' 変動コスト 勝利点カード割引' : '') +
+            (ed === 'tokyo' ? ' 変動コスト 大田区の町工場 羽田空港 東京スカイツリー' : ''),
     },
     {
         id: 'rounds-table',
@@ -128,6 +138,9 @@ const TOPICS: readonly TopicMeta[] = [
             if (ed === 'mecenat') {
                 return 'メセナ 勝利点カード 3枚 10点 会計事務所 2倍 変動コスト 食品工場 工業団地 大聖堂 地球建設 同時建設 施設 売却不可 配置不可 旧市街 3カテゴリ 建築会社 プレハブ工務店';
             }
+            if (ed === 'tokyo') {
+                return 'トウキョウ 新宿駅 山手線 霞が関 六本木ヒルズ タワマン再開発 情報流出 渋谷スクランブル 永田町 丸の内オフィス 渋谷スタートアップ ラーメン二郎 大田区の町工場 羽田空港 東京スカイツリー 変動コスト ビッグサイト 上野動物園 首都高 麻布台ヒルズ 東京タワー';
+            }
             return 'グローリー 遺跡 勝利点カード VPトークン 3枚 10点 割引 蒸気工場 精錬所 温室 機関車工場 機械人形 オートマトン ロボット 賃金不要 上限外 2体配置 綿花農場 炭鉱 転送装置 遺物 建設時 モダニズム建設 消費財 2枚分 ゲームカフェ';
         },
     },
@@ -140,7 +153,8 @@ const TOPICS: readonly TopicMeta[] = [
             '最終得点 得点計算 勝敗 同点 タイブレーク スタートプレイヤー 資産価値 終了時ボーナス 所持金 未払い賃金 -3点' +
             (ed === 'base' ? ' 法律事務所 免除' : '') +
             (ed === 'mecenat' ? ' 勝利点カード 3枚 10点 会計事務所 2倍' : '') +
-            (ed === 'glory' ? ' 勝利点カード VPトークン 3枚 10点' : ''),
+            (ed === 'glory' ? ' 勝利点カード VPトークン 3枚 10点' : '') +
+            (ed === 'tokyo' ? ' 永田町 免除 ビッグサイト 上野動物園 首都高 麻布台ヒルズ' : ''),
     },
 ];
 
@@ -431,6 +445,15 @@ export function Guide({
                                     </div>
                                 </div>
                             )}
+                            {edition === 'tokyo' && (
+                                <div className="gd-wp-card">
+                                    <img className="gd-wp-img" src={assetUrl('cards/tokyo/shinjuku_station.png')} alt="新宿駅" />
+                                    <div className="gd-wp-text">
+                                        <span className="gd-wp-name">新宿駅</span>
+                                        <span className="gd-wp-desc">山札から3枚公開し、1枚を手札に加え、残りを捨てる</span>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                         <p className="gd-note">
                             ※ 大工の枚数は人数によって変わります（2人：1枚 / 3人：2枚 / 4人：3枚）。
@@ -504,9 +527,9 @@ export function Guide({
                         )}
                         <ul className="gd-bullets">
                             <li>建設コストは、建物カードと消費財のどちらを捨てても支払えます。</li>
-                            <li>建てた建物は<strong>所有者本人だけ</strong>が使えます（他人は配置できません）。</li>
+                            <li>自分の建物に労働者を配置できるのは自分だけです{edition === 'tokyo' ? '（霞が関は他のプレイヤーの職場の効果を使う例外です）' : ''}。</li>
                             <li>捨てた消費財は建物の捨て札には混ざらず、消費財の山に戻ります。</li>
-                            <li>建物山札が尽きたら捨て札をシャッフルします。それでも足りない分は消費財を引きます。</li>
+                            <li>建物山札が尽きたら捨て札をシャッフルします。それでも足りない分は消費財を引きます{edition === 'tokyo' ? '（新宿駅の公開処理では消費財で補いません）' : ''}。</li>
                         </ul>
                     </>
                 );
@@ -527,7 +550,7 @@ export function Guide({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {ROUNDS.map(row => (
+                                    {getRounds(edition).map(row => (
                                         <tr key={row.round}>
                                             <td className="gd-round-num">R{row.round}</td>
                                             <td className="gd-round-wage">${row.wage}</td>
@@ -580,7 +603,7 @@ export function Guide({
                                 </div>
                             </div>
                             <p className="gd-figure-caption">
-                                家計に必要なお金が足りない職場（露店・市場・レストラン等）には配置できません
+                                家計に必要なお金が足りない職場（{edition === 'tokyo' ? '露店・市場・立ち食いそばなど' : '露店・市場など'}）には配置できません
                             </p>
                         </div>
                         <ul className="gd-bullets">
@@ -707,38 +730,46 @@ export function Guide({
                     return (
                         <>
                             <div className="gd-feature-block" style={{ paddingTop: 0 }}>
-                                <div className="gd-feature-head">初期職場「新宿駅」と東京ギミック</div>
+                                <div className="gd-feature-head">新宿駅と職場の使い方</div>
                                 <p className="gd-p">
-                                    初期の公共職場に<strong>新宿駅</strong>（山札から3枚公開し1枚を手札に加え残りを捨てる）が加わります。
-                                    基本の9ラウンド・賃金・家計循環はそのままに、東京を象徴する強力なコンボカード28種（計72枚）で戦います。
+                                    初期の公共職場に<strong>新宿駅</strong>（山札から3枚公開し、1枚を手札に加え残りを捨てる）が加わります。
+                                    労働者を手元に戻す<strong>山手線</strong>、他のプレイヤーの職場の効果を使う<strong>霞が関</strong>、売却された職場を買い取る<strong>六本木ヒルズ</strong>など、固有の職場を組み合わせて進めます。
                                 </p>
                                 <div className="gd-figure">
                                     <ShowcaseCards
                                         edition="tokyo"
                                         onInspect={inspectCards}
                                         items={[
-                                            { id: 'tk_yamanote', sub: '自社職場の労働者を回収し再稼働（1R1回）' },
-                                            { id: 'tk_kasumigaseki', sub: '他プレイヤーのコスト4以下職場をリーク実行' },
-                                            { id: 'tk_roppongi', sub: '売却済み公共職場を半額でTOB買収' },
+                                            { id: 'tk_yamanote', sub: '労働者を戻し建物1枚（毎ラウンド1回）' },
+                                            { id: 'tk_kasumigaseki', sub: '他プレイヤーのコスト4以下職場を使う' },
+                                            { id: 'tk_roppongi', sub: '売却職場を半額で買い取る' },
                                         ]}
                                     />
                                 </div>
+                                <ul className="gd-bullets">
+                                    <li>霞が関・タワマン再開発で参照する建設コストは、割引前（カード記載値）です。</li>
+                                    <li>六本木ヒルズで家計から$8を得るのは、買い取れる売却済み職場が場に1つもないときだけです（対象があるのに資金が足りない場合は使えません）。</li>
+                                    <li>タワマン再開発では、買い取った直後の建物や売却不可の建物は取り壊せません。</li>
+                                    <li>山手線で労働者を戻せるのは自分の他の所有職場だけで、各プレイヤー毎ラウンド1回までです。</li>
+                                    <li>丸の内オフィスで2軒同時に建てるとき、2軒とも建設前の状態で建設コストを計算します。</li>
+                                </ul>
                             </div>
 
                             <div className="gd-feature-block">
-                                <div className="gd-feature-head">再開発・情報流出・ランドマーク</div>
+                                <div className="gd-feature-head">建て替え・変動コスト・終了時効果</div>
                                 <p className="gd-p">
-                                    <strong>タワマン再開発</strong>で古い建物を解体してコスト+3以下の手札を無料建設したり、
-                                    <strong>渋谷スクランブル＋永田町</strong>の炎上＆もみ消しコンボ、<strong>ラーメン二郎</strong>の空腹ボーナス（手札0枚で消費財4枚）を狙えます。
+                                    <strong>タワマン再開発</strong>で未使用の建物を捨ててコスト+3以下の建物を無料で建てたり、
+                                    <strong>大田区の町工場・羽田空港・東京スカイツリー</strong>の変動コスト（*）で建設コストを下げたりできます。
+                                    また<strong>永田町</strong>は終了時に未払い賃金カードを合計5枚まで免除します。
                                 </p>
                                 <div className="gd-figure">
                                     <ShowcaseCards
                                         edition="tokyo"
                                         onInspect={inspectCards}
                                         items={[
-                                            { id: 'tk_towaman', sub: '解体元のコスト+3以下を無料建設' },
-                                            { id: 'tk_jiro', sub: '手札0枚なら消費財4枚マシマシ' },
-                                            { id: 'tk_skytree', sub: '所有建物ごとにコスト-1の48VP覇権' },
+                                            { id: 'tk_towaman', sub: 'コスト+3以下の建物を無料で建てる' },
+                                            { id: 'tk_jiro', sub: '手札が0枚なら消費財を4枚引く' },
+                                            { id: 'tk_skytree', sub: '所有建物ごとにコスト-1（最低1）' },
                                         ]}
                                     />
                                 </div>
@@ -858,7 +889,7 @@ export function Guide({
                                         <span>$1 ＝ 1点</span>
                                     </div>
                                 </div>
-                                {edition !== 'base' && (
+                                {(edition === 'mecenat' || edition === 'glory') && (
                                     <div className="gd-score-item">
                                         <VpCard size={20} />
                                         <div>
@@ -876,7 +907,11 @@ export function Guide({
                                         <b>未払い賃金</b>
                                         <span>
                                             1枚につき -3点
-                                            {edition === 'base' ? '（法律事務所で5枚免除）' : ''}
+                                            {edition === 'base'
+                                                ? '（法律事務所で5枚免除）'
+                                                : edition === 'tokyo'
+                                                    ? '（永田町で合計5枚まで免除）'
+                                                    : ''}
                                         </span>
                                     </div>
                                 </div>

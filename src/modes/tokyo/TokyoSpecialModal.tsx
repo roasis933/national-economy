@@ -1,13 +1,15 @@
 // ============================================================
 // TokyoSpecialModal.tsx — TOKYO固有フェーズ選択モーダル
-// Board.tsx の ne-design-dialog / ne-design-cards と完全同一レイアウト
-// 402x874縦・874x402横・PCの全サイズで確定ボタンが常に画面内に収まる設計
+// Board.tsx の設計事務所モーダル（ne-design-dialog / ne-design-cards）と
+// 見出し・本文・ボタン・長押し拡大・テーマ別表示を完全統一
 // ============================================================
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { soundManager } from '../../SoundManager';
+import { TagIconBadges } from '../../components/CardMetadata';
+import { getCurrentTheme, getThemedCardImagePathForCard, toAssetUrl } from '../../themeUtils';
 import { getTokyoCardDef } from './tokyoCards';
 import { getTowamanBuildCandidates } from './tokyoGame';
-import type { TokyoGameState } from './tokyoTypes';
+import type { TokyoCardDef, TokyoGameState } from './tokyoTypes';
 
 interface TokyoSpecialModalProps {
     G: TokyoGameState;
@@ -15,26 +17,176 @@ interface TokyoSpecialModalProps {
     moves: Record<string, (...args: any[]) => void>;
 }
 
-const cardImgUrl = (image: string) => `${import.meta.env.BASE_URL}${image.replace(/^\//, '')}`;
+const PREVIEW_HOLD_MS = 420;
 
 export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
     const [pickedIdx, setPickedIdx] = useState<number | null>(null);
     const [pickedWpId, setPickedWpId] = useState<string | null>(null);
     const [pickedHandIdx, setPickedHandIdx] = useState<number | null>(null);
+    const [previewDef, setPreviewDef] = useState<TokyoCardDef | null>(null);
+
+    const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const suppressClickUntilRef = useRef<number>(0);
+
+    const currentTheme = getCurrentTheme();
+    const paperTheme = currentTheme === 'paper';
+
+    // フェーズ切替時に選択状態と長押しプレビューをリセット
+    useEffect(() => {
+        setPickedIdx(null);
+        setPickedWpId(null);
+        setPickedHandIdx(null);
+        setPreviewDef(null);
+    }, [G.phase]);
+
+    useEffect(() => {
+        return () => {
+            if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+        };
+    }, []);
+
+    const startPreview = (def: TokyoCardDef) => {
+        if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = setTimeout(() => {
+            setPreviewDef(def);
+            suppressClickUntilRef.current = Date.now() + 350;
+        }, PREVIEW_HOLD_MS);
+    };
+
+    const endPreview = () => {
+        if (previewTimerRef.current) {
+            clearTimeout(previewTimerRef.current);
+            previewTimerRef.current = null;
+        }
+        setPreviewDef(null);
+    };
+
+    const shouldSkipClick = () => Boolean(previewDef) || Date.now() < suppressClickUntilRef.current;
+
+    const getCardImgSrc = (def: TokyoCardDef): string | null => {
+        const themed = getThemedCardImagePathForCard({ defId: def.id }, currentTheme);
+        const raw = themed ?? def.image;
+        return raw ? toAssetUrl(raw) : null;
+    };
+
+    const renderCardFace = (def: TokyoCardDef, badge?: string, isSelected = false) => {
+        const imgSrc = getCardImgSrc(def);
+        return (
+            <>
+                {imgSrc && (
+                    <img
+                        src={imgSrc}
+                        alt={def.name}
+                        className="paper-card-face-image"
+                        draggable={false}
+                    />
+                )}
+                {!paperTheme && (
+                    <div className="ne-design-card-meta">
+                        <div className="ne-design-card-name">{def.name}</div>
+                        <div className="ne-design-card-stats">
+                            <span>C{def.cost}</span>
+                            <b>{def.vp}VP</b>
+                        </div>
+                        <TagIconBadges defId={def.id} compact />
+                        {def.effectText && <div className="ne-design-card-effect">{def.effectText}</div>}
+                    </div>
+                )}
+                {badge && (
+                    <span
+                        style={{
+                            position: 'absolute',
+                            left: 3,
+                            bottom: 3,
+                            right: 3,
+                            background: 'rgba(15, 23, 26, 0.92)',
+                            color: '#f6d88b',
+                            fontSize: 10,
+                            fontWeight: 700,
+                            padding: '2px 4px',
+                            borderRadius: 4,
+                            textAlign: 'center',
+                            lineHeight: 1.25,
+                        }}
+                    >
+                        {badge}
+                    </span>
+                )}
+                {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+            </>
+        );
+    };
+
+    const renderPreviewOverlay = () => {
+        if (!previewDef) return null;
+        const imgSrc = getCardImgSrc(previewDef);
+        return (
+            <div
+                style={{
+                    position: 'fixed',
+                    inset: 0,
+                    zIndex: 10100,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'rgba(6, 16, 20, 0.72)',
+                    pointerEvents: 'none',
+                    padding: 16,
+                }}
+            >
+                <div
+                    style={{
+                        width: 'min(260px, 78vw)',
+                        background: '#122d33',
+                        border: '1.5px solid rgba(226, 188, 107, 0.55)',
+                        borderRadius: 12,
+                        padding: 12,
+                        boxShadow: '0 16px 40px rgba(0, 0, 0, 0.6)',
+                    }}
+                >
+                    {imgSrc && (
+                        <img
+                            src={imgSrc}
+                            alt={previewDef.name}
+                            style={{
+                                width: '100%',
+                                aspectRatio: '57 / 88',
+                                objectFit: 'contain',
+                                display: 'block',
+                                borderRadius: 6,
+                                marginBottom: 8,
+                            }}
+                        />
+                    )}
+                    <div style={{ fontWeight: 700, fontSize: 15, color: '#f6efe0', marginBottom: 4 }}>
+                        {previewDef.name}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#e8c97e', fontWeight: 700, marginBottom: 4 }}>
+                        コスト {previewDef.cost} ・ 資産価値 {previewDef.vp}
+                        {previewDef.unsellable ? ' ・ 売却不可' : ''}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#cfe0e3', lineHeight: 1.5 }}>
+                        {previewDef.effectText}
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     const me = G.players[myPid];
     if (!me) return null;
 
-    // 1. 新宿駅（3枚公開→1枚選択）
+    // 1. 新宿駅（公開カードから1枚選択・公開後はキャンセル不可）
     if (G.phase === 'shinjuku' && G.shinjukuState) {
         return (
             <div className="ne-dialog-backdrop ne-design-backdrop" role="dialog" aria-modal="true" aria-label="新宿駅">
+                {renderPreviewOverlay()}
                 <section className="ne-dialog ne-design-dialog">
                     <header className="ne-dialog-head">
-                        <h2 className="ne-dialog-title">新宿駅 — 1枚選んで手札に加える</h2>
+                        <h2 className="ne-dialog-title">新宿駅</h2>
                     </header>
                     <p className="ne-dialog-desc ne-design-desc">
-                        山札から公開されたカードから1枚を選びます。残りは捨て札になります。
+                        山札から<b>{G.shinjukuState.revealedCards.length}枚</b>公開されました。<strong>1枚</strong>を選んで確定してください（残りは捨て札になります）。
                     </p>
                     <div className="ne-design-cards">
                         {G.shinjukuState.revealedCards.map((c, ci) => {
@@ -44,21 +196,20 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 <button
                                     key={c.uid}
                                     type="button"
-                                    className="ne-design-card is-paper"
+                                    className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                     data-selected={isSelected || undefined}
                                     aria-pressed={isSelected}
+                                    onPointerDown={() => startPreview(def)}
+                                    onPointerUp={endPreview}
+                                    onPointerLeave={endPreview}
+                                    onPointerCancel={endPreview}
                                     onClick={() => {
+                                        if (shouldSkipClick()) return;
                                         soundManager.playSFX('click');
                                         setPickedIdx(isSelected ? null : ci);
                                     }}
                                 >
-                                    <img
-                                        src={cardImgUrl(def.image)}
-                                        alt={def.name}
-                                        className="paper-card-face-image"
-                                        draggable={false}
-                                    />
-                                    {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                    {renderCardFace(def, undefined, isSelected)}
                                 </button>
                             );
                         })}
@@ -83,16 +234,17 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
         );
     }
 
-    // 2. 霞が関（他プレイヤーのコスト4以下職場をコピー）
+    // 2. 霞が関（他プレイヤー所有のコスト4以下職場の効果を使う）
     if (G.phase === 'kasumigaseki' && G.kasumigasekiState) {
         return (
             <div className="ne-dialog-backdrop ne-design-backdrop" role="dialog" aria-modal="true" aria-label="霞が関">
+                {renderPreviewOverlay()}
                 <section className="ne-dialog ne-design-dialog">
                     <header className="ne-dialog-head">
-                        <h2 className="ne-dialog-title">霞が関 — リーク実行する相手職場を選択</h2>
+                        <h2 className="ne-dialog-title">霞が関</h2>
                     </header>
                     <p className="ne-dialog-desc ne-design-desc">
-                        他プレイヤー所有のコスト4以下職場（使用済み可）の効果を自分の効果として実行します。
+                        他のプレイヤーが所有する建設コスト4以下の職場から、効果を使う建物を1つ選んで確定してください。
                     </p>
                     <div className="ne-design-cards">
                         {G.kasumigasekiState.targets.map((t, ti) => {
@@ -102,28 +254,20 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 <button
                                     key={`${t.ownerPid}-${t.buildingIndex}-${ti}`}
                                     type="button"
-                                    className="ne-design-card is-paper"
+                                    className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                     data-selected={isSelected || undefined}
                                     aria-pressed={isSelected}
+                                    onPointerDown={() => startPreview(def)}
+                                    onPointerUp={endPreview}
+                                    onPointerLeave={endPreview}
+                                    onPointerCancel={endPreview}
                                     onClick={() => {
+                                        if (shouldSkipClick()) return;
                                         soundManager.playSFX('click');
                                         setPickedIdx(isSelected ? null : ti);
                                     }}
                                 >
-                                    <img
-                                        src={cardImgUrl(def.image)}
-                                        alt={def.name}
-                                        className="paper-card-face-image"
-                                        draggable={false}
-                                    />
-                                    <span style={{
-                                        position: 'absolute', left: 3, bottom: 3, right: 3,
-                                        background: 'rgba(15, 23, 26, 0.9)', color: '#f6d88b',
-                                        fontSize: 10, fontWeight: 700, padding: '2px 4px', borderRadius: 4, textAlign: 'center',
-                                    }}>
-                                        {G.playerNames[t.ownerPid]} 所有
-                                    </span>
-                                    {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                    {renderCardFace(def, `${G.playerNames[t.ownerPid]}の職場`, isSelected)}
                                 </button>
                             );
                         })}
@@ -151,7 +295,7 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 setPickedIdx(null);
                             }}
                         >
-                            リーク実行
+                            確定
                         </button>
                     </div>
                 </section>
@@ -159,16 +303,17 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
         );
     }
 
-    // 3. 山手線（自社職場から労働者回収＋1ドロー）
+    // 3. 山手線（自分の他の職場から労働者を1人手元に戻す）
     if (G.phase === 'yamanote' && G.yamanoteState) {
         return (
             <div className="ne-dialog-backdrop ne-design-backdrop" role="dialog" aria-modal="true" aria-label="山手線">
+                {renderPreviewOverlay()}
                 <section className="ne-dialog ne-design-dialog">
                     <header className="ne-dialog-head">
-                        <h2 className="ne-dialog-title">山手線 — 再稼働する自社職場を選択</h2>
+                        <h2 className="ne-dialog-title">山手線</h2>
                     </header>
                     <p className="ne-dialog-desc ne-design-desc">
-                        選んだ職場の労働者を手元に戻して再使用可能にし、建物カードを1枚引きます。
+                        労働者を手元に戻す自分の職場を1つ選んで確定してください。その後、建物カードを1枚引きます。
                     </p>
                     <div className="ne-design-cards">
                         {G.yamanoteState.eligibleBuildingIndices.map(bi => {
@@ -180,21 +325,20 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 <button
                                     key={slot.card.uid}
                                     type="button"
-                                    className="ne-design-card is-paper"
+                                    className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                     data-selected={isSelected || undefined}
                                     aria-pressed={isSelected}
+                                    onPointerDown={() => startPreview(def)}
+                                    onPointerUp={endPreview}
+                                    onPointerLeave={endPreview}
+                                    onPointerCancel={endPreview}
                                     onClick={() => {
+                                        if (shouldSkipClick()) return;
                                         soundManager.playSFX('click');
                                         setPickedIdx(isSelected ? null : bi);
                                     }}
                                 >
-                                    <img
-                                        src={cardImgUrl(def.image)}
-                                        alt={def.name}
-                                        className="paper-card-face-image"
-                                        draggable={false}
-                                    />
-                                    {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                    {renderCardFace(def, undefined, isSelected)}
                                 </button>
                             );
                         })}
@@ -222,7 +366,7 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 setPickedIdx(null);
                             }}
                         >
-                            労働者を回収
+                            確定
                         </button>
                     </div>
                 </section>
@@ -230,16 +374,17 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
         );
     }
 
-    // 4. 六本木ヒルズ（半額TOB買収）
+    // 4. 六本木ヒルズ（売却された未使用の職場を半額で買い取る）
     if (G.phase === 'roppongi' && G.roppongiState) {
         return (
             <div className="ne-dialog-backdrop ne-design-backdrop" role="dialog" aria-modal="true" aria-label="六本木ヒルズ">
+                {renderPreviewOverlay()}
                 <section className="ne-dialog ne-design-dialog">
                     <header className="ne-dialog-head">
-                        <h2 className="ne-dialog-title">六本木ヒルズ — 買収する売却済み職場を選択</h2>
+                        <h2 className="ne-dialog-title">六本木ヒルズ</h2>
                     </header>
                     <p className="ne-dialog-desc ne-design-desc">
-                        資産価値の半額（切上）を銀行へ支払い自社建物にします（当R使用不可）。
+                        資産価値の半額を銀行に支払って買い取る職場を1つ選んで確定してください（次のラウンドから使用できます）。
                     </p>
                     <div className="ne-design-cards">
                         {G.roppongiState.options.map(opt => {
@@ -249,28 +394,20 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 <button
                                     key={opt.workplaceId}
                                     type="button"
-                                    className="ne-design-card is-paper"
+                                    className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                     data-selected={isSelected || undefined}
                                     aria-pressed={isSelected}
+                                    onPointerDown={() => startPreview(def)}
+                                    onPointerUp={endPreview}
+                                    onPointerLeave={endPreview}
+                                    onPointerCancel={endPreview}
                                     onClick={() => {
+                                        if (shouldSkipClick()) return;
                                         soundManager.playSFX('click');
                                         setPickedWpId(isSelected ? null : opt.workplaceId);
                                     }}
                                 >
-                                    <img
-                                        src={cardImgUrl(def.image)}
-                                        alt={opt.name}
-                                        className="paper-card-face-image"
-                                        draggable={false}
-                                    />
-                                    <span style={{
-                                        position: 'absolute', left: 3, bottom: 3, right: 3,
-                                        background: 'rgba(15, 23, 26, 0.92)', color: '#f6d88b',
-                                        fontSize: 10, fontWeight: 800, padding: '2px 4px', borderRadius: 4, textAlign: 'center',
-                                    }}>
-                                        ${opt.price} → {opt.vp}VP
-                                    </span>
-                                    {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                    {renderCardFace(def, `購入額 $${opt.price}・資産価値 ${opt.vp}`, isSelected)}
                                 </button>
                             );
                         })}
@@ -298,7 +435,7 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 setPickedWpId(null);
                             }}
                         >
-                            TOB買収する
+                            確定
                         </button>
                     </div>
                 </section>
@@ -306,23 +443,34 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
         );
     }
 
-    // 5. タワマン再開発（解体→無料建設）
+    // 5. タワマン再開発（取り壊す建物と新しく建てる建物を選ぶ）
     if (G.phase === 'towaman' && G.towamanState) {
         const demolishIdx = G.towamanState.selectedDemolishIndex;
         const buildCandidates = demolishIdx !== null ? getTowamanBuildCandidates(me, demolishIdx) : [];
         return (
             <div className="ne-dialog-backdrop ne-design-backdrop" role="dialog" aria-modal="true" aria-label="タワマン再開発">
+                {renderPreviewOverlay()}
                 <section className="ne-dialog ne-design-dialog">
                     <header className="ne-dialog-head">
-                        <h2 className="ne-dialog-title">タワマン再開発 — 解体して無料建設</h2>
+                        <h2 className="ne-dialog-title">タワマン再開発</h2>
                     </header>
                     <p className="ne-dialog-desc ne-design-desc">
-                        ① 解体する自社建物を選び、② 解体元の印刷コスト+3以下の手札を無料建設します。
+                        取り壊す自分の建物と、手札から無料で建てる建物を選んで確定してください。
                     </p>
 
-                    <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', marginBottom: 10 }}>
+                    <div
+                        className="ne-towaman-scroll"
+                        style={{
+                            flex: '1 1 auto',
+                            minHeight: 0,
+                            overflowY: 'auto',
+                            WebkitOverflowScrolling: 'touch',
+                            marginBottom: 10,
+                            paddingRight: 2,
+                        }}
+                    >
                         <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-light)', marginBottom: 4 }}>
-                            ① 解体する建物
+                            取り壊す建物
                         </div>
                         <div className="ne-design-cards" style={{ overflowY: 'visible', flex: 'none', marginBottom: 10 }}>
                             {G.towamanState.eligibleDemolishIndices.map(bi => {
@@ -334,29 +482,21 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                     <button
                                         key={slot.card.uid}
                                         type="button"
-                                        className="ne-design-card is-paper"
+                                        className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                         data-selected={isSelected || undefined}
                                         aria-pressed={isSelected}
+                                        onPointerDown={() => startPreview(def)}
+                                        onPointerUp={endPreview}
+                                        onPointerLeave={endPreview}
+                                        onPointerCancel={endPreview}
                                         onClick={() => {
+                                            if (shouldSkipClick()) return;
                                             soundManager.playSFX('click');
                                             setPickedHandIdx(null);
                                             moves.selectTowamanDemolish(bi);
                                         }}
                                     >
-                                        <img
-                                            src={cardImgUrl(def.image)}
-                                            alt={def.name}
-                                            className="paper-card-face-image"
-                                            draggable={false}
-                                        />
-                                        <span style={{
-                                            position: 'absolute', left: 3, bottom: 3, right: 3,
-                                            background: 'rgba(15, 23, 26, 0.92)', color: '#f6d88b',
-                                            fontSize: 10, fontWeight: 800, padding: '2px 4px', borderRadius: 4, textAlign: 'center',
-                                        }}>
-                                            上限C{def.cost + 3}
-                                        </span>
-                                        {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                        {renderCardFace(def, `コスト${def.cost + 3}以下`, isSelected)}
                                     </button>
                                 );
                             })}
@@ -365,7 +505,7 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                         {demolishIdx !== null && (
                             <>
                                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-light)', marginBottom: 4 }}>
-                                    ② 無料建設する手札
+                                    新しく建てる建物
                                 </div>
                                 <div className="ne-design-cards" style={{ overflowY: 'visible', flex: 'none', marginBottom: 4 }}>
                                     {buildCandidates.map(hi => {
@@ -377,21 +517,20 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                             <button
                                                 key={card.uid}
                                                 type="button"
-                                                className="ne-design-card is-paper"
+                                                className={`ne-design-card${paperTheme ? ' is-paper' : ''}`}
                                                 data-selected={isSelected || undefined}
                                                 aria-pressed={isSelected}
+                                                onPointerDown={() => startPreview(def)}
+                                                onPointerUp={endPreview}
+                                                onPointerLeave={endPreview}
+                                                onPointerCancel={endPreview}
                                                 onClick={() => {
+                                                    if (shouldSkipClick()) return;
                                                     soundManager.playSFX('click');
                                                     setPickedHandIdx(isSelected ? null : hi);
                                                 }}
                                             >
-                                                <img
-                                                    src={cardImgUrl(def.image)}
-                                                    alt={def.name}
-                                                    className="paper-card-face-image"
-                                                    draggable={false}
-                                                />
-                                                {isSelected && <span className="ne-design-card-check" aria-hidden="true">✓</span>}
+                                                {renderCardFace(def, undefined, isSelected)}
                                             </button>
                                         );
                                     })}
@@ -423,7 +562,7 @@ export function TokyoSpecialModal({ G, myPid, moves }: TokyoSpecialModalProps) {
                                 setPickedHandIdx(null);
                             }}
                         >
-                            再開発を実行
+                            確定
                         </button>
                     </div>
                 </section>

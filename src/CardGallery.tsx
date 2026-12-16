@@ -24,7 +24,7 @@ export const EDITION_LABELS: Record<GalleryEdition, string> = {
     base: '基本版',
     mecenat: 'メセナ',
     glory: 'グローリー',
-    tokyo: 'TOKYO',
+    tokyo: 'トウキョウ',
 };
 
 const TOKYO_AS_CARD_DEFS: CardDef[] = TOKYO_CARD_DEFS.map(d => ({
@@ -320,6 +320,21 @@ export function CardDetailModal({
     };
 
     const discountText = detail ? getVariableCostText(detail) : null;
+    // 効果本文に `*割引条件` が含まれている場合、詳細モーダルでの注釈二重表示を防ぐ
+    const { modalEffectText, showModalDiscount } = (() => {
+        if (!detail) return { modalEffectText: '', showModalDiscount: false };
+        const raw = detail.effectText.trim();
+        if (!discountText || !raw.startsWith('*')) {
+            return { modalEffectText: raw, showModalDiscount: Boolean(discountText) };
+        }
+        const parts = raw.split(' / ').map(s => s.trim()).filter(Boolean);
+        const bodyParts = parts.filter(p => !p.startsWith('*'));
+        if (bodyParts.length > 0) {
+            return { modalEffectText: bodyParts.join(' / '), showModalDiscount: true };
+        }
+        // 東京スカイツリー・大聖堂のように `*` 割引条件のみのカードは空本文にせずそのまま表示し、重複注釈は出さない
+        return { modalEffectText: raw, showModalDiscount: false };
+    })();
 
     return (
         <dialog
@@ -444,8 +459,8 @@ export function CardDetailModal({
                                 <dd>{detail.copies}枚</dd>
                             </div>
                         </dl>
-                        <p className="cg-modal-effect">{detail.effectText}</p>
-                        {discountText && <p className="cg-modal-discount">* {discountText}</p>}
+                        <p className="cg-modal-effect">{modalEffectText}</p>
+                        {showModalDiscount && discountText && <p className="cg-modal-discount">* {discountText}</p>}
                         <div className="cg-modal-notes">
                             <CardTagChips card={detail} edition={current.edition} />
                         </div>

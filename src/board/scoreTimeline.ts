@@ -67,7 +67,12 @@ export function rankScores(scores: number[], startPlayer: number): number[] {
  * Compute official provisional scores at any GameState using canonical calculateScores(G).
  * Works identically on host G and playerView-filtered online G.
  */
-export function evaluateProvisionalPoint(G: GameState, step: number, label: string): ScorePoint {
+export function evaluateProvisionalPoint(
+    G: GameState,
+    step: number,
+    label: string,
+    roundOverride?: number,
+): ScorePoint {
     const results = resolveCalculateScores(G);
     const n = G.numPlayers;
     const scores = new Array<number>(n).fill(0);
@@ -78,7 +83,7 @@ export function evaluateProvisionalPoint(G: GameState, step: number, label: stri
     });
     return {
         step,
-        round: G.round,
+        round: roundOverride ?? G.round,
         label,
         scores,
         ranks,
@@ -110,24 +115,25 @@ export function buildScoreTimeline(
         ...Object.values(G.stats?.players ?? {}).map(arr => arr.length),
     );
     if (maxRounds >= 2) {
-        // R0 initial starting cash: standard National Economy starting money is 5 + seatIndex
-        // If capturedPoints has a genuine R0 snapshot, prefer it.
-        const r0Captured = capturedPoints.find(p => p.round === 0 && p.scores.length === n);
+        // R0 initial starting cash: prefer genuine R0 snapshot, otherwise compute from initialStartPlayer
+        const r0Captured = capturedPoints.find(p => (p.round === 0 || p.label === '開始') && p.scores.length === n);
+        const initialStart = (G as { initialStartPlayer?: number }).initialStartPlayer ?? 0;
         const r0Scores = r0Captured
             ? r0Captured.scores.slice()
-            : Array.from({ length: n }, (_, i) => 5 + i);
+            : Array.from({ length: n }, (_, i) => 5 + ((i - initialStart + n) % n));
         statsPoints.push({
             step: 0,
             round: 0,
             label: '開始',
             scores: r0Scores,
-            ranks: rankScores(r0Scores, G.startPlayer),
+            ranks: rankScores(r0Scores, initialStart),
         });
 
         for (let rIdx = 0; rIdx < maxRounds; rIdx++) {
             const roundNum = G.stats?.players['0']?.[rIdx]?.round ?? (rIdx + 1);
             const scores = Array.from({ length: n }, (_, pid) => {
-                return G.stats?.players[String(pid)]?.[rIdx]?.currentVP ?? 0;
+                const stat = G.stats?.players[String(pid)]?.[rIdx] as ({ currentVP?: number; vp?: number } | undefined);
+                return stat?.currentVP ?? stat?.vp ?? 0;
             });
             statsPoints.push({
                 step: rIdx + 1,
@@ -229,6 +235,10 @@ function describeBonusNote(defId: string, bonusVP: number, G: GameState, pid: nu
         case 'mc_botanical_garden': return '農業3軒以上達成';
         case 'mc_export_port': return '工業2軒以上達成';
         case 'mc_investment_bank': return '売却不可4軒以上達成';
+        case 'tk_bigsight': return '消費財4枚以上';
+        case 'tk_ueno_zoo': return '農業の建物3つ以上';
+        case 'tk_shutoko': return '工業の建物3つ以上';
+        case 'tk_azabudai': return bonusVP >= 28 ? '労働者5人・第6ラウンド終了時に達成' : '労働者5人';
         default: return undefined;
     }
 }
