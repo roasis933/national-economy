@@ -1,5 +1,6 @@
 import React from 'react';
-import { getCardDef, CONSUMABLE_DEF_ID } from '../cards';
+import { CONSUMABLE_DEF_ID } from '../cards';
+import { resolveUiCardDef } from '../uiCardResolver';
 import { TagFarm, TagFactory, TagLock } from './Icons';
 
 type CardTagKind = 'farm' | 'factory' | 'lock';
@@ -31,7 +32,7 @@ export function renderTagBadge(kind: CardTagKind, options: { compact?: boolean; 
 
 export function TagIconBadges({ defId, compact = false, size }: { defId: string; compact?: boolean; size?: number | string }) {
     if (defId === CONSUMABLE_DEF_ID) return null;
-    const d = getCardDef(defId);
+    const d = resolveUiCardDef(defId);
     const badges = [
         d.tags.includes('farm') ? renderTagBadge('farm', { compact, size }) : null,
         d.tags.includes('factory') ? renderTagBadge('factory', { compact, size }) : null,

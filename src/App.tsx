@@ -204,6 +204,7 @@ export default function App() {
                         key={seed}
                         seed={seed}
                         numPlayers={config.numPlayers}
+                        cpuConfig={config.cpuConfig}
                         onRematch={rematchTokyo}
                         onExit={() => setScreen('menu')}
                     />

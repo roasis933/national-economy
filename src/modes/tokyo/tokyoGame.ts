@@ -571,6 +571,7 @@ function recordRoundStats(G: TokyoGameState): void {
 // ターン進行・給料日・ラウンド遷移
 // ============================================================
 function advanceTurnOrPhase(G: TokyoGameState, ctx: Ctx, events: any): void {
+    G.pendingPlacement = null;
     G.telemetry.minHouseholdSeen = Math.min(G.telemetry.minHouseholdSeen, G.household);
     if (totalAvailableWorkers(G) === 0) {
         startPayday(G, ctx, events);
@@ -865,6 +866,7 @@ function executeTokyoBuildingEffect(
         case 'tk_yamanote': {
             const eligible = getYamanoteEligibleIndices(p, sourceBuildingIndex);
             p.yamanoteUsedThisRound = true;
+            if (G.pendingPlacement) G.pendingPlacement.yamanoteMarked = true;
             G.telemetry.yamanoteUses += 1;
             if (eligible.length === 1) {
                 const idx = eligible[0];
@@ -941,6 +943,7 @@ function executeTokyoBuildingEffect(
 
         case 'tk_marunouchi':
             G.phase = 'dualConstruction';
+            G.buildState = { costReduction: 0, action: 'tk_marunouchi', selectedCardIndex: null };
             G.dualConstructionState = { selectedCardIndices: [] };
             return;
 
@@ -1019,6 +1022,8 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                     unpaidDebts: 0,
                     maxHandSize: 5,
                     maxWorkers: 5,
+                    vpTokens: 0,
+                    robotWorkers: 0,
                     yamanoteUsedThisRound: false,
                     wageDiscountThisRound: 0,
                     hadFiveWorkersAtR6End: false,
@@ -1068,16 +1073,20 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 buildState: null,
                 dualConstructionState: null,
                 shinjukuState: null,
+                designOfficeState: null,
+                cleanupState: null,
                 kasumigasekiState: null,
                 yamanoteState: null,
                 roppongiState: null,
                 towamanState: null,
                 paydayState: null,
+                pendingPlacement: null,
                 activePlayer: initialStartPlayer,
                 log: [{ text: '=== ナショナルエコノミー：TOKYO ラウンド1 開始 ===', round: 1 }],
                 lastPlacementEvent: null,
                 lastInfoLeak: null,
                 finalScores: null,
+                isOnline: false,
                 stats,
                 telemetry,
             };
@@ -1098,6 +1107,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 const pNum = parseInt(pid, 10) + 1;
                 wp.workers.push(parseInt(pid, 10));
                 p.availableWorkers -= 1;
+                G.pendingPlacement = { pid, kind: 'public', workplaceId };
                 recordPlacement(G, pid, 'placeWorker', workplaceId, wp.name);
 
                 if (wp.fromBuilding && wp.fromBuildingDefId) {
@@ -1171,6 +1181,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         pushLog(G, `P${pNum}: [新宿駅] 3枚公開（${names}）`);
                         G.phase = 'shinjuku';
                         G.shinjukuState = { revealedCards: revealed };
+                        G.designOfficeState = { revealedCards: revealed };
                         return;
                     }
                 }
@@ -1193,13 +1204,16 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
             },
 
             // ------------------------------------------------
-            // 2. 自分の建物に労働者を配置
+            // 2. 自分の建物に労働者を配置（インデックスまたはcard.uid両対応）
             // ------------------------------------------------
-            placeWorkerOnBuilding: ({ G, ctx, events, playerID }, buildingIndex: number) => {
+            placeWorkerOnBuilding: ({ G, ctx, events, playerID }, target: number | string) => {
                 if (G.phase !== 'work') return INVALID_MOVE;
                 const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
                 if (!pid) return INVALID_MOVE;
                 const p = G.players[pid];
+                const buildingIndex = typeof target === 'string'
+                    ? p.buildings.findIndex(b => b.card.uid === target)
+                    : target;
                 if (!isValidIndex(buildingIndex, p.buildings.length)) return INVALID_MOVE;
                 if (!canPlaceTokyoOwnBuilding(G, pid, buildingIndex)) return INVALID_MOVE;
 
@@ -1208,7 +1222,8 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
 
                 slot.workerPlaced = true;
                 p.availableWorkers -= 1;
-                recordPlacement(G, pid, 'placeWorkerOnBuilding', `own_${buildingIndex}_${def.id}`, def.name);
+                G.pendingPlacement = { pid, kind: 'building', buildingUid: slot.card.uid };
+                recordPlacement(G, pid, 'placeWorkerOnBuilding', slot.card.uid, def.name);
                 pushLog(G, `P${parseInt(pid, 10) + 1}が自社[${def.name}]に配置`);
                 executeTokyoBuildingEffect(G, ctx, events, pid, def.id, buildingIndex);
             },
@@ -1231,6 +1246,27 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 });
                 pushLog(G, `P${parseInt(pid, 10) + 1}: [新宿駅] [${getTokyoCardDef(picked.defId).name}]を手札に加えた`);
                 G.shinjukuState = null;
+                G.designOfficeState = null;
+                G.phase = 'work';
+                advanceTurnOrPhase(G, ctx, events);
+            },
+
+            selectDesignOfficeCard: ({ G, ctx, events, playerID }, cardIndex: number) => {
+                if (G.phase !== 'shinjuku' || !G.shinjukuState) return INVALID_MOVE;
+                const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
+                if (!pid) return INVALID_MOVE;
+                const revealed = G.shinjukuState.revealedCards;
+                if (!isValidIndex(cardIndex, revealed.length)) return INVALID_MOVE;
+
+                const p = G.players[pid];
+                const picked = revealed[cardIndex];
+                p.hand.push(picked);
+                revealed.forEach((c, i) => {
+                    if (i !== cardIndex) discardCard(G, c);
+                });
+                pushLog(G, `P${parseInt(pid, 10) + 1}: [新宿駅] [${getTokyoCardDef(picked.defId).name}]を手札に加えた`);
+                G.shinjukuState = null;
+                G.designOfficeState = null;
                 G.phase = 'work';
                 advanceTurnOrPhase(G, ctx, events);
             },
@@ -1452,6 +1488,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         pushLog(G, `P${parseInt(pid, 10) + 1}: [丸の内オフィス] 手札0枚ボーナス！建物3枚獲得`);
                     }
                     G.dualConstructionState = null;
+                    G.buildState = null;
                     G.phase = 'work';
                     advanceTurnOrPhase(G, ctx, events);
                     return;
@@ -1509,11 +1546,34 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
             },
 
             confirmDiscard: ({ G, ctx, events, playerID }) => {
-                if (G.phase !== 'discard' || !G.discardState) return INVALID_MOVE;
                 const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
                 if (!pid) return INVALID_MOVE;
-                const ds = G.discardState;
                 const p = G.players[pid];
+
+                // Board.tsx 互換: 給料日後の手札整理ステップでも confirmDiscard を受ける
+                if (G.phase === 'payday' && G.paydayState) {
+                    const pps = G.paydayState.playerStates[pid];
+                    if (!pps || pps.step !== 'cleanup' || pps.confirmed) return INVALID_MOVE;
+                    if (pps.selectedIndices.length !== pps.excessCount || !hasUniqueValidIndices(pps.selectedIndices, p.hand.length)) {
+                        return INVALID_MOVE;
+                    }
+                    const sorted = [...pps.selectedIndices].sort((a, b) => b - a);
+                    for (const idx of sorted) {
+                        const [removed] = p.hand.splice(idx, 1);
+                        if (removed) discardCard(G, removed);
+                    }
+                    pruneRevealedUids(p);
+                    pps.step = 'done';
+                    pps.confirmed = true;
+                    pps.selectedIndices = [];
+                    const nextPid = syncPaydayTurnState(G);
+                    if (!nextPid) finishRound(G, ctx, events);
+                    else events.endTurn({ next: nextPid });
+                    return;
+                }
+
+                if (G.phase !== 'discard' || !G.discardState) return INVALID_MOVE;
+                const ds = G.discardState;
                 if (ds.selectedIndices.length !== ds.count || !hasUniqueValidIndices(ds.selectedIndices, p.hand.length)) {
                     return INVALID_MOVE;
                 }
@@ -1592,6 +1652,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                         pushLog(G, `P${pNum}: [丸の内オフィス] 手札0枚ボーナス！建物3枚獲得`);
                     }
                     G.dualConstructionState = null;
+                    G.buildState = null;
                 }
 
                 G.phase = 'work';
@@ -1714,6 +1775,106 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 } else {
                     events.endTurn({ next: nextPid });
                 }
+            },
+
+            // ------------------------------------------------
+            // 13. Board.tsx 共通UI互換エイリアス＆キャンセル
+            // ------------------------------------------------
+            toggleDualCard: ({ G, ctx, playerID }, cardIndex: number) => {
+                if (G.phase !== 'dualConstruction' || !G.dualConstructionState) return INVALID_MOVE;
+                const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
+                if (!pid) return INVALID_MOVE;
+                const p = G.players[pid];
+                if (!isValidIndex(cardIndex, p.hand.length)) return INVALID_MOVE;
+                const card = p.hand[cardIndex];
+                if (!card || isTokyoConsumable(card)) return INVALID_MOVE;
+
+                const sel = G.dualConstructionState.selectedCardIndices;
+                const pos = sel.indexOf(cardIndex);
+                if (pos >= 0) sel.splice(pos, 1);
+                else if (sel.length < 2) sel.push(cardIndex);
+            },
+
+            toggleDiscard: ({ G, ctx, playerID }, cardIndex: number) => {
+                const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
+                if (!pid) return INVALID_MOVE;
+                const p = G.players[pid];
+                if (!isValidIndex(cardIndex, p.hand.length)) return INVALID_MOVE;
+
+                if (G.phase === 'payday' && G.paydayState) {
+                    const pps = G.paydayState.playerStates[pid];
+                    if (!pps || pps.step !== 'cleanup' || pps.confirmed) return INVALID_MOVE;
+                    const pos = pps.selectedIndices.indexOf(cardIndex);
+                    if (pos >= 0) pps.selectedIndices.splice(pos, 1);
+                    else if (pps.selectedIndices.length < pps.excessCount) pps.selectedIndices.push(cardIndex);
+                    return;
+                }
+
+                if (G.phase !== 'discard' || !G.discardState) return INVALID_MOVE;
+                const card = p.hand[cardIndex];
+                if (G.discardState.excludeCardUid === card.uid) return INVALID_MOVE;
+                if (G.discardState.excludeCardUids?.includes(card.uid)) return INVALID_MOVE;
+                const sel = G.discardState.selectedIndices;
+                const pos = sel.indexOf(cardIndex);
+                if (pos >= 0) sel.splice(pos, 1);
+                else if (sel.length < G.discardState.count) sel.push(cardIndex);
+            },
+
+            togglePaydaySell: ({ G, ctx, playerID }, buildingIndex: number) => {
+                if (G.phase !== 'payday' || !G.paydayState) return INVALID_MOVE;
+                const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
+                if (!pid) return INVALID_MOVE;
+                const pps = G.paydayState.playerStates[pid];
+                if (!pps || pps.step !== 'payday' || pps.confirmed) return INVALID_MOVE;
+                const p = G.players[pid];
+                if (!isValidIndex(buildingIndex, p.buildings.length)) return INVALID_MOVE;
+                if (getTokyoCardDef(p.buildings[buildingIndex].card.defId).unsellable) return INVALID_MOVE;
+
+                const pos = pps.selectedBuildingIndices.indexOf(buildingIndex);
+                if (pos >= 0) pps.selectedBuildingIndices.splice(pos, 1);
+                else pps.selectedBuildingIndices.push(buildingIndex);
+                G.paydayState.selectedBuildingIndices = [...pps.selectedBuildingIndices];
+            },
+
+            cancelAction: ({ G, ctx, playerID }) => {
+                const pid = getAuthorizedSequentialPlayerId(ctx, playerID);
+                if (!pid) return INVALID_MOVE;
+                if (!G.pendingPlacement || G.pendingPlacement.pid !== pid) return INVALID_MOVE;
+                // 情報公開が発生済み（新宿駅・情報流出）は巻き戻し不可
+                if (G.phase === 'shinjuku') return INVALID_MOVE;
+                if (G.phase === 'discard' && G.discardState?.callbackAction === 'info_leak_finish') return INVALID_MOVE;
+                const cancelablePhases: TokyoGameState['phase'][] = [
+                    'build', 'dualConstruction', 'discard', 'kasumigaseki', 'yamanote', 'roppongi', 'towaman',
+                ];
+                if (!cancelablePhases.includes(G.phase)) return INVALID_MOVE;
+
+                const p = G.players[pid];
+                const pp = G.pendingPlacement;
+                if (pp.kind === 'public' && pp.workplaceId) {
+                    const wp = G.publicWorkplaces.find(w => w.id === pp.workplaceId);
+                    if (wp) {
+                        const idx = wp.workers.lastIndexOf(parseInt(pid, 10));
+                        if (idx >= 0) wp.workers.splice(idx, 1);
+                    }
+                } else if (pp.kind === 'building' && pp.buildingUid) {
+                    const slot = p.buildings.find(b => b.card.uid === pp.buildingUid);
+                    if (slot) slot.workerPlaced = false;
+                }
+                p.availableWorkers += 1;
+                if (pp.yamanoteMarked) {
+                    p.yamanoteUsedThisRound = false;
+                }
+
+                G.pendingPlacement = null;
+                G.discardState = null;
+                G.buildState = null;
+                G.dualConstructionState = null;
+                G.kasumigasekiState = null;
+                G.yamanoteState = null;
+                G.roppongiState = null;
+                G.towamanState = null;
+                G.phase = 'work';
+                pushLog(G, `P${parseInt(pid, 10) + 1}がアクションをキャンセル`);
             },
         },
     };

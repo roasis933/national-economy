@@ -135,6 +135,9 @@ export interface TokyoPlayerState {
     unpaidDebts: number;
     maxHandSize: number;
     maxWorkers: number;
+    /** Board.tsx 共通UI互換フィールド */
+    vpTokens: number;
+    robotWorkers: number;
     /** 山手線（コピー・公共化含む）を今ラウンド既に使用したか */
     yamanoteUsedThisRound: boolean;
     /** 渋谷スタートアップの今ラウンド賃金軽減額（最大$6） */
@@ -224,6 +227,14 @@ export type TokyoPhase =
     | 'payday'
     | 'gameEnd';
 
+export interface TokyoPendingPlacement {
+    pid: string;
+    kind: 'public' | 'building';
+    workplaceId?: string;
+    buildingUid?: string;
+    yamanoteMarked?: boolean;
+}
+
 export interface TokyoGameState {
     version: 'tokyo';
     dealRuntime?: { rng: number; uid: number };
@@ -245,17 +256,21 @@ export interface TokyoGameState {
     buildState: TokyoBuildSelectState | null;
     dualConstructionState: TokyoDualConstructionState | null;
     shinjukuState: TokyoShinjukuState | null;
+    designOfficeState: TokyoShinjukuState | null;
+    cleanupState: null;
     kasumigasekiState: TokyoKasumigasekiState | null;
     yamanoteState: TokyoYamanoteState | null;
     roppongiState: TokyoRoppongiState | null;
     towamanState: TokyoTowamanState | null;
     paydayState: TokyoPaydayState | null;
+    pendingPlacement: TokyoPendingPlacement | null;
 
     activePlayer: number;
     log: { text: string; round: number }[];
     lastPlacementEvent: TokyoPlacementEvent | null;
     lastInfoLeak: TokyoInfoLeakBanner | null;
     finalScores: { playerIndex: number; score: number; breakdown: TokyoScoreBreakdown }[] | null;
+    isOnline: boolean;
     stats: TokyoStats;
     telemetry: TokyoTelemetry;
 }

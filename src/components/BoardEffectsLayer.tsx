@@ -19,7 +19,8 @@ import { triggerHaptic } from '../board/haptics';
 import { soundManager } from '../SoundManager';
 import { Coin, Meeple, Robot, seatColor, VpCard } from '../phone/PhoneIcons';
 import { getThemedCardImagePathForCard } from '../themeUtils';
-import { CONSUMABLE_DEF_ID, getCardDef } from '../cards';
+import { CONSUMABLE_DEF_ID } from '../cards';
+import { resolveUiCardDef } from '../uiCardResolver';
 import './boardEffects.css';
 
 export interface BoardEffectsHandle {
@@ -34,7 +35,7 @@ export interface BoardEffectsLayerProps {
     eventSeq: number;
     speedProfile: SpeedProfile;
     ownPid: number | null;
-    gameVersion: 'base' | 'glory' | 'mecenat';
+    gameVersion: 'base' | 'glory' | 'mecenat' | 'tokyo';
     yourTurnPulseSeq: number;
     setupAnimSeq: number;
     isRematch?: boolean;
@@ -250,7 +251,7 @@ function resolveAssetUrl(path: string | null | undefined): string | null {
 function safeGetCardInfo(defId: string): { name: string; imageUrl: string | null } | null {
     if (!defId || defId === 'HIDDEN') return null;
     try {
-        const def = getCardDef(defId);
+        const def = resolveUiCardDef(defId);
         const themed = getThemedCardImagePathForCard({ defId });
         const raw = themed ?? (defId !== CONSUMABLE_DEF_ID ? def.image ?? null : null);
         return {
@@ -276,9 +277,10 @@ function findOwnHandCardImage(uid: string): string | null {
     }
 }
 
-function versionSubtitle(version: 'base' | 'glory' | 'mecenat'): string {
+function versionSubtitle(version: 'base' | 'glory' | 'mecenat' | 'tokyo'): string {
     if (version === 'glory') return 'NATIONAL ECONOMY · GLORY';
     if (version === 'mecenat') return 'NATIONAL ECONOMY · MECENAT';
+    if (version === 'tokyo') return 'NATIONAL ECONOMY · TOKYO';
     return 'NATIONAL ECONOMY';
 }
 

@@ -4,8 +4,33 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import type { BoardProps } from 'boardgame.io/react';
 import type { GameState, Card, PlayerState, Workplace } from './types';
-import { getConstructionCost, isConsumable, getWagePerWorker, humanWorkerCount, canBuildFarmFree, canDualConstruct, canPlacePublicWorkplace, canPlaceOwnedWorkplace, getRoundWorkplaceInfo, getPaydaySale, usesModernismPayment, discardPaymentValue, isValidModernismPayment } from './game';
-import { getMecenatEarthConstructionTotalCost } from './mecenat_rules';
+import {
+    getConstructionCost as baseGetConstructionCost,
+    isConsumable,
+    getWagePerWorker,
+    humanWorkerCount,
+    canBuildFarmFree,
+    canDualConstruct,
+    canPlacePublicWorkplace as baseCanPlacePublicWorkplace,
+    canPlaceOwnedWorkplace as baseCanPlaceOwnedWorkplace,
+    getRoundWorkplaceInfo,
+    getPaydaySale as baseGetPaydaySale,
+    usesModernismPayment,
+    discardPaymentValue,
+    isValidModernismPayment,
+} from './game';
+import { getMecenatEarthConstructionTotalCost as baseGetMecenatEarthConstructionTotalCost } from './mecenat_rules';
+import { asTokyoState, isTokyoState, resolveUiCardDef } from './uiCardResolver';
+import { getTokyoConstructionCost } from './modes/tokyo/tokyoCards';
+import {
+    canPlaceTokyoOwnBuilding,
+    canPlaceTokyoPublicWorkplace,
+    getMarunouchiPairCost,
+    getTokyoPaydaySale,
+} from './modes/tokyo/tokyoGame';
+import { chooseTokyoBotMove } from './modes/tokyo/tokyoBot';
+import { TokyoSpecialModal } from './modes/tokyo/TokyoSpecialModal';
+import type { TokyoGameState, TokyoPaydayPlayerState, TokyoPlayerState, TokyoWorkplace } from './modes/tokyo/tokyoTypes';
 import { chooseCpuActor } from './cpuActor';
 import { chooseMecenatMove } from './mecenatObservation';
 import { TIMING, FEATURE_DEFAULTS } from './constants';
@@ -20,7 +45,7 @@ import { MecenatAssistHud, MecenatHintBar, useMecenatAssist } from './MecenatAss
 import { resetDirectAdviceCache } from './directAdviceClient';
 import { mecenatRecord } from './mecenatRecord';
 import type { CPUConfig } from './App';
-import { soundManager, roundToBgmScene } from './SoundManager';
+import { soundManager, roundToBgmScene, roundToTokyoBgmScene } from './SoundManager';
 import { planSfx, takeSfxSnapshot, type SfxSnapshot } from './sfxEvents';
 import { SettingsPanel } from './SettingsPanel';
 import { useAnimations } from './components/AnimationLayer';
@@ -68,7 +93,49 @@ import {
     TagFarm, TagFactory, TagLock
 } from './components/Icons';
 
-import { getCardDef, CONSUMABLE_DEF_ID } from './cards';
+import { CONSUMABLE_DEF_ID } from './cards';
+
+const getCardDef = resolveUiCardDef;
+
+function getConstructionCost(p: PlayerState, defId: string, costReduction: number): number {
+    if (defId.startsWith('tk_') || (p as unknown as TokyoPlayerState).yamanoteUsedThisRound !== undefined) {
+        return getTokyoConstructionCost(p as unknown as TokyoPlayerState, defId, costReduction);
+    }
+    return baseGetConstructionCost(p, defId, costReduction);
+}
+
+function canPlacePublicWorkplace(G: GameState, p: PlayerState, wp: Workplace): boolean {
+    const tkG = asTokyoState(G);
+    if (tkG) {
+        const pid = Object.entries(tkG.players).find(([, pl]) => pl === (p as unknown))?.[0] ?? String(tkG.activePlayer);
+        return canPlaceTokyoPublicWorkplace(tkG, pid, wp as unknown as TokyoWorkplace);
+    }
+    return baseCanPlacePublicWorkplace(G, p, wp);
+}
+
+function canPlaceOwnedWorkplace(G: GameState, p: PlayerState, slot: PlayerState['buildings'][number]): boolean {
+    const tkG = asTokyoState(G);
+    if (tkG) {
+        const pid = Object.entries(tkG.players).find(([, pl]) => pl === (p as unknown))?.[0] ?? String(tkG.activePlayer);
+        const bi = p.buildings.findIndex(b => b.card.uid === slot.card.uid);
+        return bi >= 0 && canPlaceTokyoOwnBuilding(tkG, pid, bi);
+    }
+    return baseCanPlaceOwnedWorkplace(G, p, slot);
+}
+
+function getPaydaySale(player: PlayerState, payday: NonNullable<GameState['paydayState']>['playerStates'][string]) {
+    if ((player as unknown as TokyoPlayerState).yamanoteUsedThisRound !== undefined) {
+        return getTokyoPaydaySale(player as unknown as TokyoPlayerState, payday as unknown as TokyoPaydayPlayerState);
+    }
+    return baseGetPaydaySale(player, payday);
+}
+
+function getMecenatEarthConstructionTotalCost(p: PlayerState, idx1: number, idx2: number): number {
+    if ((p as unknown as TokyoPlayerState).yamanoteUsedThisRound !== undefined) {
+        return getMarunouchiPairCost(p as unknown as TokyoPlayerState, idx1, idx2);
+    }
+    return baseGetMecenatEarthConstructionTotalCost(p, idx1, idx2);
+}
 /** P2P: playerViewで隠されたカードの判定 */
 const isHidden = (c: Card) => c.defId === 'HIDDEN';
 const cName = (defId: string) => defId === CONSUMABLE_DEF_ID ? '消費財' : getCardDef(defId).name;
@@ -148,7 +215,9 @@ type RoundWorkplaceReferenceRow = {
 function getRoundWorkplaceReferenceRows(version: GameState['version']): RoundWorkplaceReferenceRow[] {
     const initialEffect = version === 'glory'
         ? '採石場、鉱山、学校、大工、遺跡'
-        : '採石場、鉱山、学校、大工';
+        : (version as string) === 'tokyo'
+            ? '採石場、鉱山、学校、大工、新宿駅'
+            : '採石場、鉱山、学校、大工';
     return [
         { round: 1, wage: getWagePerWorker(1), name: '初期一般職場カード', effect: initialEffect },
         { round: 2, wage: getWagePerWorker(2), name: '露店', effect: '手札を1枚捨てて家計から$6を得る' },
@@ -396,6 +465,7 @@ function getWorkplaceImage(wpId: string): string | null {
         school: 'cards/school.png',
         carpenter: 'cards/carpenter.png',
         ruins: 'cards/ruins.png',
+        shinjuku: 'cards/tokyo/shinjuku_station.png',
         stall: 'cards/stall.png',
         market: 'cards/market.png',
         high_school: 'cards/highschool.png',
@@ -457,6 +527,14 @@ function computeCpuStateSignature(G: GameState, activePid: string): string {
     if (G.dualConstructionState) parts.push('dc', ...G.dualConstructionState.selectedCardIndices.map(String));
     if (G.designOfficeState) parts.push('do', String(G.designOfficeState.revealedCards.length));
     if (G.buildState) parts.push('bs', G.buildState.action);
+    const tkG = asTokyoState(G);
+    if (tkG) {
+        if (tkG.shinjukuState) parts.push('sj', String(tkG.shinjukuState.revealedCards.length));
+        if (tkG.kasumigasekiState) parts.push('ks', String(tkG.kasumigasekiState.targets.length));
+        if (tkG.yamanoteState) parts.push('ym', String(tkG.yamanoteState.eligibleBuildingIndices.length));
+        if (tkG.roppongiState) parts.push('rp', String(tkG.roppongiState.options.length));
+        if (tkG.towamanState) parts.push('tw', String(tkG.towamanState.selectedDemolishIndex ?? -1));
+    }
     return parts.join('|');
 }
 
@@ -1134,7 +1212,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
 
     useEffect(() => {
         if (rawG.phase === 'gameEnd') return;
-        soundManager.setScene(roundToBgmScene(rawG.round));
+        soundManager.setScene(isTokyoState(rawG) ? roundToTokyoBgmScene(rawG.round) : roundToBgmScene(rawG.round));
     }, [rawG.round, rawG.phase]);
 
     // 表示イベント差分（playerView適用済みのrawGのみから純粋生成）
@@ -1889,11 +1967,19 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         ]);
         const IMMEDIATE_CONTINUATION_MOVES = new Set([
             'confirmDiscard',
+            'confirmCleanup',
             'selectBuildCard',
             'confirmBuildSelection',
             'toggleDualCard',
+            'toggleDualConstructionCard',
             'confirmDualConstruction',
             'selectDesignOfficeCard',
+            'pickShinjukuCard',
+            'selectKasumigasekiTarget',
+            'selectYamanoteBuilding',
+            'selectRoppongiBuyout',
+            'selectTowamanDemolish',
+            'confirmTowamanBuild',
             'selectVillageOption',
             'selectAutomatonOption',
             'cancelAction',
@@ -1935,6 +2021,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     }
                 } else if (cpuConfig.mecenatLearned && G.version === 'mecenat') {
                     action = chooseMecenatMove(cpuConfig.mecenatLearned.net, G, activePid);
+                } else if (isTokyoState(G)) {
+                    action = chooseTokyoBotMove(G as unknown as TokyoGameState, activePid);
                 } else {
                     action = decideCPUMove(G, activePid, cpuConfig.difficultyBySeat?.[activePid] ?? cpuConfig.difficulty);
                 }
@@ -1952,12 +2040,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
             if (!moveFn) return;
 
             let currentPaceKind: CpuActionPaceKind;
-            if (action.moveName === 'toggleDiscard') {
+            if (action.moveName === 'toggleDiscard' || action.moveName === 'toggleDiscardCard' || action.moveName === 'toggleCleanupCard') {
                 // 複数枚カード破棄のトグルは人工待機0ms（§4.4）
                 currentPaceKind = 'submove';
             } else if (isSubMove && IMMEDIATE_CONTINUATION_MOVES.has(action.moveName)) {
                 currentPaceKind = 'submove';
-            } else if (action.moveName === 'togglePaydaySell') {
+            } else if (action.moveName === 'togglePaydaySell' || action.moveName === 'toggleSellBuilding') {
                 currentPaceKind = lastCpuPaceKindRef.current === 'phase' ? 'phase' : 'submove';
             } else if (action.moveName === 'confirmPaydaySell') {
                 currentPaceKind = lastCpuPaceKindRef.current === 'submove' ? 'submove' : lastCpuPaceKindRef.current;
@@ -2338,7 +2426,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const dualConstructionState = G.phase === 'dualConstruction' && G.dualConstructionState ? G.dualConstructionState : null;
     const isBuildPhase = !!buildState;
     const isDualConstructionPhase = !!dualConstructionState;
-    const isEarthConstruction = isDualConstructionPhase && G.buildState?.action === 'mc_earth_construction';
+    const isEarthConstruction = isDualConstructionPhase && (G.buildState?.action === 'mc_earth_construction' || G.buildState?.action === 'tk_marunouchi');
     const isPioneerBuild = !!(buildState && buildState.action === 'pioneer');
     const buildSelectedCardIndex = buildState?.selectedCardIndex ?? null;
     const buildCanConfirm = isPioneerBuild && buildSelectedCardIndex !== null;
@@ -3506,7 +3594,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     <div className="initial-workplaces-grid">
                                         {/* 1行目: 採石場/鉱山/学校/(遺跡) */}
                                         {(() => {
-                                            const row1Order = ['quarry', 'mine', 'school', 'ruins'];
+                                            const row1Order = ['quarry', 'mine', 'school', 'ruins', 'shinjuku'];
                                             const row1 = row1Order.map(id => fixedWorkplaces.find(wp => wp.id === id)).filter(Boolean);
                                             return Array.from({ length: 4 }).map((_, col) => {
                                                 const wp = row1[col];
@@ -3865,10 +3953,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                     className="btn-primary ne-action-confirm" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
                                     {isLandscapePhone ? '確定' : '✓'}
                                 </button>
-                                <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
-                                    className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
-                                    {isLandscapePhone ? 'やめる' : '✕'}
-                                </button>
+                                {discardState.callbackAction !== 'info_leak_finish' && (
+                                    <button onClick={() => { soundManager.playSFX('click'); moves.cancelAction(); }}
+                                        className="btn-ghost" style={{ fontSize: 'var(--fs-xl)', padding: '2px 8px', lineHeight: 1 }}>
+                                        {isLandscapePhone ? 'やめる' : '✕'}
+                                    </button>
+                                )}
                             </div>
                         )}
 
@@ -4183,14 +4273,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 <div className="buildings-info-bar" style={{ borderColor: 'var(--gold)' }}>
                                     {isLandscapePhone ? (
                                         <PhoneActionPrompt
-                                            title={isEarthConstruction ? '地球建設' : '二胡市建設'}
+                                            title={G.buildState?.action === 'tk_marunouchi' ? '丸の内オフィス' : isEarthConstruction ? '地球建設' : '二胡市建設'}
                                             hint={isEarthConstruction ? '建物を2枚選択（合計コスト支払い）' : '同じコストの建物を手札から選択'}
                                             progress={`${dualSelectedCardIndices.length}/2枚`} />
                                     ) : (
                                         <span style={{ fontSize: 'var(--fs-lg)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 4 }}>
                                             <IconHammer size={"calc(var(--fs) * 1.11)"} />
                                             {isEarthConstruction
-                                                ? `地球建設: 建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`
+                                                ? `${G.buildState?.action === 'tk_marunouchi' ? '丸の内オフィス' : '地球建設'}: 建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`
                                                 : `同じコストの建物を2枚選択して確定 (${dualSelectedCardIndices.length}/2)`}
                                         </span>
                                     )}
@@ -4326,6 +4416,13 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                 )
                             }
                             {
+                                isTokyoState(G) && ((myPlayer as unknown as TokyoPlayerState).wageDiscountThisRound ?? 0) > 0 && (
+                                    <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--teal-40)' }} title="渋谷スタートアップの今ラウンド賃金軽減">
+                                        <b style={{ color: 'var(--green)' }}>賃金-${(myPlayer as unknown as TokyoPlayerState).wageDiscountThisRound}</b>
+                                    </span>
+                                )
+                            }
+                            {
                                 myPlayer.unpaidDebts > 0 && (
                                     <span className="stat-badge" style={{ fontSize: 'var(--fs-base)', padding: '2px 6px', borderColor: 'var(--red-30)' }}>
                                         <b style={{ color: 'var(--red)' }}>{isLandscapePhone ? '未払' : 'Debt'} {myPlayer.unpaidDebts}</b>
@@ -4344,6 +4441,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     </div >
                 </div >
             </div >
+            {(() => {
+                const tkRaw = asTokyoState(rawG);
+                if (!tkRaw || !isMyTurn || isCpuTurn) return null;
+                if (!['shinjuku', 'kasumigaseki', 'yamanote', 'roppongi', 'towaman'].includes(tkRaw.phase)) return null;
+                return <TokyoSpecialModal G={tkRaw} myPid={myPid} moves={moves as unknown as Record<string, (...args: any[]) => void>} />;
+            })()}
         </div >
     );
 }

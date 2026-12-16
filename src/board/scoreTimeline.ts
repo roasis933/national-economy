@@ -1,6 +1,6 @@
 import type { GameState } from '../types';
-import { calculateScores } from '../game';
-import { CONSUMABLE_DEF_ID, getCardDef } from '../cards';
+import { CONSUMABLE_DEF_ID } from '../cards';
+import { resolveCalculateScores, resolveUiCardDef } from '../uiCardResolver';
 import { getThemedCardImagePathForCard, toAssetUrl } from '../themeUtils';
 
 export interface ScorePoint {
@@ -68,7 +68,7 @@ export function rankScores(scores: number[], startPlayer: number): number[] {
  * Works identically on host G and playerView-filtered online G.
  */
 export function evaluateProvisionalPoint(G: GameState, step: number, label: string): ScorePoint {
-    const results = calculateScores(G);
+    const results = resolveCalculateScores(G);
     const n = G.numPlayers;
     const scores = new Array<number>(n).fill(0);
     const ranks = new Array<number>(n).fill(1);
@@ -94,7 +94,7 @@ export function buildScoreTimeline(
     G: GameState,
     capturedPoints: ScorePoint[],
 ): ScoreTimelineData {
-    const finalScores = G.finalScores ?? calculateScores(G);
+    const finalScores = G.finalScores ?? resolveCalculateScores(G);
     const n = G.numPlayers;
     const finalScoreArr = new Array<number>(n).fill(0);
     const finalRankArr = new Array<number>(n).fill(1);
@@ -251,6 +251,11 @@ const EXTRA_BONUS_DETAIL_TO_DEF_ID: Record<string, string> = {
     '植物園ボーナス': 'mc_botanical_garden',
     '輸出港ボーナス': 'mc_export_port',
     '投資銀行ボーナス': 'mc_investment_bank',
+    'ビッグサイトボーナス': 'tk_bigsight',
+    '上野動物園ボーナス': 'tk_ueno_zoo',
+    '首都高ボーナス': 'tk_shutoko',
+    '麻布台ヒルズボーナス': 'tk_azabudai',
+    '麻布台ヒルズボーナス（R6達成）': 'tk_azabudai',
 };
 
 /**
@@ -263,7 +268,7 @@ export function buildPlayerScoreExhibition(
     playerIndex: number,
     playerName: string,
 ): PlayerScoreExhibition {
-    const finalScores = G.finalScores ?? calculateScores(G);
+    const finalScores = G.finalScores ?? resolveCalculateScores(G);
     const rankIdx = finalScores.findIndex(fs => fs.playerIndex === playerIndex);
     const fs = finalScores[rankIdx >= 0 ? rankIdx : 0];
     const p = G.players[String(playerIndex)];
@@ -298,7 +303,7 @@ export function buildPlayerScoreExhibition(
 
     if (p) {
         p.buildings.forEach((slot, idx) => {
-            const def = getCardDef(slot.card.defId);
+            const def = resolveUiCardDef(slot.card.defId);
             const detail = bd.buildingDetails[idx];
             const baseVP = detail?.baseVP ?? def.vp;
             let inlineBonus = detail?.bonusVP ?? 0;

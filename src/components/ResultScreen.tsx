@@ -916,7 +916,7 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                     </dd>
                                     {exhibition.exemptedDebts > 0 && (
                                         <span className="rs-breakdown-note">
-                                            法律事務所免除: {exhibition.exemptedDebts}枚
+                                            {(G.version as string) === 'tokyo' ? '永田町免除' : '法律事務所免除'}: {exhibition.exemptedDebts}枚
                                         </span>
                                     )}
                                 </div>

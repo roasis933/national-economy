@@ -2,8 +2,11 @@
 // themeUtils.ts - テーマ別の画像パス解決ヘルパー
 // ============================================================
 import type { ThemeName } from './App';
-import { CONSUMABLE_DEF_ID, getCardDef } from './cards';
+import { CONSUMABLE_DEF_ID } from './cards';
+import { resolveUiCardDef } from './uiCardResolver';
 import type { GameVersion } from './types';
+
+export type AnyGameVersion = GameVersion | 'tokyo';
 
 /** テーマ別画像を持つテーマ一覧（これらはテーマ別サブフォルダにカード画像を持つ） */
 const THEMED_IMAGE_THEMES: ThemeName[] = ['paper', 'japanese', 'watercolor'];
@@ -133,13 +136,19 @@ function getPaperCardImagePath(card?: ThemedCardImageRef | null, basePath?: stri
     if (card?.defId === CONSUMABLE_DEF_ID) {
         return getPaperNamedAssetPath('consumable.png');
     }
+    if (card?.defId?.startsWith('tk_')) {
+        return resolveUiCardDef(card.defId).image ?? basePath ?? null;
+    }
+    if (basePath && /^\/?cards\/tokyo\//.test(basePath)) {
+        return basePath.startsWith('/') ? basePath : `/${basePath}`;
+    }
     if (card?.defId === PAPER_AUTOMATON_DEF_ID) {
         return getPaperNamedAssetPath(`glory/automaton_${card.paperVariant ?? '01'}.png`);
     }
 
     const resolvedBasePath = basePath ?? (
         card && card.defId !== CONSUMABLE_DEF_ID
-            ? getCardDef(card.defId).image
+            ? resolveUiCardDef(card.defId).image
             : undefined
     );
     if (!resolvedBasePath) return null;
@@ -190,19 +199,23 @@ export function getThemedCardImagePathForCard(
     card: ThemedCardImageRef,
     theme: ThemeName = getCurrentTheme(),
 ): string | null {
+    if (card.defId.startsWith('tk_')) {
+        return resolveUiCardDef(card.defId).image ?? null;
+    }
     if (theme === 'paper') {
         return getPaperCardImagePath(card);
     }
     if (card.defId === CONSUMABLE_DEF_ID) return null;
-    const def = getCardDef(card.defId);
+    const def = resolveUiCardDef(card.defId);
     return def.image ? getThemedCardImagePath(def.image, card, theme) : null;
 }
 
 export function getThemedDeckFaceAssetPath(
     deckKind: DeckFaceKind,
-    version: GameVersion,
+    version: AnyGameVersion,
     theme: ThemeName = getCurrentTheme(),
 ): string | null {
+    if (deckKind === 'building' && version === 'tokyo') return '/cards/tokyo/tokyo_back.png';
     if (theme !== 'paper') return null;
     if (deckKind === 'consumable') return '/cards/paper/common/消費財.svg';
     if (version === 'mecenat') return '/cards/paper/common/mecenat_back.svg';
@@ -324,9 +337,10 @@ export function getThemedAssetPath(filename: string, theme: ThemeName = getCurre
 
 export function getResolvedDeckFaceAssetPath(
     deckKind: DeckFaceKind,
-    version: GameVersion,
+    version: AnyGameVersion,
     theme: ThemeName = getCurrentTheme(),
 ): string | null {
+    if (deckKind === 'building' && version === 'tokyo') return '/cards/tokyo/tokyo_back.png';
     if (theme !== 'paper') return getThemedDeckFaceAssetPath(deckKind, version, theme);
     if (deckKind === 'consumable') return getPaperNamedAssetPath('common/消費財.png');
     if (version === 'mecenat') return getPaperNamedAssetPath('common/mecenat_back.png');
@@ -336,6 +350,9 @@ export function getResolvedDeckFaceAssetPath(
 }
 
 export function getResolvedWorkplaceImagePath(rawPath: string, theme: ThemeName = getCurrentTheme()): string {
+    if (/^\/?cards\/tokyo\//.test(rawPath)) {
+        return rawPath.replace(/^\/+/, '');
+    }
     if (theme === 'paper') {
         if (!rawPath.startsWith('cards/')) return rawPath;
         const afterCards = rawPath.slice('cards/'.length);
