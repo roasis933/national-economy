@@ -5,7 +5,12 @@
 .ne-home h1{margin:0;font-family:"Shippori Mincho B1","Yu Mincho","Hiragino Mincho ProN",serif;font-size:clamp(20px,6.3vw,34px);font-weight:800;letter-spacing:.025em;line-height:1.3}
 .home-wrap>header button{width:46px;height:46px;display:grid;place-items:center;background:var(--line);border-radius:50%}
 .ne-home nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.ne-home nav button{background:var(--paper);border-radius:16px;overflow:hidden;box-shadow:0 2px 0 var(--line);font-weight:700;letter-spacing:.045em;font-size:17px;flex-direction:column;padding:18px 0;gap:12px;justify-content:center}
+.ne-home nav button,.ne-home nav a.home-guide{background:var(--paper);border-radius:16px;overflow:hidden;box-shadow:0 2px 0 var(--line);font-weight:700;letter-spacing:.045em;font-size:17px;flex-direction:column;padding:18px 0;gap:12px;justify-content:center}
+.ne-home nav a.home-guide{display:flex;flex-direction:row;align-items:center;justify-content:space-between;grid-column:span 2;padding:14px 18px;text-decoration:none;color:#133328;border:1px solid #bfd4ca;background:linear-gradient(180deg,#fffefa 0%,#f1f6f3 100%);font-size:16px;min-height:52px}
+.home-guide-copy{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;min-width:0}
+.home-guide-badge{font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:#1c4738;color:#fffefa;flex:none}
+.home-guide-title{white-space:nowrap;font-weight:700}
+.home-guide-sub{font-size:12px;font-weight:500;color:#4a6157;white-space:nowrap}
 .ne-home nav .home-local,.ne-home nav .home-online{grid-column:span 2}
 .ne-home nav .home-local{padding:0;gap:0;background:var(--paper);color:var(--paper)}
 .home-scene{position:relative;width:100%;height:clamp(175px,34dvh,338px);pointer-events:none}
@@ -23,13 +28,14 @@
 .home-book img{width:68%;max-height:88%;max-width:136px;object-fit:contain;transform:rotate(6deg);filter:drop-shadow(0 3px 2px rgba(41,43,40,.22))}
 @media(min-width:740px) and (orientation:landscape){
  .home-wrap{width:min(94%,1050px)}
- .ne-home nav{grid-template-columns:1.4fr 1fr 1fr;grid-template-rows:1fr 1.4fr}
+ .ne-home nav{grid-template-columns:1.4fr 1fr 1fr;grid-template-rows:1fr 1.4fr auto}
  .ne-home nav .home-local{grid-column:1;grid-row:1/3}
+ .ne-home nav a.home-guide{grid-column:1/-1;padding:12px 18px;font-size:15px}
  .home-scene{flex:1;height:auto;min-height:140px}
  .ne-home nav .home-online{padding:14px;font-size:17px}
  .ne-home nav button{padding:12px 0}
  .home-wrap>header{padding:10px 0 14px}
  .home-group svg{width:24px}
 }
-@media(max-height:500px){.home-wrap>header{padding:6px 0 10px}.home-wrap{padding-bottom:12px}.ne-home nav{gap:10px}.home-local>span:last-child{font-size:18px;padding:12px 18px}}
+@media(max-height:500px){.home-wrap>header{padding:6px 0 10px}.home-wrap{padding-bottom:12px}.ne-home nav{gap:10px}.home-local>span:last-child{font-size:18px;padding:12px 18px}.ne-home nav a.home-guide{padding:10px 14px;min-height:44px;font-size:14px}}
 

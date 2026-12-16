@@ -83,6 +83,14 @@ export function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, o
               <button data-go="遊び方" onClick={()=>open(onRules)}>
                 <span className="home-book"><img alt="" src={base+'rules/manual_03.jpg'}/></span>遊び方
               </button>
+              <a className="home-guide" data-go="AI攻略ガイド" href={base+'guide.html'} onClick={()=>soundManager.playSFX('click')}>
+                <span className="home-guide-copy">
+                  <span className="home-guide-badge">AI実証</span>
+                  <span className="home-guide-title">攻略ガイド</span>
+                  <span className="home-guide-sub">メセナ・グローリー</span>
+                </span>
+                <i/>
+              </a>
             </nav>
           </div>
             {showSettings && (
