@@ -263,6 +263,17 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
     const [selectedSeat, setSelectedSeat] = useState<number>(defaultSelectedSeat);
     const [inspectedCard, setInspectedCard] = useState<ExhibitionCardItem | null>(null);
+    const [failedImagePaths, setFailedImagePaths] = useState<ReadonlySet<string>>(() => new Set());
+
+    const markImageFailed = useCallback((path: string) => {
+        if (!path) return;
+        setFailedImagePaths(prev => {
+            if (prev.has(path)) return prev;
+            const next = new Set(prev);
+            next.add(path);
+            return next;
+        });
+    }, []);
 
     // Reveal animation state
     const initialInstant = !timeline.hasTimeline || prefersReducedMotion();
@@ -515,7 +526,8 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
 
     return (
         <div className="rs-overlay" role="region" aria-label="対局結果画面">
-            <main className="rs-container">
+            <div className="rs-scroll">
+                <main className="rs-container">
                 {/* Header */}
                 <header className="rs-header">
                     <div className="rs-title-group">
@@ -940,12 +952,14 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                             }}
                                         >
                                             <div className="rs-card-img-wrap">
-                                                {item.imagePath ? (
+                                                {item.imagePath && !failedImagePaths.has(item.imagePath) ? (
                                                     <img
                                                         className="rs-card-img"
                                                         src={item.imagePath}
                                                         alt={item.name}
                                                         loading="lazy"
+                                                        decoding="async"
+                                                        onError={() => markImageFailed(item.imagePath)}
                                                     />
                                                 ) : (
                                                     <div className="rs-card-img-fallback">{item.name}</div>
@@ -1009,7 +1023,8 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                         </button>
                     )}
                 </footer>
-            </main>
+                </main>
+            </div>
 
             {/* Enlarged Card Inspection Modal */}
             {inspectedCard && (
@@ -1034,12 +1049,16 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({
                                 閉じる
                             </button>
                         </div>
-                        {inspectedCard.imagePath && (
+                        {inspectedCard.imagePath && !failedImagePaths.has(inspectedCard.imagePath) ? (
                             <img
                                 className="rs-inspect-img"
                                 src={inspectedCard.imagePath}
                                 alt={inspectedCard.name}
+                                decoding="async"
+                                onError={() => markImageFailed(inspectedCard.imagePath)}
                             />
+                        ) : (
+                            <div className="rs-inspect-img rs-card-img-fallback">{inspectedCard.name}</div>
                         )}
                         <dl className="rs-inspect-details">
                             <div className="rs-inspect-stat">

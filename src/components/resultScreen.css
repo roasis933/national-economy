@@ -17,16 +17,26 @@ html:has(.rs-overlay) body {
         linear-gradient(180deg, #10242a 0%, #0b181c 100%);
     color: #eef2ef;
     font-family: 'Zen Kaku Gothic New', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', system-ui, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+}
+
+.rs-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    box-sizing: border-box;
     padding:
-        max(16px, env(safe-area-inset-top))
-        max(14px, env(safe-area-inset-right))
-        max(24px, env(safe-area-inset-bottom))
-        max(14px, env(safe-area-inset-left));
+        14px
+        max(14px, env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px))
+        max(14px, env(safe-area-inset-left, 0px));
 }
 
 .rs-overlay *,
@@ -677,7 +687,7 @@ html:has(.rs-overlay) body {
 .rs-card-img-wrap {
     position: relative;
     width: 100%;
-    aspect-ratio: 63 / 88;
+    aspect-ratio: 57 / 88;
     border-radius: 6px;
     overflow: hidden;
     background-color: #091518;
@@ -687,7 +697,7 @@ html:has(.rs-overlay) body {
 .rs-card-img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     display: block;
 }
 
@@ -879,9 +889,9 @@ html:has(.rs-overlay) body {
 
 /* Phone landscape compact refinement */
 @media (orientation: landscape) and (max-height: 500px) {
-    .rs-overlay {
-        padding-top: max(10px, env(safe-area-inset-top));
-        padding-bottom: max(14px, env(safe-area-inset-bottom));
+    .rs-scroll {
+        padding-top: 10px;
+        padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     }
 
     .rs-container {
@@ -909,10 +919,10 @@ html:has(.rs-overlay) body {
     align-items: center;
     justify-content: center;
     padding:
-        max(16px, env(safe-area-inset-top))
-        max(16px, env(safe-area-inset-right))
-        max(16px, env(safe-area-inset-bottom))
-        max(16px, env(safe-area-inset-left));
+        calc(16px + env(safe-area-inset-top, 0px))
+        max(16px, env(safe-area-inset-right, 0px))
+        calc(16px + env(safe-area-inset-bottom, 0px))
+        max(16px, env(safe-area-inset-left, 0px));
 }
 
 .rs-inspect-dialog {
@@ -967,8 +977,8 @@ html:has(.rs-overlay) body {
 .rs-inspect-img {
     width: 100%;
     max-width: 240px;
-    aspect-ratio: 63 / 88;
-    object-fit: cover;
+    aspect-ratio: 57 / 88;
+    object-fit: contain;
     margin: 0 auto;
     display: block;
     border-radius: 9px;

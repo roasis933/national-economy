@@ -1512,7 +1512,7 @@ html:has(.phone-landscape) body {
 .game-layout.phone-landscape.phone-portrait.phone-portrait {
   --ph-p-hand-h: clamp(136px, 19%, 168px);
   --ph-p-mid-h: 82px;
-  --ph-p-pad-b: max(6px, min(env(safe-area-inset-bottom, 0px), 16px));
+  --ph-p-pad-b: max(12px, env(safe-area-inset-bottom, 0px));
   --ph-bld-h: 64px;
   --ph-bld-w: calc(var(--ph-bld-h) * 57 / 88);
 }

@@ -59,7 +59,7 @@ export function CPUSettings({ onClose }: { onClose: () => void }) {
                 <p style={{ margin: '0 0 18px', fontSize: 13, color: 'var(--text-dim, #9ab8be)', lineHeight: 1.5, textAlign: 'left' }}>
                     {ANIM_SPEED_LABELS[speed].desc}
                     <br />
-                    ※ AIの強さや探索条件には影響しません。
+                    ※ AIの強さには影響しません。
                 </p>
 
                 <button onClick={handleClose} className="btn-ghost" style={{ width: '100%', minHeight: 44 }}>

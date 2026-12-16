@@ -1,8 +1,5 @@
-// シングルトン Worker 管理・事前ロード・LRU キャッシュ・重複推論抑制・古い結果破棄・安全フォールバック
-import { loadLearnedPolicy } from './learnedMatch';
+// シングルトン Worker 管理・事前ロード・LRU キャッシュ・重複推論抑制・古い結果破棄・Worker 専用非ブロック設計
 import type { Move } from './learnedObservation';
-import { decide, forward, type Net } from './learnedPolicy';
-import { loadMecenatPolicy } from './mecenatModel';
 import type {
     DirectAdviceGame,
     DirectAdviceWorkerRequest,
@@ -52,10 +49,6 @@ const pendingPreload = new Map<number, {
     reject: (err: Error) => void;
 }>();
 const preloadPromises = new Map<DirectAdviceGame, Promise<void>>();
-
-// Worker 非対応/失敗時のフォールバック用ウォーム状態
-const fallbackWarmed = new Set<DirectAdviceGame>();
-const fallbackNetPromises = new Map<DirectAdviceGame, Promise<Net>>();
 
 function setCachedResult(stateKey: string, entry: { bestIndex: number; move: Move }): void {
     if (resultCache.has(stateKey)) {
@@ -144,54 +137,6 @@ function getWorker(): Worker | null {
     }
 }
 
-async function ensureFallbackNet(game: DirectAdviceGame): Promise<{ net: Net; modelInitMs: number; wasCold: boolean }> {
-    if (fallbackWarmed.has(game)) {
-        const cached = fallbackNetPromises.get(game);
-        if (cached) {
-            return { net: await cached, modelInitMs: 0, wasCold: false };
-        }
-    }
-    const t0 = performance.now();
-    let p = fallbackNetPromises.get(game);
-    if (!p) {
-        p = (game === 'glory' ? loadLearnedPolicy() : loadMecenatPolicy('bronze'))
-            .then((net) => {
-                const dummyX = new Array<number>(net.inputSize).fill(0);
-                forward(net, dummyX, [[1, 1, 0]]);
-                fallbackWarmed.add(game);
-                return net;
-            })
-            .catch((err) => {
-                fallbackNetPromises.delete(game);
-                fallbackWarmed.delete(game);
-                throw err;
-            });
-        fallbackNetPromises.set(game, p);
-    }
-    const net = await p;
-    return { net, modelInitMs: performance.now() - t0, wasCold: true };
-}
-
-async function runFallbackInfer(
-    game: DirectAdviceGame,
-    x: number[],
-    a: number[][],
-): Promise<RawInferenceOutput> {
-    // 非同期マイクロタスクで UI ブロックを最小化
-    await Promise.resolve();
-    const { net, modelInitMs, wasCold } = await ensureFallbackNet(game);
-    const t0 = performance.now();
-    const out = decide(net, x, a, null);
-    const inferenceMs = performance.now() - t0;
-    return {
-        bestIndex: out.index,
-        modelInitMs,
-        inferenceMs,
-        searchMs: 0,
-        wasCold,
-    };
-}
-
 function runWorkerPreload(w: Worker, game: DirectAdviceGame): Promise<void> {
     const id = nextRequestId++;
     return new Promise<void>((resolve, reject) => {
@@ -239,18 +184,14 @@ export function preloadDirectAdvice(game: DirectAdviceGame): Promise<void> {
 
     const task = (async () => {
         const w = getWorker();
-        if (w) {
-            try {
-                await runWorkerPreload(w, game);
-                return;
-            } catch {
-                // Worker 失敗時は安全フォールバックへ
-            }
+        if (!w) {
+            preloadPromises.delete(game);
+            return;
         }
         try {
-            await ensureFallbackNet(game);
+            await runWorkerPreload(w, game);
         } catch {
-            // 次回の推論時に再試行できるようにクリア
+            // 操作非ブロック厳守: メインスレッド同期ロードへフォールバックせず助言のみ安全停止
             preloadPromises.delete(game);
         }
     })();
@@ -299,16 +240,13 @@ export async function requestDirectAdvice(params: {
     if (!inflight) {
         inflight = (async (): Promise<RawInferenceOutput | null> => {
             const w = getWorker();
-            if (w) {
-                try {
-                    return await runWorkerInfer(w, stateKey, game, x, a);
-                } catch {
-                    // Worker 失敗時はフォールバックで推論を完遂する
-                }
+            if (!w) {
+                return null;
             }
             try {
-                return await runFallbackInfer(game, x, a);
+                return await runWorkerInfer(w, stateKey, game, x, a);
             } catch {
+                // 操作非ブロック厳守: Worker 失敗時はメインスレッド同期推論せず助言のみ安全停止
                 return null;
             }
         })().finally(() => {
@@ -341,6 +279,20 @@ export async function requestDirectAdvice(params: {
 }
 
 export function resetDirectAdviceCache(): void {
+    resultCache.clear();
+    latestSeq += 1;
+}
+
+/** テスト専用：Worker 状態・キャッシュを初期化する */
+export function resetDirectAdviceClientForTest(): void {
+    if (sharedWorker) {
+        try { sharedWorker.terminate(); } catch { /* noop */ }
+        sharedWorker = null;
+    }
+    workerUnavailable = false;
+    failAllPendingWorkerRequests('Reset for test');
+    inflightByStateKey.clear();
+    preloadPromises.clear();
     resultCache.clear();
     latestSeq += 1;
 }

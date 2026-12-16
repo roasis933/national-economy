@@ -80,11 +80,18 @@ describe('Phase 3・4 検証テスト', () => {
                 expect(lastPoint.scores[fs.playerIndex]).toBe(fs.score);
             }
 
-            // Card exhibition matches official score for every player
+            // Card exhibition matches official score & breakdown identity for every player
             for (let pid = 0; pid < finalState.numPlayers; pid++) {
                 const exh = buildPlayerScoreExhibition(finalState, pid, `P${pid + 1}`);
                 const official = calculateScores(finalState).find(x => x.playerIndex === pid)!;
                 expect(exh.totalScore).toBe(official.score);
+                expect(
+                    exh.buildingBaseTotal +
+                    exh.buildingBonusTotal +
+                    exh.moneyVP +
+                    exh.vpTokenBasePoints +
+                    exh.debtVP,
+                ).toBe(exh.totalScore);
             }
         }
     });

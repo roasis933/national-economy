@@ -212,14 +212,20 @@ export function getThemedDeckFaceAssetPath(
 }
 
 /**
- * テーマに応じた公共職場画像パスを解決する（Board.tsx 用）
- * 引数は BASE_URL 抜きの raw パス (例: 'cards/quarry.png')
+ * テーマに応じたアセットパスを Vite の BASE_URL 付き URL に解決する
+ * 例: '/cards/paper_png/mecenat/accounting_office.png' -> '/national-economy/cards/paper_png/mecenat/accounting_office.png'
  */
-function toAssetUrl(path: string): string {
-    if (/^(?:https?:)?\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) {
-        return path;
+export function toAssetUrl(path: string): string {
+    const trimmed = path.trim();
+    if (!trimmed) return '';
+    if (/^(?:https?:)?\/\//i.test(trimmed) || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+        return trimmed;
     }
-    return `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
+    const base = import.meta.env.BASE_URL || '/';
+    if (base !== '/' && trimmed.startsWith(base)) {
+        return trimmed;
+    }
+    return `${base}${trimmed.replace(/^\/+/, '')}`;
 }
 
 function preloadAssetUrl(url: string, mode: AssetPreloadMode): Promise<void> {

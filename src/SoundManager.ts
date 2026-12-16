@@ -245,7 +245,12 @@ class SoundManager {
                 this.unlockAudio();
                 // If a scene BGM was queued before first gesture, attach Web Audio GainNode (iOS Safari fix) and resume
                 if (this.bgm) {
-                    this.attachBgmGain(this.bgm, this.effectiveBgmVolume());
+                    if (!this.bgmGains.has(this.bgm)) {
+                        const initialLevel = this.fadeRafId !== null
+                            ? this.getAudioLevel(this.bgm)
+                            : this.effectiveBgmVolume();
+                        this.attachBgmGain(this.bgm, initialLevel);
+                    }
                     if (this.bgm.paused && !this.isMuted && this.bgmVolume > 0) {
                         this.bgm.play().catch(() => {});
                     }
@@ -341,7 +346,6 @@ class SoundManager {
     /** iOS Safari では HTMLAudioElement.volume が読み取り専用のため、Web Audio GainNode 経由で音量・クロスフェードを制御する */
     private attachBgmGain(audio: HTMLAudioElement, initialLevel: number): void {
         if (this.bgmGains.has(audio)) {
-            this.setAudioLevel(audio, initialLevel);
             return;
         }
         const ctx = this.audioCtx;
@@ -803,7 +807,9 @@ class SoundManager {
         this.isMuted = !this.isMuted;
         try { localStorage.setItem('ne_muted', String(this.isMuted)); } catch {}
         if (this.bgm) {
-            this.attachBgmGain(this.bgm, this.effectiveBgmVolume());
+            const level = this.effectiveBgmVolume();
+            this.attachBgmGain(this.bgm, level);
+            this.setAudioLevel(this.bgm, level);
             if (!this.isMuted && this.bgm.paused && this.bgmVolume > 0 && this.unlocked) {
                 this.bgm.play().catch(() => {});
             }
@@ -820,7 +826,9 @@ class SoundManager {
             localStorage.setItem('ne_sfx_vol', String(sfx));
         } catch {}
         if (this.bgm) {
-            this.attachBgmGain(this.bgm, this.effectiveBgmVolume());
+            const level = this.effectiveBgmVolume();
+            this.attachBgmGain(this.bgm, level);
+            this.setAudioLevel(this.bgm, level);
             if (!this.isMuted && bgm > 0 && this.bgm.paused && this.unlocked) {
                 this.bgm.play().catch(() => {});
             }

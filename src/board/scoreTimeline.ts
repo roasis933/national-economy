@@ -1,7 +1,7 @@
 import type { GameState } from '../types';
 import { calculateScores } from '../game';
 import { CONSUMABLE_DEF_ID, getCardDef } from '../cards';
-import { getThemedCardImagePathForCard } from '../themeUtils';
+import { getThemedCardImagePathForCard, toAssetUrl } from '../themeUtils';
 
 export interface ScorePoint {
     step: number;
@@ -234,8 +234,29 @@ function describeBonusNote(defId: string, bonusVP: number, G: GameState, pid: nu
 }
 
 /**
+ * calculateScores() が buildingDetails の末尾（p.buildings.length 以降）に追加する
+ * 建物由来ボーナス明細名とカード defId の対応表。
+ */
+const EXTRA_BONUS_DETAIL_TO_DEF_ID: Record<string, string> = {
+    '消費者組合ボーナス': 'gl_consumers_coop',
+    'ギルドホールボーナス': 'gl_guild_hall',
+    '象牙の塔ボーナス': 'gl_ivory_tower',
+    '革命広場ボーナス': 'gl_revolution_square',
+    '収穫祭ボーナス': 'gl_harvest_festival',
+    '技術展示会ボーナス': 'gl_tech_exhibition',
+    '浄火の神殿ボーナス': 'gl_temple_of_purification',
+    '会計事務所ボーナス': 'mc_accounting_office',
+    '墓地ボーナス': 'mc_cemetery',
+    '鉄道駅ボーナス': 'mc_train_station',
+    '植物園ボーナス': 'mc_botanical_garden',
+    '輸出港ボーナス': 'mc_export_port',
+    '投資銀行ボーナス': 'mc_investment_bank',
+};
+
+/**
  * Build exact per-player Card Exhibition & score breakdown adhering strictly to calculateScores(G).
- * Eliminates double-counting (e.g. Base 2x real_estate).
+ * Eliminates double-counting (e.g. Base 2x real_estate) and accurately maps Glory / Mecenat end-game bonuses
+ * (including Accounting Office, Cemetery, Train Station, Botanical Garden, Export Port, Investment Bank, etc.).
  */
 export function buildPlayerScoreExhibition(
     G: GameState,
@@ -248,7 +269,29 @@ export function buildPlayerScoreExhibition(
     const p = G.players[String(playerIndex)];
     const bd = fs.breakdown;
 
-    const seenBaseBonusDef = new Set<string>();
+    const seenOnceBaseBonusDef = new Set<string>();
+    const seenOnceExtraBonusDef = new Set<string>();
+    const extraBonusesByDefId = new Map<string, number[]>();
+    let unmatchedExtraBonus = 0;
+
+    const buildingCount = p?.buildings.length ?? 0;
+    for (let i = buildingCount; i < bd.buildingDetails.length; i++) {
+        const detail = bd.buildingDetails[i];
+        if (!detail || detail.bonusVP === 0) continue;
+        if (detail.name === 'VPトークン') continue;
+        const mappedDefId = EXTRA_BONUS_DETAIL_TO_DEF_ID[detail.name];
+        if (mappedDefId) {
+            const queue = extraBonusesByDefId.get(mappedDefId);
+            if (queue) {
+                queue.push(detail.bonusVP);
+            } else {
+                extraBonusesByDefId.set(mappedDefId, [detail.bonusVP]);
+            }
+        } else {
+            unmatchedExtraBonus += detail.bonusVP;
+        }
+    }
+
     const cards: ExhibitionCardItem[] = [];
     let buildingBaseTotal = 0;
     let buildingBonusTotal = 0;
@@ -258,25 +301,38 @@ export function buildPlayerScoreExhibition(
             const def = getCardDef(slot.card.defId);
             const detail = bd.buildingDetails[idx];
             const baseVP = detail?.baseVP ?? def.vp;
-            let rawBonus = detail?.bonusVP ?? 0;
+            let inlineBonus = detail?.bonusVP ?? 0;
             let isDuplicateBase = false;
-            // Base version: real_estate bonus is counted once even with 2 copies
-            if (G.version === 'base' && slot.card.defId === 'real_estate') {
-                if (seenBaseBonusDef.has('real_estate')) {
-                    rawBonus = 0;
+
+            // Base version: each end-game bonus card type is counted once even with multiple copies
+            if (inlineBonus > 0) {
+                if (seenOnceBaseBonusDef.has(slot.card.defId)) {
+                    inlineBonus = 0;
                     isDuplicateBase = true;
                 } else {
-                    seenBaseBonusDef.add('real_estate');
+                    seenOnceBaseBonusDef.add(slot.card.defId);
                 }
             }
-            const bonusVP = rawBonus;
+
+            // Glory (counted once per card type) & Mecenat (counted per building slot) extra bonuses
+            let extraBonus = 0;
+            const queue = extraBonusesByDefId.get(slot.card.defId);
+            if (queue && queue.length > 0) {
+                extraBonus = queue.shift()!;
+                seenOnceExtraBonusDef.add(slot.card.defId);
+            } else if (G.version === 'glory' && seenOnceExtraBonusDef.has(slot.card.defId)) {
+                isDuplicateBase = true;
+            }
+
+            const bonusVP = inlineBonus + extraBonus;
             buildingBaseTotal += baseVP;
             buildingBonusTotal += bonusVP;
+            const rawImagePath = getThemedCardImagePathForCard(slot.card) ?? def.image ?? '';
             cards.push({
                 uid: slot.card.uid,
                 defId: slot.card.defId,
                 name: def.name,
-                imagePath: getThemedCardImagePathForCard(slot.card) ?? def.image ?? '',
+                imagePath: rawImagePath ? toAssetUrl(rawImagePath) : '',
                 baseVP,
                 bonusVP,
                 totalVP: baseVP + bonusVP,
@@ -285,6 +341,14 @@ export function buildPlayerScoreExhibition(
             });
         });
     }
+
+    // Safety net: ensure no unaccounted bonus from calculateScores is ever dropped from buildingBonusTotal
+    for (const remaining of extraBonusesByDefId.values()) {
+        for (const v of remaining) {
+            buildingBonusTotal += v;
+        }
+    }
+    buildingBonusTotal += unmatchedExtraBonus;
 
     const vpTokens = p?.vpTokens ?? 0;
     const vpTokenBasePoints = Math.floor(vpTokens / 3) * 10 + (vpTokens % 3);
