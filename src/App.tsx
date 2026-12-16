@@ -17,9 +17,10 @@ import { startLearnedReplayUpload } from './learnedReplayUpload';
 import type { Net } from './learnedPolicy';
 import { mecenatModelLogText, type MecenatModelId } from './mecenatModel';
 import { createMecenatRecordedGame } from './mecenatRecord';
-import { LocalSetupScreen } from './LocalSetup';
+import { LocalSetupScreen, type PlayableEdition } from './LocalSetup';
 import { Online } from './Online';
 import { GuideWithManual } from './Reference';
+import { TokyoSession } from './modes/tokyo/TokyoSession';
 
 
 // ============================================================
@@ -129,7 +130,7 @@ export default function App() {
         return ()=>window.removeEventListener('popstate',pop,true);
     },[]);
 
-    const [config, setConfig] = useState<{ numPlayers: number; version: GameVersion; cpuConfig: CPUConfig; previousReplay?: string } | null>(null);
+    const [config, setConfig] = useState<{ numPlayers: number; version: PlayableEdition; cpuConfig: CPUConfig; previousReplay?: string; tokyoSeed?: number } | null>(null);
 
     // テーマ切り替え（localStorage永続化・5テーマ対応）
     const [theme, setTheme] = useState<ThemeName>(() => {
@@ -161,8 +162,9 @@ export default function App() {
         localStorage.setItem(THEME_STORAGE_KEY, theme);
     }, [theme]);
     // ローカルゲーム開始
-    const handleStartLocal = (numPlayers: number, version: GameVersion, cpuConfig: CPUConfig) => {
-        setConfig({ numPlayers, version, cpuConfig });
+    const handleStartLocal = (numPlayers: number, version: PlayableEdition, cpuConfig: CPUConfig) => {
+        const tokyoSeed = version === 'tokyo' ? crypto.getRandomValues(new Uint32Array(1))[0] : undefined;
+        setConfig({ numPlayers, version, cpuConfig, tokyoSeed });
         setScreen('playing');
     };
 
@@ -191,6 +193,22 @@ export default function App() {
             return <Online onBack={() => setScreen('menu')} onBusy={setOnlineBusy} />;
         case 'playing': {
             if (!config) return null;
+            if (config.version === 'tokyo') {
+                const seed = config.tokyoSeed ?? 1;
+                const rematchTokyo = () => {
+                    const nextSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+                    setConfig({ ...config, tokyoSeed: nextSeed === seed ? (nextSeed + 1) >>> 0 : nextSeed });
+                };
+                return (
+                    <TokyoSession
+                        key={seed}
+                        seed={seed}
+                        numPlayers={config.numPlayers}
+                        onRematch={rematchTokyo}
+                        onExit={() => setScreen('menu')}
+                    />
+                );
+            }
             const rematch = (previousReplay?: string) => {
                 const { cpuConfig } = config;
                 const learned = cpuConfig.learned;

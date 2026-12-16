@@ -7,10 +7,10 @@
   padding-bottom: 64px;
 }
 
-/* 3-edition segmented switcher */
+/* 4-edition segmented switcher */
 .gd-editions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
@@ -19,9 +19,9 @@
 
 .gd-editions button {
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 6px 4px;
   border-radius: 10px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--muted);
   display: flex;

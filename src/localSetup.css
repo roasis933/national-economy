@@ -10,12 +10,12 @@
 }
 
 /* ============================================================
-   3作品 実カード裏面 横並びセレクタ（枠なし・紙の影とリフト）
+   4作品 実カード裏面 横並びセレクタ（枠なし・紙の影とリフト）
    ============================================================ */
 .ls-editions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
     padding: 6px 0 14px;
     border-bottom: 1px solid var(--line);
 }
@@ -49,7 +49,7 @@
 .ls-card-frame {
     position: relative;
     display: block;
-    height: 88px;
+    height: 82px;
     aspect-ratio: 57 / 88;
     margin-bottom: 3px;
     border-radius: 6px;
@@ -70,15 +70,15 @@
 }
 
 .ls-edition-name {
-    font-size: 14px;
+    font-size: 12.5px;
     font-weight: 800;
     line-height: 1.2;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     color: var(--ink);
 }
 
 .ls-edition-ja {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
     line-height: 1.2;
     color: var(--muted);

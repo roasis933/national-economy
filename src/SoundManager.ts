@@ -42,6 +42,9 @@ export type BgmScene =
     | 'early'
     | 'mid'
     | 'late'
+    | 'tokyo_early'
+    | 'tokyo_mid'
+    | 'tokyo_late'
     | 'result_reveal'
     | 'result_browse';
 
@@ -50,6 +53,9 @@ const SCENE_TRACKS: Record<BgmScene, { src: string; loop: boolean }> = {
     early: { src: `${BASE}audio/scenes/bgm_scene_early.mp3`, loop: true },
     mid: { src: `${BASE}audio/scenes/bgm_scene_mid.mp3`, loop: true },
     late: { src: `${BASE}audio/scenes/bgm_scene_late.mp3`, loop: true },
+    tokyo_early: { src: `${BASE}audio/tokyo/bgm_tokyo_early.mp3`, loop: true },
+    tokyo_mid: { src: `${BASE}audio/tokyo/bgm_tokyo_mid.mp3`, loop: true },
+    tokyo_late: { src: `${BASE}audio/tokyo/bgm_tokyo_late.mp3`, loop: true },
     result_reveal: { src: `${BASE}audio/scenes/bgm_scene_result_reveal.mp3`, loop: false },
     result_browse: { src: `${BASE}audio/scenes/bgm_scene_result_browse.mp3`, loop: true },
 };
@@ -58,6 +64,12 @@ export function roundToBgmScene(round: number): BgmScene {
     if (round <= 3) return 'early';
     if (round <= 6) return 'mid';
     return 'late';
+}
+
+export function roundToTokyoBgmScene(round: number): BgmScene {
+    if (round <= 3) return 'tokyo_early';
+    if (round <= 6) return 'tokyo_mid';
+    return 'tokyo_late';
 }
 
 /** 鳴らせる音の名前（共通の音＋カードの系統の音 card_<系統>） */

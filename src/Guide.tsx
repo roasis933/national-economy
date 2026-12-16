@@ -63,6 +63,9 @@ const EDITION_LEAD: Record<GalleryEdition, { summary: string }> = {
     glory: {
         summary: '初期職場「遺跡」、勝利点カードによる建設コスト割引、賃金不要の「機械人形」、労働者2体配置の強力な職場が登場する第3作です。',
     },
+    tokyo: {
+        summary: '初期職場「新宿駅」、山手線（再稼働）、霞が関（相手職場リーク）、六本木ヒルズ（半額TOB買収）、タワマン再開発、ラーメン二郎などが登場するオリジナル第4作です。',
+    },
 };
 
 const TOPICS: readonly TopicMeta[] = [
@@ -268,11 +271,19 @@ export function Guide({
         setModalState({ cards, index });
     }, []);
 
-    const deckBackPath = getResolvedDeckFaceAssetPath('building', edition, 'paper');
+    const deckBackPath = edition === 'tokyo'
+        ? '/cards/tokyo/tokyo_back.png'
+        : getResolvedDeckFaceAssetPath('building', edition, 'paper');
     const deckBackUrl = deckBackPath ? assetUrl(deckBackPath) : assetUrl('card_back_building.png');
     const consumableUrl = assetUrl('cards/paper_png/consumable.png');
 
-    const sampleCardId = edition === 'base' ? 'factory' : edition === 'mecenat' ? 'mc_food_factory' : 'gl_steam_factory';
+    const sampleCardId = edition === 'base'
+        ? 'factory'
+        : edition === 'mecenat'
+            ? 'mc_food_factory'
+            : edition === 'tokyo'
+                ? 'tk_ota_factory'
+                : 'gl_steam_factory';
     const sampleCard = findGalleryCard(edition, sampleCardId);
 
     const renderTopicBody = (id: TopicId): ReactNode => {
@@ -684,6 +695,50 @@ export function Guide({
                                             { id: 'mc_old_town', sub: '農業・工業・施設の3印' },
                                             { id: 'mc_architecture_firm', sub: '施設を建設＋建物2枚引く' },
                                             { id: 'mc_earth_construction', sub: '2軒同時建設・手札0で3枚引く' },
+                                        ]}
+                                    />
+                                </div>
+                            </div>
+                        </>
+                    );
+                }
+
+                if (edition === 'tokyo') {
+                    return (
+                        <>
+                            <div className="gd-feature-block" style={{ paddingTop: 0 }}>
+                                <div className="gd-feature-head">初期職場「新宿駅」と東京ギミック</div>
+                                <p className="gd-p">
+                                    初期の公共職場に<strong>新宿駅</strong>（山札から3枚公開し1枚を手札に加え残りを捨てる）が加わります。
+                                    基本の9ラウンド・賃金・家計循環はそのままに、東京を象徴する強力なコンボカード28種（計72枚）で戦います。
+                                </p>
+                                <div className="gd-figure">
+                                    <ShowcaseCards
+                                        edition="tokyo"
+                                        onInspect={inspectCards}
+                                        items={[
+                                            { id: 'tk_yamanote', sub: '自社職場の労働者を回収し再稼働（1R1回）' },
+                                            { id: 'tk_kasumigaseki', sub: '他プレイヤーのコスト4以下職場をリーク実行' },
+                                            { id: 'tk_roppongi', sub: '売却済み公共職場を半額でTOB買収' },
+                                        ]}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="gd-feature-block">
+                                <div className="gd-feature-head">再開発・情報流出・ランドマーク</div>
+                                <p className="gd-p">
+                                    <strong>タワマン再開発</strong>で古い建物を解体してコスト+3以下の手札を無料建設したり、
+                                    <strong>渋谷スクランブル＋永田町</strong>の炎上＆もみ消しコンボ、<strong>ラーメン二郎</strong>の空腹ボーナス（手札0枚で消費財4枚）を狙えます。
+                                </p>
+                                <div className="gd-figure">
+                                    <ShowcaseCards
+                                        edition="tokyo"
+                                        onInspect={inspectCards}
+                                        items={[
+                                            { id: 'tk_towaman', sub: '解体元のコスト+3以下を無料建設' },
+                                            { id: 'tk_jiro', sub: '手札0枚なら消費財4枚マシマシ' },
+                                            { id: 'tk_skytree', sub: '所有建物ごとにコスト-1の48VP覇権' },
                                         ]}
                                     />
                                 </div>

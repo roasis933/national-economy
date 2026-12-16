@@ -14,8 +14,10 @@ import './localSetup.css';
 // ============================================================
 // 型・定数
 // ============================================================
+export type PlayableEdition = GameVersion | 'tokyo';
+
 interface SavedLocalSetup {
-    version: GameVersion;
+    version: PlayableEdition;
     assist: boolean;
 }
 
@@ -25,7 +27,7 @@ const LEGACY_MECENAT_ASSIST_KEY = 'ne-mecenat-assist';
 const START_ERROR_MESSAGE = '対局の準備に失敗しました。もう一度お試しください。';
 
 const EDITIONS: ReadonlyArray<{
-    id: GameVersion;
+    id: PlayableEdition;
     name: string;
     ja: string;
     backImg: string;
@@ -52,6 +54,13 @@ const EDITIONS: ReadonlyArray<{
         backImg: 'cards/paper_png/common/glory_back.png',
         ariaLabel: 'Glory（グローリー）',
     },
+    {
+        id: 'tokyo',
+        name: 'Tokyo',
+        ja: 'トウキョウ',
+        backImg: 'cards/tokyo/tokyo_back.png',
+        ariaLabel: 'Tokyo（トウキョウ）',
+    },
 ];
 
 // ============================================================
@@ -61,8 +70,8 @@ function randomSeed(): number {
     return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
-function isGameVersion(value: unknown): value is GameVersion {
-    return value === 'base' || value === 'mecenat' || value === 'glory';
+function isPlayableEdition(value: unknown): value is PlayableEdition {
+    return value === 'base' || value === 'mecenat' || value === 'glory' || value === 'tokyo';
 }
 
 function readLegacyBool(key: string): boolean {
@@ -88,7 +97,7 @@ function validateSavedSetup(raw: unknown): SavedLocalSetup {
     }
 
     const data = raw as Record<string, unknown>;
-    const version: GameVersion = isGameVersion(data.version) ? data.version : 'glory';
+    const version: PlayableEdition = isPlayableEdition(data.version) ? data.version : 'glory';
 
     let assist: boolean;
     if (typeof data.assist === 'boolean') {
@@ -134,7 +143,7 @@ function persistSetup(setup: SavedLocalSetup): void {
 // ローカル対戦設定画面
 // ============================================================
 export function LocalSetupScreen({ onStart, onBack }: {
-    onStart: (n: number, version: GameVersion, cpuConfig: CPUConfig) => void;
+    onStart: (n: number, version: PlayableEdition, cpuConfig: CPUConfig) => void;
     onBack: () => void;
 }) {
     const [setup, setSetup] = useState<SavedLocalSetup>(loadSavedSetup);
@@ -169,7 +178,7 @@ export function LocalSetupScreen({ onStart, onBack }: {
         onBack();
     };
 
-    const selectVersion = (nextVersion: GameVersion) => {
+    const selectVersion = (nextVersion: PlayableEdition) => {
         if (loading) return;
         click();
         setStartError('');
@@ -249,6 +258,17 @@ export function LocalSetupScreen({ onStart, onBack }: {
             return;
         }
 
+        if (setup.version === 'tokyo') {
+            soundManager.setScene('tokyo_early');
+            onStart(4, 'tokyo', {
+                enabled: true,
+                cpuPlayers: ['1', '2', '3'],
+                difficulty: 'heuristic',
+                moveDelay: 0,
+            });
+            return;
+        }
+
         soundManager.setScene('early');
         onStart(4, 'base', {
             enabled: true,
@@ -290,7 +310,7 @@ export function LocalSetupScreen({ onStart, onBack }: {
                     })}
                 </section>
 
-                {setup.version !== 'base' && (
+                {(setup.version === 'glory' || setup.version === 'mecenat') && (
                     <div className="desk-row ls-option-row">
                         <div className="ls-row-head">
                             <span className="ls-row-label">上達モード</span>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BASE_CARD_DEFS } from './base_cards';
 import { GLORY_CARD_DEFS } from './glory_cards';
 import { MECENAT_CARD_DEFS } from './mecenat_cards';
+import { TOKYO_CARD_DEFS, getTokyoVariableCostText } from './modes/tokyo/tokyoCards';
 import type { CardDef, GameVersion } from './types';
 import { getThemedCardImagePath } from './themeUtils';
 import { Desk, Sheet, useOverlayBack } from './Desk';
@@ -9,7 +10,7 @@ import { soundManager } from './SoundManager';
 import { IconSearch, TagFactory, TagFarm, TagLock } from './components/Icons';
 import './CardGallery.css';
 
-export type GalleryEdition = GameVersion;
+export type GalleryEdition = GameVersion | 'tokyo';
 
 export type GalleryCard = {
     definition: CardDef;
@@ -17,18 +18,33 @@ export type GalleryCard = {
     order: number;
 };
 
-export const EDITION_ORDER: readonly GalleryEdition[] = ['base', 'mecenat', 'glory'] as const;
+export const EDITION_ORDER: readonly GalleryEdition[] = ['base', 'mecenat', 'glory', 'tokyo'] as const;
 
 export const EDITION_LABELS: Record<GalleryEdition, string> = {
     base: '基本版',
     mecenat: 'メセナ',
     glory: 'グローリー',
+    tokyo: 'TOKYO',
 };
+
+const TOKYO_AS_CARD_DEFS: CardDef[] = TOKYO_CARD_DEFS.map(d => ({
+    id: d.id,
+    name: d.name,
+    cost: d.cost,
+    vp: d.vp,
+    copies: d.copies,
+    tags: d.tags,
+    unsellable: d.unsellable,
+    consumeOnUse: false,
+    effectText: d.effectText,
+    image: d.image,
+}));
 
 export const EDITION_CARDS: Record<GalleryEdition, GalleryCard[]> = {
     base: BASE_CARD_DEFS.map((definition, order) => ({ definition, edition: 'base', order })),
     mecenat: MECENAT_CARD_DEFS.map((definition, order) => ({ definition, edition: 'mecenat', order })),
     glory: GLORY_CARD_DEFS.map((definition, order) => ({ definition, edition: 'glory', order })),
+    tokyo: TOKYO_AS_CARD_DEFS.map((definition, order) => ({ definition, edition: 'tokyo', order })),
 };
 
 type SortKey = 'cost' | 'vp' | 'set' | 'name';
@@ -68,8 +84,10 @@ export function getVariableCostText(card: CardDef): string | null {
             return '農業の建物を所有していれば建設コスト-1（コスト1）';
         case 'mc_industrial_park':
             return '所有する工業の建物1つにつき建設コスト-1（最小0）';
-        default:
-            return null;
+        default: {
+            const tk = TOKYO_CARD_DEFS.find(d => d.id === card.id);
+            return tk ? getTokyoVariableCostText(tk) : null;
+        }
     }
 }
 
@@ -111,14 +129,17 @@ export function CardArt({
         setFailed(false);
     }, [card.id]);
 
-    const themedPath = card.image && getThemedCardImagePath(
-        card.image,
-        {
-            defId: card.id,
-            paperVariant: card.id === 'gl_automaton' ? '01' : undefined,
-        },
-        'paper',
-    );
+    const isTokyoCard = card.id.startsWith('tk_');
+    const themedPath = isTokyoCard
+        ? card.image
+        : card.image && getThemedCardImagePath(
+            card.image,
+            {
+                defId: card.id,
+                paperVariant: card.id === 'gl_automaton' ? '01' : undefined,
+            },
+            'paper',
+        );
     const path = failedPath === themedPath ? card.image : themedPath;
 
     return (
