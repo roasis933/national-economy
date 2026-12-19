@@ -11,6 +11,12 @@ import { NationalEconomy } from './game';
 import { Board } from './Board';
 import type { AIDifficulty } from './bots';
 import type { GameState, GameVersion } from './types';
+import { createTokyoGame } from './modes/tokyo/tokyoGame';
+
+/** オンラインで選べる作品（無印・メセナ・グローリー・トウキョウ） */
+type OnlineEdition = GameVersion | 'tokyo';
+const ONLINE_EDITIONS: readonly OnlineEdition[] = ['base', 'mecenat', 'glory', 'tokyo'];
+const isOnlineEdition = (value: unknown): value is OnlineEdition => ONLINE_EDITIONS.includes(value as OnlineEdition);
 import type { CPUConfig } from './App';
 import {
     loadOrCreateGuestSessionTokenForRoom,
@@ -70,7 +76,7 @@ type LobbySnapshotPlayer = {
 type LobbySnapshot = {
     roomCode: string;
     numPlayers: number;
-    version: GameVersion;
+    version: OnlineEdition;
     hostName: string;
     hostAutoPlay: boolean;
     players: Record<string, LobbySnapshotPlayer>;
@@ -90,7 +96,7 @@ type SeatPosition = 'top' | 'left' | 'right' | 'bottom';
 
 type OnlineView = 'entry' | 'host' | 'guest';
 
-const VERSION_META: Record<GameVersion, {
+const VERSION_META: Record<OnlineEdition, {
     name: string;
     ja: string;
     deck: string;
@@ -117,6 +123,13 @@ const VERSION_META: Record<GameVersion, {
         deck: 'cards/paper_png/common/glory_back.png',
         left: 'cards/paper_png/glory/steam_factory.png',
         right: 'cards/paper_png/glory/art_museum.png',
+    },
+    tokyo: {
+        name: 'Tokyo',
+        ja: 'トウキョウ',
+        deck: 'cards/tokyo/tokyo_back.png',
+        left: 'cards/tokyo/shinjuku_station.png',
+        right: 'cards/tokyo/skytree.png',
     },
 };
 
@@ -308,17 +321,20 @@ function StartNotification({
     startPlayerName: string;
     onDismiss: () => void;
 }) {
+    // 盤面の更新で親が描き直されるたびに onDismiss は作り直される。タイマーを数え直さないよう、最新の関数は ref で持つ
+    const dismissRef = useRef(onDismiss);
+    dismissRef.current = onDismiss;
     useEffect(() => {
-        const timer = window.setTimeout(onDismiss, 3000);
+        const timer = window.setTimeout(() => dismissRef.current(), 3000);
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') onDismiss();
+            if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') dismissRef.current();
         };
         window.addEventListener('keydown', onKey);
         return () => {
             window.clearTimeout(timer);
             window.removeEventListener('keydown', onKey);
         };
-    }, [onDismiss]);
+    }, []);
 
     return (
         <div className="onl-start-overlay" onClick={onDismiss} role="dialog" aria-modal="true" aria-label="ゲーム開始">
@@ -343,7 +359,7 @@ function LobbyTable({
     myPid,
 }: {
     numPlayers: number;
-    version: GameVersion;
+    version: OnlineEdition;
     seats: SeatView[];
     myPid: number;
 }) {
@@ -463,7 +479,7 @@ function HostView({
     const [status, setStatus] = useState('ルームを準備中…');
     const [peerError, setPeerError] = useState<string | null>(null);
     const [numPlayers, setNumPlayers] = useState<number>(2);
-    const [version, setVersion] = useState<GameVersion>('base');
+    const [version, setVersion] = useState<OnlineEdition>('base');
     const [autoPlay, setAutoPlay] = useState(false);
     const [difficulty, setDifficulty] = useState<AIDifficulty>('heuristic');
     const [showSettingsSheet, setShowSettingsSheet] = useState(false);
@@ -801,10 +817,13 @@ function HostView({
         }
         soundManager.playSFX('click');
         const playerNames = buildPlayerNames(numPlayers, playerName, connectedPlayers);
-        const gameWithVersion = {
-            ...NationalEconomy,
-            setup: (ctx: any) => NationalEconomy.setup!(ctx, { version, isOnline: true, playerNames }),
-        };
+        // トウキョウは別のゲーム定義（src/modes/tokyo）。配りの種はホストだけが持ち、席には渡さない
+        const gameWithVersion: any = version === 'tokyo'
+            ? createTokyoGame(crypto.getRandomValues(new Uint32Array(1))[0], playerNames, { isOnline: true })
+            : {
+                ...NationalEconomy,
+                setup: (ctx: any) => NationalEconomy.setup!(ctx, { version, isOnline: true, playerNames }),
+            };
 
         const localMP = Local();
         const clients: any[] = [];
@@ -1073,7 +1092,7 @@ function HostView({
                     <div className="desk-row">
                         <span className="onl-row-label">ルール</span>
                         <div className="onl-seg onl-seg-wide" role="group" aria-label="ゲームバージョン">
-                            {(['base', 'mecenat', 'glory'] as const).map(v => (
+                            {ONLINE_EDITIONS.map(v => (
                                 <button
                                     key={v}
                                     type="button"
@@ -1343,7 +1362,7 @@ function GuestView({
                         setLobby({
                             roomCode: String(data.roomCode || roomCode),
                             numPlayers: Number(data.numPlayers) || 2,
-                            version: (data.version as GameVersion) || 'base',
+                            version: isOnlineEdition(data.version) ? data.version : 'base',
                             hostName: String(data.hostName || defaultPlayerName(0)),
                             hostAutoPlay: Boolean(data.hostAutoPlay),
                             players: (data.players && typeof data.players === 'object') ? data.players : {},
@@ -1497,7 +1516,7 @@ function GuestView({
 
     const myPid = playerID !== null ? parseInt(playerID, 10) : 1;
     const displayNumPlayers = lobby?.numPlayers ?? Math.max(2, myPid + 1);
-    const displayVersion: GameVersion = lobby?.version ?? 'base';
+    const displayVersion: OnlineEdition = lobby?.version ?? 'base';
     const isLive = phase === 'waiting';
 
     const seats: SeatView[] = Array.from({ length: displayNumPlayers }, (_, idx) => {

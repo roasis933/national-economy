@@ -69,3 +69,63 @@ test('空席を飛ばして人数を減らせず、交代参加後に全席で�
         await Promise.all(pages.map(page=>page.close()));
     }
 });
+
+test('トウキョウ：ホストと参加者で対局し、新宿駅の選択がホスト経由で両端末に反映され、再接続しても続く', async ({browser,baseURL})=>{
+    test.setTimeout(120000);
+    const options = {viewport:{width:402,height:874}, hasTouch:true};
+    const host = await browser.newPage(options);
+    const guest = await browser.newPage(options);
+    try {
+        await host.goto(baseURL!);
+        await host.getByRole('button',{name:'オンライン対戦'}).click();
+        await host.locator('.onl-name-input').fill('はる');
+        await host.getByRole('button',{name:/ルームを作成/}).click();
+        const code = host.locator('.onl-room-code');
+        await expect(code).toHaveText(/^\d{4}$/,{timeout:20000});
+        await host.getByRole('group',{name:'ゲームバージョン'}).getByRole('button',{name:/Tokyo/}).click();
+        await expect(host.getByRole('group',{name:'ゲームバージョン'}).getByRole('button',{name:/Tokyo/})).toHaveAttribute('aria-pressed','true');
+        const invite = new URL(baseURL!);
+        invite.searchParams.set('room', (await code.innerText()).trim());
+        await guest.goto(invite.href);
+        await guest.locator('.onl-name-input').fill('そら');
+        await guest.getByRole('button',{name:'参加する'}).click();
+        await expect(host.locator('.onl-arena')).toContainText('そら',{timeout:20000});
+        // 参加者のロビーにもトウキョウと表示される
+        await expect(guest.locator('body')).toContainText('トウキョウ');
+        await host.getByRole('button',{name:'ゲーム開始'}).click();
+        for (const page of [host,guest]) {
+            await expect(page.locator('.game-layout')).toBeVisible({timeout:15000});
+            await expect(page.locator('.ph-opp')).toHaveCount(1);
+            await expect(page.locator('[data-workplace-id="shinjuku"]')).toBeVisible();
+            // 開始の通知は3秒で自動的に閉じる
+            await expect(page.getByRole('dialog',{name:'ゲーム開始'})).toHaveCount(0,{timeout:6000});
+        }
+        // 手番の人が新宿駅に置き、公開された3枚から1枚を選んで確定する（特殊モーダルの操作）
+        await expect.poll(async()=> (await host.locator('.ph-topbar.is-my-turn').count()) + (await guest.locator('.ph-topbar.is-my-turn').count()),{timeout:20000}).toBe(1);
+        const actor = (await host.locator('.ph-topbar.is-my-turn').count()) ? host : guest;
+        const watcher = actor === host ? guest : host;
+        const handBefore = await actor.locator('.hand-fan .hand-card').count();
+        await actor.locator('[data-workplace-id="shinjuku"]').tap();
+        await actor.getByRole('dialog',{name:'新宿駅'}).getByRole('button',{name:'ここに置く',exact:true}).tap();
+        const modal = actor.getByRole('dialog',{name:'新宿駅'});
+        await expect(modal.locator('.ne-design-card')).toHaveCount(3,{timeout:10000});
+        // 相手の端末には選択モーダルが出ない
+        await expect(watcher.locator('.ne-design-card')).toHaveCount(0);
+        await modal.locator('.ne-design-card').first().tap();
+        await modal.getByRole('button',{name:'確定',exact:true}).tap();
+        await expect(modal).toHaveCount(0);
+        await expect(actor.locator('.hand-fan .hand-card')).toHaveCount(handBefore + 1,{timeout:10000});
+        for (const page of [actor,watcher]) {
+            await expect(page.locator('[data-workplace-id="shinjuku"] .ph-chip')).toBeVisible({timeout:10000});
+        }
+        // 参加者が再読み込みしても、同じ席で対局に戻れる
+        await guest.reload();
+        const rejoin = guest.getByRole('button',{name:'参加する'});
+        if (await rejoin.isVisible({timeout:5000}).catch(()=>false)) await rejoin.click();
+        await expect(guest.locator('.game-layout')).toBeVisible({timeout:20000});
+        await expect(guest.locator('[data-workplace-id="shinjuku"] .ph-chip')).toBeVisible({timeout:15000});
+    } finally {
+        await guest.close();
+        await host.close();
+    }
+});

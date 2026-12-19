@@ -85,6 +85,8 @@ import {
 import './cpu-anim.css';
 import './phone.css';
 import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, seatColor } from './phone/PhoneIcons';
+import { readInstantPlace, writeInstantPlace } from './board/instantPlace';
+import { MatchReference } from './Reference';
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
 import {
     IconMoney, IconWorker, IconHouse, IconDeck, IconDiscard, IconLog,
@@ -204,6 +206,11 @@ type FullscreenCapableElement = HTMLElement & {
 function getRoundWorkplaceName(round: number): string {
     return getRoundWorkplaceInfo(round)?.name ?? '';
 }
+
+type PhoneSheetSpec =
+    | { kind: 'workplace'; wpId: string }
+    | { kind: 'building'; uid: string }
+    | { kind: 'card'; card: ThemedCardImageRef };
 
 type RoundWorkplaceReferenceRow = {
     round: number;
@@ -562,13 +569,17 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     const [opponentDetailsPid, setOpponentDetailsPid] = useState<string | null>(null);
     const [showPhoneRoundReference, setShowPhoneRoundReference] = useState(false);
     // スマホ横向き：カードを押したときの詳しい表示と、メニュー
-    const [phoneSheet, setPhoneSheet] = useState<
-        | { kind: 'workplace'; wpId: string }
-        | { kind: 'building'; uid: string }
-        | { kind: 'card'; card: ThemedCardImageRef }
-        | null
-    >(null);
+    const [phoneSheet, setPhoneSheet] = useState<PhoneSheetSpec | null>(null);
+    // 長押しで浮き上がるカード（指を離すと消える。説明を見るだけで、配置や建設は起きない）
+    const [phoneLift, setPhoneLift] = useState<{
+        spec: PhoneSheetSpec;
+        rect: { x: number; y: number; w: number; h: number };
+        safe: { t: number; r: number; b: number; l: number };
+    } | null>(null);
     const [showPhoneMenu, setShowPhoneMenu] = useState(false);
+    // 即配置（オフが既定：職場をタップすると説明を出し「ここに置く」で配置する）
+    const [instantPlace, setInstantPlace] = useState(() => readInstantPlace());
+    const [showMatchGuide, setShowMatchGuide] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const exitDialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
@@ -946,9 +957,10 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         }
     }, []);
 
-    const beginTouchTrack = useCallback((e: React.PointerEvent, onLongPress?: () => void) => {
+    const beginTouchTrack = useCallback((e: React.PointerEvent, onLongPress?: (pressed: HTMLElement) => void) => {
         clearPhoneLongPress();
         touchGestureRef.current = { x: e.clientX, y: e.clientY, moved: false, longPressed: false };
+        const pressed = e.currentTarget as HTMLElement;
         if (onLongPress) {
             phoneLongPressTimerRef.current = setTimeout(() => {
                 phoneLongPressTimerRef.current = null;
@@ -957,11 +969,35 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     longPressSuppressedUntilRef.current = Date.now() + 450;
                     triggerHaptic('select');
                     soundManager.playSFX('click', { volume: 0.55 });
-                    onLongPress();
+                    onLongPress(pressed);
                 }
             }, 380);
         }
     }, [clearPhoneLongPress]);
+    // 長押し：押したカードをその場から浮き上がらせる（指を離すと戻る）
+    const liftCard = useCallback((spec: PhoneSheetSpec) => (pressed: HTMLElement) => {
+        const r = pressed.getBoundingClientRect();
+        // ノッチ・ホームバーを避けるため、画面の安全な範囲をその場で測る
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)';
+        document.body.appendChild(probe);
+        const pr = probe.getBoundingClientRect();
+        probe.remove();
+        const safe = { t: pr.top, l: pr.left, r: Math.max(0, window.innerWidth - pr.right), b: Math.max(0, window.innerHeight - pr.bottom) };
+        setPhoneLift({ spec, rect: { x: r.left, y: r.top, w: r.width, h: r.height }, safe });
+    }, []);
+    useEffect(() => {
+        if (!phoneLift) return;
+        const release = () => setPhoneLift(null);
+        window.addEventListener('pointerup', release, true);
+        window.addEventListener('pointercancel', release, true);
+        window.addEventListener('blur', release);
+        return () => {
+            window.removeEventListener('pointerup', release, true);
+            window.removeEventListener('pointercancel', release, true);
+            window.removeEventListener('blur', release);
+        };
+    }, [phoneLift]);
 
     const moveTouchTrack = useCallback((e: React.PointerEvent) => {
         const g = touchGestureRef.current;
@@ -1016,6 +1052,12 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     // スマホ・PC共通：配置可能な職場はタップで即時配置、置けない職場は詳細シートを開く（長押しでも詳細表示可）
     const handleWorkplaceTap = (wpId: string) => {
         if (shouldSuppressClick()) return;
+        if (isLandscapePhone && !instantPlace) {
+            // 即配置オフ：まず説明を出し、「ここに置く」で配置する
+            soundManager.playSFX('click');
+            setPhoneSheet({ kind: 'workplace', wpId });
+            return;
+        }
         if (isLandscapePhone) {
             const realMyPlayer = rawG.players[myPid];
             const targetWp = rawG.publicWorkplaces.find(w => w.id === wpId);
@@ -1137,6 +1179,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         ? lastHumanPidRef.current
         : (drawAnimRef.current ? displayCurPid : curPid));
     const isOnline = playerID !== null && playerID !== undefined;
+    // オンラインの給料日・手札整理：無印・メセナ・グローリーは全員が同時に処理する。
+    // トウキョウは1人ずつ順番に処理する（ゲーム側が手番のプレイヤーの操作だけを受け付ける）
+    const concurrentSettlement = isOnline && !isTokyoState(rawG);
     const isModalPhase = false;
 
     useLayoutEffect(() => {
@@ -1180,7 +1225,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     let effectivePlayer: string;
     let isMyTurn: boolean;
     if (G.phase === 'payday' && G.paydayState) {
-        if (isOnline) {
+        if (concurrentSettlement) {
             const pps = G.paydayState.playerStates[myPid];
             isMyTurn = !!pps && !pps.confirmed && pps.step !== 'done';
             effectivePlayer = myPid;
@@ -1189,7 +1234,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
             isMyTurn = effectivePlayer === myPid;
         }
     } else if (G.phase === 'cleanup' && G.cleanupState) {
-        if (isOnline) {
+        if (concurrentSettlement) {
             const cps = G.cleanupState.playerStates[myPid];
             isMyTurn = !!cps && !cps.confirmed && cps.excessCount > 0;
             effectivePlayer = myPid;
@@ -1202,6 +1247,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         isMyTurn = effectivePlayer === myPid;
     }
 
+    // 説明シートを自分の番に開いたか（相手の番に開いて自分の番になったときだけ「あなたの番になりました」を出す）
+    const phoneSheetOpenedOnMyTurnRef = useRef(false);
+    const phoneSheetWasOpenRef = useRef(false);
+    if (phoneSheet && !phoneSheetWasOpenRef.current) phoneSheetOpenedOnMyTurnRef.current = isMyTurn && !isCpuTurn;
+    phoneSheetWasOpenRef.current = !!phoneSheet;
 
 
 
@@ -2142,14 +2192,14 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     // 給料日（建物売却）: メインボードの建物カードから直接選択
     const isPaydayPhase = G.phase === 'payday' && G.paydayState;
     const paydayPlayerState = isPaydayPhase
-        ? G.paydayState!.playerStates[isOnline ? myPid : String(G.activePlayer)]
+        ? G.paydayState!.playerStates[concurrentSettlement ? myPid : String(G.activePlayer)]
         : null;
     const needsPaydaySelling = !!(paydayPlayerState && !paydayPlayerState.confirmed && paydayPlayerState.step === 'payday' && paydayPlayerState.needsSelling);
 
     // 精算（手札クリーンアップ）: メインボードの手札から直接選択
     const isCleanupPhase = false;
     const cleanupPlayerState = isCleanupPhase
-        ? G.cleanupState!.playerStates[isOnline ? myPid : String(G.cleanupState!.currentPlayerIndex)]
+        ? G.cleanupState!.playerStates[concurrentSettlement ? myPid : String(G.cleanupState!.currentPlayerIndex)]
         : paydayPlayerState;
     const needsCleanup = !!(
         cleanupPlayerState
@@ -2307,7 +2357,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         if (
             isOnline &&
             pid === curPid &&
-            ['discard', 'build', 'designOffice', 'dualConstruction', 'choice_village', 'choice_automaton', 'choice_modernism', 'choice_teleporter', 'choice_skyscraper'].includes(G.phase)
+            ['discard', 'build', 'designOffice', 'dualConstruction', 'choice_village', 'choice_automaton', 'choice_modernism', 'choice_teleporter', 'choice_skyscraper',
+                'shinjuku', 'kasumigaseki', 'yamanote', 'roppongi', 'towaman'].includes(G.phase as string)
         ) {
             return '選択中...';
         }
@@ -2656,16 +2707,15 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         if (wp.specialEffect === 'build') return '建てられる建物が手札にありません';
         return 'いまは条件を満たしていません';
     };
-    const renderPhoneSheet = () => {
-        if (!isLandscapePhone || !phoneSheet) return null;
-        const close = () => setPhoneSheet(null);
+    // 職場・建物・カードの説明（タップで出すシートと、長押しで浮き上がるカードで共用）
+    const phoneSheetContent = (spec: PhoneSheetSpec, close: () => void) => {
         let art: React.ReactNode = null;
         let title = '';
         let body: React.ReactNode = null;
         let status: string | null = null;
         let place: (() => void) | null = null;
-        if (phoneSheet.kind === 'workplace') {
-            const wp = (rawG.publicWorkplaces as Workplace[]).find(w => w.id === phoneSheet.wpId) ?? null;
+        if (spec.kind === 'workplace') {
+            const wp = (rawG.publicWorkplaces as Workplace[]).find(w => w.id === spec.wpId) ?? null;
             if (!wp) return null;
             const soldCard = wp.fromBuildingDefId ? getSoldWorkplaceDisplayCard(wp) : null;
             art = soldCard ? <CardBgImage card={soldCard} /> : <WorkplaceBgImage wpId={wp.id} />;
@@ -2680,8 +2730,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 : phoneWhyCannotPlace(wp);
             if (who) status = `${status ?? ''}${status ? ' ・ ' : ''}置いている人：${who}`;
             if (ok) place = () => { close(); handleWorkplaceClickPlace(wp.id); };
-        } else if (phoneSheet.kind === 'building') {
-            const b = myPlayer.buildings.find(x => x.card.uid === phoneSheet.uid);
+        } else if (spec.kind === 'building') {
+            const b = myPlayer.buildings.find(x => x.card.uid === spec.uid);
             if (!b) return null;
             const def = getCardDef(b.card.defId);
             const boughtThisRound = Boolean((b as { boughtThisRound?: boolean }).boughtThisRound);
@@ -2710,7 +2760,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 moves.placeWorkerOnBuilding(b.card.uid);
             };
         } else {
-            const card = phoneSheet.card;
+            const card = spec.card;
             const isCons = card.defId === CONSUMABLE_DEF_ID;
             art = <CardBgImage card={card} />;
             title = cName(card.defId);
@@ -2730,10 +2780,18 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 );
             }
         }
+        return { art, title, body, status, place };
+    };
+    const renderPhoneSheet = () => {
+        if (!isLandscapePhone || !phoneSheet) return null;
+        const close = () => setPhoneSheet(null);
+        const content = phoneSheetContent(phoneSheet, close);
+        if (!content) return null;
+        const { art, title, body, status, place } = content;
         return (
             <div className="ph-sheet-backdrop" onClick={close}>
                 <div className="ph-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
-                    {isMyTurn && !isCpuTurn && rawG.phase === 'work' && (
+                    {isMyTurn && !isCpuTurn && rawG.phase === 'work' && !phoneSheetOpenedOnMyTurnRef.current && (
                         <div className="ph-sheet-turn-notice" role="status">あなたの番になりました</div>
                     )}
                     <div className="ph-sheet-art">{art}</div>
@@ -2742,11 +2800,44 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         <div className="ph-sheet-body">{body}</div>
                         {status && <p className={`ph-sheet-status${place ? '' : ' muted'}`}>{status}</p>}
                         <div className="ph-sheet-buttons">
+                            <button type="button" className="ph-btn" onClick={() => { soundManager.playSFX('click'); close(); }}>{place ? 'やめる' : '閉じる'}</button>
                             {place && <button type="button" className="ph-btn ph-btn-primary" onClick={place}>ここに置く</button>}
-                            <button type="button" className="ph-btn" onClick={close}>閉じる</button>
                         </div>
                     </div>
                 </div>
+            </div>
+        );
+    };
+    // ====== スマホ：長押しで浮き上がるカード（指を離すと戻る。操作は起きない） ======
+    const renderPhoneLift = () => {
+        if (!isLandscapePhone || !phoneLift) return null;
+        const content = phoneSheetContent(phoneLift.spec, () => {});
+        if (!content) return null;
+        const { art, title } = content;
+        const { safe } = phoneLift;
+        // 画面の安全な範囲（ノッチ・ホームバーを除き、さらに余白）の中央に、カードだけを大きく出す。
+        // カードの絵にそのまま効果文が載っているので、同じ説明を枠で重ねない
+        const minX = safe.l + 16;
+        const minY = safe.t + 16;
+        const areaW = window.innerWidth - safe.r - 16 - minX;
+        const areaH = window.innerHeight - safe.b - 16 - minY;
+        const cardH = Math.max(120, Math.min(areaH * (areaW > areaH ? 1 : 0.62), (areaW * 0.82) * 88 / 57, 460));
+        const cardW = cardH * 57 / 88;
+        const left = minX + (areaW - cardW) / 2;
+        const top = minY + (areaH - cardH) / 2;
+        // 押したカードの位置・大きさから浮き上がって見えるよう、開始時の変形を渡す
+        const fromX = phoneLift.rect.x + phoneLift.rect.w / 2 - (left + cardW / 2);
+        const fromY = phoneLift.rect.y + phoneLift.rect.h / 2 - (top + cardH / 2);
+        const fromS = Math.max(0.2, phoneLift.rect.w / cardW);
+        return (
+            <div className="ph-lift-layer" aria-hidden="true">
+                <div className="ph-lift-dim" />
+                <div className="ph-lift-card" data-lift-kind={phoneLift.spec.kind} data-lift-title={title} style={{
+                    left, top, width: cardW, height: cardH,
+                    ['--lift-from-x' as string]: `${fromX}px`,
+                    ['--lift-from-y' as string]: `${fromY}px`,
+                    ['--lift-from-s' as string]: String(fromS),
+                } as React.CSSProperties}>{art}</div>
             </div>
         );
     };
@@ -2775,7 +2866,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         {p.buildings.length === 0 && <p className="ph-empty">まだ建物はありません</p>}
                         {p.buildings.map(b => (
                             <button type="button" key={b.card.uid} className="ph-opp-sheet-card"
-                                onClick={() => setPhoneSheet({ kind: 'card', card: getDisplayCardRef(b.card) })}>
+                                onClick={() => { if (shouldSuppressClick()) return; setPhoneSheet({ kind: 'card', card: getDisplayCardRef(b.card) }); }}
+                                onPointerDown={e => beginTouchTrack(e, liftCard({ kind: 'card', card: getDisplayCardRef(b.card) }))}
+                                onPointerMove={moveTouchTrack}
+                                onPointerUp={endTouchTrack}
+                                onPointerCancel={endTouchTrack}>
                                 <CardBgImage card={getDisplayCardRef(b.card)} />
                                 {b.workerPlaced && <span className="ph-on-card"><Meeple color={seatColor(opponentDetailsPid)} size={22} /></span>}
                             </button>
@@ -2818,6 +2913,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
         return (
             <div className="ph-sheet-backdrop" onClick={() => setShowPhoneMenu(false)}>
                 <div className="ph-menu" role="dialog" aria-modal="true" aria-label="メニュー" onClick={e => e.stopPropagation()}>
+                    {item('遊び方', () => setShowMatchGuide(true))}
                     {item('対局ログ', () => setShowLog(true))}
                     {item('ラウンドと職場の早見表', () => setShowPhoneRoundReference(true))}
                     {item(`捨て札を見る（${G.discard.length}枚）`, () => setShowDiscard(true))}
@@ -2882,9 +2978,23 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                     </button>}
                     {G.startPlayer === myPidNumber && <Shovel size={20} />}
                 </div>
-                <button type="button" className="ph-menu-button" aria-label="メニュー" onClick={() => { soundManager.playSFX('click'); setShowPhoneMenu(true); }}>
-                    <span /><span /><span />
-                </button>
+                <div className="ph-topbar-actions">
+                    <button type="button" className="ph-instant-switch" role="switch" aria-checked={instantPlace}
+                        aria-label="即配置（タップだけで労働者を置く）"
+                        onClick={() => {
+                            const next = !instantPlace;
+                            soundManager.playSFX('click');
+                            triggerHaptic('select');
+                            setInstantPlace(next);
+                            writeInstantPlace(next);
+                        }}>
+                        <span className="ph-instant-label">即配置</span>
+                        <span className="ph-instant-track" aria-hidden="true"><span className="ph-instant-knob" /></span>
+                    </button>
+                    <button type="button" className="ph-menu-button" aria-label="メニュー" onClick={() => { soundManager.playSFX('click'); setShowPhoneMenu(true); }}>
+                        <span /><span /><span />
+                    </button>
+                </div>
             </div>
         );
     };
@@ -3223,7 +3333,9 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 )}
                 {renderPhoneOpponentSheet()}
                 {renderPhoneSheet()}
+                {renderPhoneLift()}
                 {renderPhoneMenu()}
+                {showMatchGuide && <MatchReference kind="guide" edition={rawG.version} onClose={() => setShowMatchGuide(false)} />}
                 {choosingDesignCard && isLandscapePhone && (
                     <DesignOfficeUI G={rawG} moves={moves} onBeforeSelect={() => prepareDrawDetection(0, true)} inline />
                 )}
@@ -3283,7 +3395,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                         <button type="button" key={pid} data-player-id={pid}
                                             className={`ph-opp${active ? ' active' : ''}${p.buildings.length === 0 ? ' ph-opp-empty' : ''}`}
                                             aria-label={`${playerName(pid)}の情報`}
-                                            onClick={() => { soundManager.playSFX('click'); setOpponentDetailsPid(pid); }}>
+                                            onPointerDown={e => { if (!(e.target as HTMLElement).closest('.ph-opp-card')) touchGestureRef.current = null; }}
+                                            onClick={() => { if (shouldSuppressClick()) return; soundManager.playSFX('click'); setOpponentDetailsPid(pid); }}>
                                             <span className="ph-opp-row">
                                                 <span className="ph-opp-name" style={{ color: seatColor(pid) }}>{playerName(pid)}</span>
                                                 <span className="ph-opp-cell ph-opp-workers" data-player-origin={pid}><Meeple color={seatColor(pid)} size={14} />{humans}</span>
@@ -3307,7 +3420,11 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 ))}
                                                 {shown.map((b, bi) => (
                                                     <span key={b.card.uid} className="ph-opp-card" data-building-uid={b.card.uid}
-                                                        style={{ left: `calc(var(--ph-opp-step) * ${bi})` }}>
+                                                        style={{ left: `calc(var(--ph-opp-step) * ${bi})` }}
+                                                        onPointerDown={e => beginTouchTrack(e, liftCard({ kind: 'card', card: getDisplayCardRef(b.card) }))}
+                                                        onPointerMove={moveTouchTrack}
+                                                        onPointerUp={endTouchTrack}
+                                                        onPointerCancel={endTouchTrack}>
                                                         <CardBgImage card={getDisplayCardRef(b.card)} />
                                                         {b.workerPlaced && <span className="ph-on-card"><Meeple color={seatColor(pid)} size={14} /></span>}
                                                     </span>
@@ -3315,6 +3432,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 {stacked.length > 0 && <span className="ph-more">+{stacked.length}</span>}
                                                 {pidNumber === G.startPlayer && <span className="ph-opp-shovel"><Shovel size={26} /></span>}
                                             </span>
+                                            {isOnline && opponentActivityLabel && <span className="ph-opp-activity" role="status">{opponentActivityLabel}</span>}
                                         </button>
                                     );
                                 }
@@ -3696,7 +3814,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                         onClick={() => handleWorkplaceTap(wp.id)}
                                                         onPointerDown={(e) => {
                                                             if (workerDragRender) return;
-                                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                            if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'workplace', wpId: wp.id }));
                                                             else startWorkplacePreview(wp, 2000 + col);
                                                         }}
                                                         onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
@@ -3737,7 +3855,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                         onClick={() => handleWorkplaceTap(wp.id)}
                                                         onPointerDown={(e) => {
                                                             if (workerDragRender) return;
-                                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                            if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'workplace', wpId: wp.id }));
                                                             else startWorkplacePreview(wp, 2100 + col);
                                                         }}
                                                         onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
@@ -3794,7 +3912,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                     onClick={() => handleWorkplaceTap(wp.id)}
                                                     onPointerDown={(e) => {
                                                         if (workerDragRender) return;
-                                                        if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                        if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'workplace', wpId: wp.id }));
                                                         else startWorkplacePreview(wp, 2200 + wp.addedAtRound);
                                                     }}
                                                     onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
@@ -3891,7 +4009,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                             onClick={() => handleWorkplaceTap(wp.id)}
                                                             onPointerDown={(e) => {
                                                                 if (workerDragRender) return;
-                                                                if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'workplace', wpId: wp.id }));
+                                                                if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'workplace', wpId: wp.id }));
                                                                 else startWorkplacePreview(wp, 2300 + soldWorkplaces.indexOf(wp));
                                                             }}
                                                             onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
@@ -4219,7 +4337,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                         }
                                                     }}
                                                     onPointerDown={(e) => {
-                                                        if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'card', card: getDisplayCardRef(c) }));
+                                                        if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'card', card: getDisplayCardRef(c) }));
                                                         else if (!isCons) startCardPreview(c, ci, 'above-hand');
                                                     }}
                                                     onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}
@@ -4276,7 +4394,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                         {
                             canInteract && needsPaydaySelling && (() => {
                                 const ps = G.paydayState!;
-                                const p = G.players[isOnline ? myPid : String(ps.currentPlayerIndex)];
+                                const p = G.players[concurrentSettlement ? myPid : String(ps.currentPlayerIndex)];
                                 const pps = paydayPlayerState!;
                                 const { sellTotal, shortfall, excessive: isExcessive, canConfirm } = getPaydaySale(p, pps);
                                 const unpaidHint = `未払い ${shortfall}枚（終了時に最大−${shortfall * 3}点）`;
@@ -4416,7 +4534,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 const pps2 = paydayPlayerState!;
                                                 const alreadySelected = pps2.selectedBuildingIndices.includes(bi);
                                                 if (!alreadySelected) {
-                                                    const p2 = G.players[isOnline ? myPid : String(G.paydayState!.currentPlayerIndex)];
+                                                    const p2 = G.players[concurrentSettlement ? myPid : String(G.paydayState!.currentPlayerIndex)];
                                                     const currentSellTotal = pps2.selectedBuildingIndices.reduce((sum: number, si: number) => sum + getCardDef(p2.buildings[si].card.defId).vp, 0);
                                                     if (p2.money + currentSellTotal >= pps2.totalWage) return;
                                                 }
@@ -4426,7 +4544,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                                 return;
                                             }
                                             // Phase 3 (§12): 配置可能な建物はタップで即時配置、それ以外は詳細表示
-                                            if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current) {
+                                            if (canActivate && featureFlags.CLICK_PLACE_WORKER && !workerDragRef.current && (!isLandscapePhone || instantPlace)) {
                                                 const now = Date.now();
                                                 if (now - lastPlaceLockRef.current < 160) return;
                                                 lastPlaceLockRef.current = now;
@@ -4441,7 +4559,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                                         }}
                                         onPointerDown={(e) => {
                                             if (workerDragRender) return;
-                                            if (isLandscapePhone) beginTouchTrack(e, () => setPhoneSheet({ kind: 'building', uid: b.card.uid }));
+                                            if (isLandscapePhone) beginTouchTrack(e, liftCard({ kind: 'building', uid: b.card.uid }));
                                             else startCardPreview(b.card, 1000 + bi);
                                         }}
                                         onPointerMove={isLandscapePhone ? moveTouchTrack : undefined}

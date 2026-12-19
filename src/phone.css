@@ -249,6 +249,130 @@ html:has(.phone-landscape) body {
   box-shadow: none;
 }
 
+.ph-topbar-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 即配置スイッチ：ラベル付きのトグル。押せる高さは44px */
+.ph-instant-switch {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 9px 0 10px;
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: none;
+  color: var(--ph-sub);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.ph-instant-track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(190, 224, 226, 0.22);
+  transition: background 0.15s ease;
+}
+
+.ph-instant-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d9e4e5;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.ph-instant-switch[aria-checked="true"] {
+  color: var(--ph-text);
+  border-color: rgba(107, 229, 208, 0.45);
+}
+
+.ph-instant-switch[aria-checked="true"] .ph-instant-track {
+  background: var(--ph-mint-strong);
+}
+
+.ph-instant-switch[aria-checked="true"] .ph-instant-knob {
+  transform: translateX(12px);
+  background: #062421;
+}
+
+.ph-instant-switch:focus-visible {
+  outline: 2px solid var(--ph-mint);
+  outline-offset: 2px;
+}
+
+/* 長押しで浮き上がるカード：周りを少し暗くし、カードを手前に大きく出す。指を離すと消える */
+.ph-lift-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10003;
+  pointer-events: none;
+}
+
+.ph-lift-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 11, 13, 0.55);
+  animation: ph-lift-fade 0.14s ease-out both;
+}
+
+.ph-lift-card {
+  position: absolute;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b1a1d;
+  box-shadow:
+    0 0 0 1.5px var(--ph-brass),
+    0 0 18px rgba(223, 185, 104, 0.38),
+    0 18px 40px rgba(0, 0, 0, 0.55);
+  transform-origin: center;
+  animation: ph-lift-rise 0.16s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.ph-lift-card > * {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes ph-lift-rise {
+  from {
+    transform: translate(var(--lift-from-x, 0), var(--lift-from-y, 0)) scale(var(--lift-from-s, 0.5));
+    box-shadow: 0 0 0 0 transparent, 0 0 0 transparent, 0 2px 4px rgba(0, 0, 0, 0.3);
+  }
+}
+
+@keyframes ph-lift-fade {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ph-lift-dim,
+  .ph-lift-card {
+    animation: none;
+  }
+  .ph-instant-track,
+  .ph-instant-knob {
+    transition: none;
+  }
+}
+
 .ph-menu-button span {
   display: block;
   width: 16px;
@@ -1374,6 +1498,29 @@ html:has(.phone-landscape) body {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
+/* 縦持ちは1列にして、項目名を折り返さない */
+@media (orientation: portrait) {
+  .ph-menu {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* オンライン：相手が選択中であることを相手の帯に出す */
+.ph-opp-activity {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(223, 185, 104, 0.16);
+  color: #f1d593;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 .ph-menu-item {
   min-height: 48px;
   padding: 6px 14px;
@@ -1551,7 +1698,7 @@ html:has(.phone-landscape) body {
   gap: 6px;
 }
 
-.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-menu-button {
+.game-layout.phone-landscape.phone-portrait.phone-portrait .ph-topbar-actions {
   grid-column: 2;
   grid-row: 1 / 3;
   align-self: center;
@@ -1636,7 +1783,7 @@ html:has(.phone-landscape) body {
   line-height: 15px;
 }
 
-/* 3段目：職場ステージ（Phase 3 §6: 原則5列固定・余白最小化・カード面積最大化・縦スクロール） */
+/* 3段目：職場ステージ（4列固定。カードを大きく読みやすく。旧：5列・余白最小化・カード面積最大化・縦スクロール） */
 .game-layout.phone-landscape.phone-portrait.phone-portrait .ph-workplace-stage {
   grid-column: 1 / -1;
   grid-row: 3;
@@ -1651,7 +1798,7 @@ html:has(.phone-landscape) body {
   flex: 1 1 0;
   height: auto;
   min-height: 0;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--ph-p-cols, 4), minmax(0, 1fr));
   grid-template-rows: none;
   grid-auto-rows: max-content;
   gap: 6px 5px;

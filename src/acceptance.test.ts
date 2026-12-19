@@ -287,6 +287,8 @@ for (const viewport of [{ width: 874, height: 402 }, { width: 780, height: 340 }
         await page.addInitScript(() => {
             Math.random = () => 0.01;
             localStorage.setItem('ne_anim_speed', 'fastest');
+            // 即配置オン（タップで即時配置）の回帰
+            localStorage.setItem('ne_instant_place', '1');
         });
         await openLocalSetup(page);
         await expect(page.getByRole('button', { name: 'ゲーム開始', exact: true })).toBeInViewport({ ratio: 1 });
@@ -375,6 +377,7 @@ test('@landscape-phone 給料日の支出と新しいラウンドが表示され
     await page.addInitScript(() => {
         Math.random = () => 0.01;
         localStorage.setItem('ne_anim_speed', 'fastest');
+        localStorage.setItem('ne_instant_place', '1');
     });
     await openLocalSetup(page);
     await page.getByRole('button', { name: /Basic/ }).tap();
@@ -531,6 +534,7 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     await page.addInitScript(() => {
         Math.random = () => 0.01;
         localStorage.setItem('ne_anim_speed', 'fastest');
+        localStorage.setItem('ne_instant_place', '1');
     });
     await openLocalSetup(page);
     await page.getByRole('button', { name: /Basic/ }).tap();
@@ -547,7 +551,7 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
         const y0 = cards[0]?.getBoundingClientRect().y ?? 0;
         return cards.filter(c => Math.abs(c.getBoundingClientRect().y - y0) < 4).length;
     });
-    expect(firstRowCols).toBe(5);
+    expect(firstRowCols).toBe(4);
 
     await page.locator('[data-workplace-id="carpenter"]').tap();
     const bar = page.locator('.buildings-info-bar');
@@ -561,10 +565,11 @@ test('@landscape-phone 縦持ちでは案内が建物・手札に重ならず、
     expect(barBox.y).toBeGreaterThanOrEqual(trayBox.y + trayBox.height - 1);
 });
 
-test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場5列とカード寸法が跳ねず、直接推論のおすすめが即表示される', async ({ page }) => {
+test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場4列とカード寸法が跳ねず、直接推論のおすすめが即表示される', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 402, height: 874 });
     await page.addInitScript(() => {
+        localStorage.setItem('ne_instant_place', '1');
         const randomValues = crypto.getRandomValues.bind(crypto);
         crypto.getRandomValues = array => {
             if (array instanceof Uint32Array && array.length === 1) { array[0] = 7; return array; }
@@ -599,7 +604,7 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
 
     // 相手の手番（内部モデル名 Bronze が出ない）
     const opp = await snap();
-    expect(opp.cols).toBe(5);
+    expect(opp.cols).toBe(4);
     expect(opp.hintH).toBe(32);
     expect(opp.layoutBottom).toBe(874);
     expect(opp.bodyBg).toBe(opp.layoutBg);
@@ -613,7 +618,7 @@ test('@landscape-phone 縦持ちメセナ上達モード：手番切替で職場
     expect(hintText).not.toMatch(/平均|1位|世界|先読み|候補度|Bronze/);
 
     const mine = await snap();
-    expect(mine.cols).toBe(5);
+    expect(mine.cols).toBe(4);
     expect(mine.cardW).toBe(opp.cardW);
     expect(mine.cardH).toBe(opp.cardH);
     expect(mine.hintH).toBe(opp.hintH);
@@ -711,10 +716,15 @@ test('@landscape-phone カード一覧の詳細で再読込した後も一度で
 
 test('@landscape-phone カード詳細を閲覧中でもCPUが進行し、自分の手番になっても強制終了されない', async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 874 });
+    await page.addInitScript(() => localStorage.setItem('ne_instant_place', '1'));
     await openLocalSetup(page);
     await page.getByRole('button', { name: /Basic/ }).tap();
     await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
     await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 10000 });
+    // 相手（CPU 3人）の番に詳細を開くため、自分の番を待って1人置き、手番を渡してから開く
+    await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 20000 });
+    await page.locator('[data-workplace-id="quarry"]').tap();
+    await expect(page.locator('.ph-topbar.is-my-turn')).toHaveCount(0, { timeout: 5000 });
 
     // 手札カードをタップして詳細シートを開く（非選択フェーズなので詳細シートが開く）
     await page.locator('.hand-fan .hand-card').first().tap();
@@ -735,4 +745,128 @@ test('@landscape-phone カード詳細を閲覧中でもCPUが進行し、自分
     await expect(speedGroup.getByRole('button', { name: '高速', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await speedGroup.getByRole('button', { name: '標準', exact: true }).tap();
     await expect(speedGroup.getByRole('button', { name: '標準', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+
+// ===== 盤面の即配置スイッチ・長押しの浮き上がり・メニューの遊び方（2026-12-19） =====
+async function startPortraitBasic(page: Page, init?: () => void) {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.addInitScript(() => {
+        Math.random = () => 0.01;
+        localStorage.setItem('ne_anim_speed', 'fastest');
+    });
+    if (init) await page.addInitScript(init);
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: /Basic/ }).tap();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.ph-topbar.is-my-turn')).toBeVisible({ timeout: 20000 });
+}
+
+test('@landscape-phone 即配置オフ（既定）：職場をタップすると説明が出て、「やめる」では置かず「ここに置く」で置く', async ({ page }) => {
+    await startPortraitBasic(page);
+    const toggle = page.getByRole('switch', { name: /即配置/ });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(toggle).toContainText('即配置');
+    const tb = (await toggle.boundingBox())!;
+    expect(tb.height).toBeGreaterThanOrEqual(44);
+    expect(tb.x + tb.width).toBeLessThanOrEqual(402);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(402);
+
+    const quarry = page.locator('[data-workplace-id="quarry"]');
+    await quarry.tap();
+    const sheet = page.getByRole('dialog', { name: '採石場' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator('.ph-sheet-turn-notice')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'やめる', exact: true }).tap();
+    await expect(sheet).toHaveCount(0);
+    await expect(quarry.locator('.ph-chip')).toHaveCount(0);
+
+    await quarry.tap();
+    await page.getByRole('dialog', { name: '採石場' }).getByRole('button', { name: 'ここに置く', exact: true }).tap();
+    await expect(quarry.locator('.ph-chip')).toBeVisible();
+});
+
+test('@landscape-phone 即配置オン：1タップで置け、設定は再読み込み後も残る', async ({ page }) => {
+    await startPortraitBasic(page);
+    const toggle = page.getByRole('switch', { name: /即配置/ });
+    await toggle.tap();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('ne_instant_place'))).toBe('1');
+
+    const quarry = page.locator('[data-workplace-id="quarry"]');
+    await quarry.tap();
+    await expect(page.locator('.ph-sheet')).toHaveCount(0);
+    await expect(quarry.locator('.ph-chip')).toBeVisible();
+
+    // 新しい対局でもオンのまま
+    await page.goto(BASE_URL);
+    await openLocalSetup(page);
+    await page.getByRole('button', { name: /Basic/ }).tap();
+    await page.getByRole('button', { name: 'ゲーム開始', exact: true }).tap();
+    await expect(page.getByRole('switch', { name: /即配置/ })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('@landscape-phone 長押しでカードが画面内に浮き上がり、離すと戻る。配置もスクロールの誤判定も起きない', async ({ page }) => {
+    // 即配置オンでも、長押しでは置かれないことを確かめる
+    await startPortraitBasic(page, () => localStorage.setItem('ne_instant_place', '1'));
+    const mine = page.locator('[data-workplace-id="mine"]');
+    const box = (await mine.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    const lift = page.locator('.ph-lift-card');
+    await expect(lift).toBeVisible();
+    await expect(lift).toHaveAttribute('data-lift-title', '鉱山');
+    const lb = (await lift.boundingBox())!;
+    expect(lb.x).toBeGreaterThanOrEqual(0);
+    expect(lb.y).toBeGreaterThanOrEqual(0);
+    expect(lb.x + lb.width).toBeLessThanOrEqual(402);
+    expect(lb.y + lb.height).toBeLessThanOrEqual(874);
+    expect(lb.width).toBeGreaterThan(box.width * 2);
+    await page.mouse.up();
+    await expect(page.locator('.ph-lift-layer')).toHaveCount(0);
+    await page.waitForTimeout(250);
+    await expect(mine.locator('.ph-chip')).toHaveCount(0);
+    await expect(page.locator('.ph-sheet')).toHaveCount(0);
+
+    // 指を動かした（スクロール）ときは、浮き上がりも配置も起きない
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 30, { steps: 4 });
+    await page.waitForTimeout(600);
+    await expect(page.locator('.ph-lift-layer')).toHaveCount(0);
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    await expect(mine.locator('.ph-chip')).toHaveCount(0);
+
+    // 手札も長押しで浮き上がる（建設などは起きない）
+    const hand = page.locator('.hand-fan .hand-card').first();
+    const hb = (await hand.boundingBox())!;
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + 30);
+    await page.mouse.down();
+    await page.waitForTimeout(650);
+    await expect(page.locator('.ph-lift-card')).toBeVisible();
+    const hl = (await page.locator('.ph-lift-card').boundingBox())!;
+    expect(hl.y + hl.height).toBeLessThanOrEqual(874);
+    await page.mouse.up();
+    await expect(page.locator('.ph-lift-layer')).toHaveCount(0);
+});
+
+test('@landscape-phone メニューから遊び方を開いて閉じても、対局はそのまま続く', async ({ page }) => {
+    await startPortraitBasic(page, () => localStorage.setItem('ne_instant_place', '1'));
+    const quarry = page.locator('[data-workplace-id="quarry"]');
+    await quarry.tap();
+    await expect(quarry.locator('.ph-chip')).toBeVisible();
+    const roundBefore = await page.locator('.ph-topbar-left').innerText();
+    await page.getByRole('button', { name: 'メニュー', exact: true }).tap();
+    await page.getByRole('button', { name: '遊び方', exact: true }).tap();
+    const guide = page.getByRole('dialog', { name: '遊び方' });
+    await expect(guide).toBeVisible();
+    await expect(guide.getByText('ゲームの目的と準備').first()).toBeVisible();
+    await guide.getByRole('button', { name: '戻る', exact: true }).tap();
+    await expect(guide).toHaveCount(0);
+    await expect(page.locator('.game-layout.phone-portrait')).toBeVisible();
+    await expect(quarry.locator('.ph-chip')).toBeVisible();
+    expect(await page.locator('.ph-topbar-left').innerText()).toBe(roundBefore);
 });

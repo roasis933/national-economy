@@ -1009,7 +1009,50 @@ function executeTokyoBuildingEffect(
 // ============================================================
 // Boardgame.io Game 定義
 // ============================================================
-export function createTokyoGame(seed?: number, playerNamesInput?: Record<string, string>): Game<TokyoGameState> {
+/** 席ごとの見え方（オンライン対戦用）。他の人の非公開の手札・山札の中身・配りの乱数を隠す */
+export function tokyoPlayerView(G: TokyoGameState, ctx: Pick<Ctx, 'currentPlayer'>, playerID: string | null | undefined): TokyoGameState {
+    // 席の指定がない（ローカル対戦・ホスト内部）ときはそのまま。無印などの playerView と同じ扱い
+    if (!playerID) return G;
+    const me = String(playerID);
+    const filtered = JSON.parse(JSON.stringify(G)) as TokyoGameState;
+    for (const pid of Object.keys(filtered.players)) {
+        if (pid === me) continue;
+        const p = filtered.players[pid];
+        // 情報流出で公開中のカードと、消費財か建物かの区別（裏面で分かる）だけを残す
+        const revealed = new Set(p.revealedHandUids ?? []);
+        p.hand = p.hand.map(c => (revealed.has(c.uid) || c.defId === TOKYO_CONSUMABLE_DEF_ID)
+            ? c
+            : { uid: c.uid, defId: 'HIDDEN' });
+    }
+    filtered.deck = filtered.deck.map(() => ({ uid: 'x', defId: 'HIDDEN' }));
+    // 乱数の種があれば山札の並びを計算できるため、どの席にも渡さない
+    delete filtered.dealRuntime;
+    delete filtered.seed;
+    if (me !== String(ctx.currentPlayer)) {
+        // 手番の人の選択途中の状態（手札の何枚目を選んだか等）は、本人にだけ見せる
+        filtered.discardState = null;
+        filtered.buildState = null;
+        filtered.dualConstructionState = null;
+        filtered.kasumigasekiState = null;
+        filtered.yamanoteState = null;
+        filtered.roppongiState = null;
+        filtered.towamanState = null;
+    }
+    return filtered;
+}
+
+export function createTokyoGame(seed?: number, playerNamesInput?: Record<string, string>, options?: { isOnline?: boolean }): Game<TokyoGameState> {
+    const game = createTokyoGameDefinition(seed, playerNamesInput, options);
+    if (!options?.isOnline || !game.moves) return game;
+    // オンライン：各席の見え方では山札・他人の手札が隠れているため、手は席の側で先回り実行せず、ホストだけで実行する
+    const hostOnlyMoves: Record<string, any> = {};
+    for (const [name, fn] of Object.entries(game.moves)) {
+        hostOnlyMoves[name] = (typeof fn === 'function' ? { move: fn, client: false } : { ...(fn as object), client: false }) as any;
+    }
+    return { ...game, moves: hostOnlyMoves };
+}
+
+function createTokyoGameDefinition(seed?: number, playerNamesInput?: Record<string, string>, options?: { isOnline?: boolean }): Game<TokyoGameState> {
     return {
         name: 'national-economy-tokyo',
         turn: {
@@ -1104,7 +1147,7 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 lastPlacementEvent: null,
                 lastInfoLeak: null,
                 finalScores: null,
-                isOnline: false,
+                isOnline: !!options?.isOnline,
                 stats,
                 telemetry,
             };
@@ -1904,5 +1947,6 @@ export function createTokyoGame(seed?: number, playerNamesInput?: Record<string,
                 pushLog(G, `P${parseInt(pid, 10) + 1}がアクションをキャンセル`);
             },
         },
+        playerView: ({ G, ctx, playerID }) => tokyoPlayerView(G, ctx, playerID),
     };
 }
