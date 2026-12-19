@@ -12,6 +12,8 @@ export interface ResolveGuestAssignmentParams<TConnection> {
     numPlayers: number;
     gameStarted: boolean;
     createSessionToken: () => string;
+    /** 人が入れない席（オンライン対戦の CPU 席） */
+    cpuPids?: Iterable<string>;
 }
 
 export interface ResolveGuestAssignmentResult<TConnection> {
@@ -75,6 +77,7 @@ export function resolveGuestAssignment<TConnection>({
     numPlayers,
     gameStarted,
     createSessionToken,
+    cpuPids,
 }: ResolveGuestAssignmentParams<TConnection>): ResolveGuestAssignmentResult<TConnection> {
     const normalizedSessionToken = normalizeSessionToken(requestedSessionToken) || createSessionToken();
     const normalizedTabToken = normalizeSessionToken(tabToken) || createSessionToken();
@@ -91,6 +94,7 @@ export function resolveGuestAssignment<TConnection>({
         const reservedPids = gameStarted
             ? new Set(Array.from(sessionRegistry.values()).map(info => info.pid))
             : new Set<string>();
+        for (const cpu of cpuPids ?? []) reservedPids.add(cpu);
         pid = getAvailableGuestPid(connections, numPlayers, reservedPids);
     }
 

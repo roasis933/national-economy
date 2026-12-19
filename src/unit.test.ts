@@ -292,6 +292,20 @@ describe('二胡市建設の選択状態', () => {
 });
 
 describe('resolveGuestAssignment', () => {
+    it('オンライン対戦の CPU 席には、あとから来た人は入れない（空いている人の席には入れる）', () => {
+        const base = {
+            requestedSessionToken: 'newcomer', tabToken: 't', currentConnection: { id: 'x' },
+            connections: new Map<string, { id: string }>(), numPlayers: 4, createSessionToken: () => 'gen',
+        };
+        const allCpu = resolveGuestAssignment({ ...base, sessionRegistry: new Map(), gameStarted: true, cpuPids: ['1', '2', '3'] });
+        expect(allCpu.pid).toBeNull();
+        const someCpu = resolveGuestAssignment({
+            ...base, gameStarted: true, cpuPids: ['2', '3'],
+            sessionRegistry: new Map<string, { pid: string; name: string }>(),
+        });
+        expect(someCpu.pid).toBe('1');
+    });
+
     it('既知のsessionTokenならtabTokenが変わっても同じ席を再利用する', () => {
         const oldConnection = { id: 'old' };
         const newConnection = { id: 'new' };

@@ -870,3 +870,54 @@ test('@landscape-phone メニューから遊び方を開いて閉じても、対
     await expect(quarry.locator('.ph-chip')).toBeVisible();
     expect(await page.locator('.ph-topbar-left').innerText()).toBe(roundBefore);
 });
+
+// ===== チュートリアル（4人戦・あなた＋CPU3人）（2026-12-19） =====
+test('@landscape-phone チュートリアル：4人戦で始まり、説明を進めると案内どおりに置けて、案内は対象や手札を隠さず、いつでも終えられる', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.addInitScript(() => {
+        Math.random = () => 0.01;
+        localStorage.setItem('ne_anim_speed', 'fastest');
+        // 普段は即配置オンの人でも、チュートリアルは説明を読んでから置く
+        localStorage.setItem('ne_instant_place', '1');
+    });
+    await page.goto(BASE_URL);
+    await titleScreen(page).locator('[data-go="チュートリアル"]').click();
+    await expect(page.locator('.game-layout.phone-portrait')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.ph-opp')).toHaveCount(3);
+    await expect(page.getByRole('switch', { name: /即配置/ })).toHaveAttribute('aria-checked', 'false');
+
+    const layer = page.locator('.tut-layer');
+    const card = page.locator('.tut-card');
+    await expect(card).toContainText('ようこそ');
+    for (const label of ['次へ', '次へ', '次へ', 'はじめる']) {
+        await card.getByRole('button', { name: label, exact: true }).tap();
+    }
+    await expect(layer).toHaveAttribute('data-tutorial-step', /^place-/, { timeout: 30000 });
+
+    // 案内のカードは、触る場所（枠）とも手札とも重ならない
+    const ring = page.locator('.tut-ring-action');
+    await expect(ring).toBeVisible();
+    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const cardBox = (await card.boundingBox())!;
+    expect(overlaps(cardBox, (await ring.boundingBox())!)).toBe(false);
+    expect(overlaps(cardBox, (await page.locator('.hand-fan-container').boundingBox())!)).toBe(false);
+    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(874);
+
+    // 枠の場所をタップ → 職場の説明（案内は引っ込む）→「ここに置く」
+    const target = (await layer.getAttribute('data-tutorial-target'))!;
+    const chipsBefore = await page.locator(`${target} .ph-chip`).count();
+    await page.locator(target).tap();
+    await expect(page.locator('.ph-sheet')).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.locator('.ph-sheet').getByRole('button', { name: 'ここに置く', exact: true }).tap();
+    await expect(page.locator(`${target} .ph-chip`)).toHaveCount(chipsBefore + 1);
+
+    // 小さくして開き直せ、「案内を終える」で消える（対戦は続く）
+    await expect(card).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: '案内を小さくする' }).tap();
+    await page.getByRole('button', { name: '案内を開く' }).tap();
+    await card.getByRole('button', { name: '案内を終える' }).tap();
+    await expect(layer).toHaveCount(0);
+    await expect(page.locator('.game-layout')).toBeVisible();
+});

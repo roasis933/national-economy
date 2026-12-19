@@ -1,0 +1,133 @@
+/* チュートリアルの案内。対戦画面の外装（.ph-menu / .ph-sheet）とミントの縁に合わせる。
+   盤面のタップはふさがない（カードとボタンだけ受け付ける）。案内は静止させ、切り替えは短いフェードだけ */
+.tut-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  pointer-events: none;
+  font-family: inherit;
+}
+
+/* 枠：触る場所はミントの縁（盤面の「選べる」と同じ色で、少し太く余白を足す）。説明だけの場所は淡い細線 */
+.tut-ring {
+  position: fixed;
+  border-radius: 8px;
+  animation: tut-fade 140ms ease-out;
+}
+.tut-ring-action {
+  box-shadow: 0 0 0 2px #6be5d0, 0 0 0 5px rgba(107, 229, 208, 0.14);
+}
+.tut-ring-area {
+  border: 1px solid rgba(190, 224, 226, 0.34);
+  border-radius: 10px;
+}
+
+.tut-card,
+.tut-pill {
+  position: fixed;
+  left: max(env(safe-area-inset-left, 0px), 10px);
+  right: max(env(safe-area-inset-right, 0px), 10px);
+  margin: 0 auto;
+  pointer-events: auto;
+}
+.tut-at-bottom {
+  bottom: calc(max(env(safe-area-inset-bottom, 0px), 10px) + 4px);
+}
+
+.tut-card {
+  max-width: 460px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(180, 225, 230, 0.18);
+  background: #122d33;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  color: #f3f6f5;
+  animation: tut-fade 140ms ease-out;
+}
+@keyframes tut-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.tut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+}
+.tut-progress {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #9bb5b8;
+}
+.tut-min {
+  width: 40px;
+  height: 32px;
+  margin: -8px -10px -6px 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.tut-min span {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: #9bb5b8;
+}
+
+.tut-title {
+  margin: 4px 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #f3f6f5;
+}
+.tut-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #cfe0e3;
+}
+.tut-em {
+  font-weight: 700;
+  color: #6be5d0;
+}
+
+.tut-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tut-skip {
+  min-height: 44px;
+  margin-right: auto;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #9bb5b8;
+  cursor: pointer;
+}
+.tut-pill {
+  width: max-content;
+  pointer-events: auto;
+}
+.tut-skip:focus-visible,
+.tut-next:focus-visible,
+.tut-pill:focus-visible,
+.tut-min:focus-visible {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut-ring,
+  .tut-card { animation: none; }
+}

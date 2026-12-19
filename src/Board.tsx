@@ -85,6 +85,7 @@ import {
 import './cpu-anim.css';
 import './phone.css';
 import { Meeple, Robot, Coin, Shovel, VpCard, DebtCard, HandIcon, seatColor } from './phone/PhoneIcons';
+import { TutorialCoach } from './tutorial/TutorialCoach';
 import { readInstantPlace, writeInstantPlace } from './board/instantPlace';
 import { MatchReference } from './Reference';
 // HandScene3D は現在未使用（ポンチ絵ベースのHTMLレイアウトに置換済み）
@@ -551,7 +552,7 @@ function computeCpuStateSignature(G: GameState, activePid: string): string {
 // ============================================================
 // メインBoard
 // ============================================================
-export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onExit, exitLabel }: BoardProps<GameState> & { cpuConfig?: CPUConfig; onRematch?: (replay?: string) => void; onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void; onExit?: () => void; exitLabel?: string; previousReplay?: string }) {
+export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onExit, exitLabel, tutorial }: BoardProps<GameState> & { cpuConfig?: CPUConfig; tutorial?: boolean; onRematch?: (replay?: string) => void; onRetry?: (actions: NonNullable<GameState['learnedMatch']>['actions']) => void; onExit?: () => void; exitLabel?: string; previousReplay?: string }) {
     const currentTheme = getCurrentTheme();
     const paperTheme = currentTheme === 'paper';
     const cardAspectRatio = getThemeCardAspectRatio(currentTheme);
@@ -578,7 +579,8 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
     } | null>(null);
     const [showPhoneMenu, setShowPhoneMenu] = useState(false);
     // 即配置（オフが既定：職場をタップすると説明を出し「ここに置く」で配置する）
-    const [instantPlace, setInstantPlace] = useState(() => readInstantPlace());
+    // チュートリアルは、職場の説明を読んでから置けるよう即配置を切って始める
+    const [instantPlace, setInstantPlace] = useState(() => !tutorial && readInstantPlace());
     const [showMatchGuide, setShowMatchGuide] = useState(false);
     const [showExitConfirm, setShowExitConfirm] = useState(false);
     const exitDialog = useRef<HTMLDialogElement>(null);
@@ -3334,6 +3336,7 @@ export function Board({ G: rawG, ctx, moves, playerID, cpuConfig, onRematch, onE
                 {renderPhoneOpponentSheet()}
                 {renderPhoneSheet()}
                 {renderPhoneLift()}
+                {tutorial && <TutorialCoach G={G} me={myPid} isMyTurn={isMyTurn && !isCpuTurn} />}
                 {renderPhoneMenu()}
                 {showMatchGuide && <MatchReference kind="guide" edition={rawG.version} onClose={() => setShowMatchGuide(false)} />}
                 {choosingDesignCard && isLandscapePhone && (

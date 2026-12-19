@@ -623,7 +623,8 @@ describe('TOKYO フル対局シミュレーション（破綻・無限ループ�
                 expect(G.stats.players[String(i)].length).toBe(9);
             }
         }
-    });
+        // 単独では約5秒。test:all で他のファイルと並んで動くと既定の5秒を超えることがあるので余裕を持たせる
+    }, 30000);
 
     if (process.env.TOKYO_SIM_GAMES) {
         it('定量バランス監査シミュレーション', () => {

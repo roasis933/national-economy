@@ -12,6 +12,8 @@ import { Board } from './Board';
 import type { AIDifficulty } from './bots';
 import type { GameState, GameVersion } from './types';
 import { createTokyoGame } from './modes/tokyo/tokyoGame';
+import { startCpuSeat } from './online/cpuSeatDriver';
+import { getCpuPaceMs, getSpeedProfile } from './board/speedConfig';
 
 /** オンラインで選べる作品（無印・メセナ・グローリー・トウキョウ） */
 type OnlineEdition = GameVersion | 'tokyo';
@@ -71,6 +73,8 @@ type LobbySnapshotPlayer = {
     name: string;
     connected: boolean;
     autoPlay?: boolean;
+    /** 空席を CPU で埋める席 */
+    cpu?: boolean;
 };
 
 type LobbySnapshot = {
@@ -90,6 +94,7 @@ type SeatView = {
     isHost: boolean;
     isSelf: boolean;
     autoPlay: boolean;
+    isCpu?: boolean;
 };
 
 type SeatPosition = 'top' | 'left' | 'right' | 'bottom';
@@ -142,6 +147,11 @@ const DIFFICULTY_LABELS: Record<AIDifficulty, string> = {
 // ============================================================
 // ヘルパー関数
 // ============================================================
+/** CPU 席の名前（席の番号で呼ぶ） */
+function cpuSeatName(pid: string | number): string {
+    return `CPU ${Number(pid) + 1}`;
+}
+
 function defaultPlayerName(playerId: string | number): string {
     return `P${Number(playerId) + 1}`;
 }
@@ -383,6 +393,7 @@ function LobbyTable({
 
     const seatSubLabel = (seat: SeatView): { dot: 'is-live' | 'is-wait' | 'is-off' | ''; text: string } => {
         if (!seat.occupied) return { dot: '', text: '空席' };
+        if (seat.isCpu) return { dot: 'is-live', text: 'CPU' };
         if (!seat.connected) return { dot: 'is-off', text: '切断中' };
         if (seat.isHost && seat.isSelf) return { dot: 'is-live', text: 'ホスト · あなた' };
         if (seat.isHost) return { dot: 'is-live', text: 'ホスト' };
@@ -430,6 +441,8 @@ function LobbyTable({
                     ? 'is-disconnected'
                     : seat.isSelf
                     ? 'is-self'
+                    : seat.isCpu
+                    ? 'is-cpu'
                     : '';
                 return (
                     <div
@@ -443,7 +456,7 @@ function LobbyTable({
                                 size={26}
                                 dim={!seat.occupied || !seat.connected}
                             />
-                            {seat.occupied && seat.autoPlay && (
+                            {seat.occupied && (seat.autoPlay || seat.isCpu) && (
                                 <span className="onl-seat-cpu-badge" title="CPU代行オン" aria-label="CPU代行">
                                     <Robot size={12} />
                                 </span>
@@ -482,6 +495,12 @@ function HostView({
     const [version, setVersion] = useState<OnlineEdition>('base');
     const [autoPlay, setAutoPlay] = useState(false);
     const [difficulty, setDifficulty] = useState<AIDifficulty>('heuristic');
+    // 人がそろわない席を CPU で埋める（CPU はホストの端末の中で、その席の見え方だけで打つ）
+    const [fillCpu, setFillCpu] = useState(false);
+    const fillCpuRef = useRef(fillCpu);
+    fillCpuRef.current = fillCpu;
+    const cpuSeatsRef = useRef<string[]>([]);
+    const cpuStopsRef = useRef<Array<() => void>>([]);
     const [showSettingsSheet, setShowSettingsSheet] = useState(false);
     const [copiedKind, setCopiedKind] = useState<'code' | 'link' | null>(null);
 
@@ -530,6 +549,8 @@ function HostView({
                 players[pid] = { pid, name: live.name, connected: true, autoPlay: live.autoPlay };
             } else if (disconnectedMap[pid]) {
                 players[pid] = { pid, name: disconnectedMap[pid].name, connected: false };
+            } else if (fillCpuRef.current || cpuSeatsRef.current.includes(pid)) {
+                players[pid] = { pid, name: cpuSeatName(pid), connected: true, cpu: true };
             }
         }
         return {
@@ -558,7 +579,7 @@ function HostView({
     useEffect(() => {
         if (gameStarted) return;
         broadcastLobby(buildLobbySnapshot(connectedPlayers, disconnectedPlayers));
-    }, [broadcastLobby, buildLobbySnapshot, connectedPlayers, disconnectedPlayers, gameStarted, numPlayers, version, playerName, autoPlay, peerID]);
+    }, [broadcastLobby, buildLobbySnapshot, connectedPlayers, disconnectedPlayers, gameStarted, numPlayers, version, playerName, autoPlay, peerID, fillCpu]);
 
     // PeerJS 初期化・ゲスト接続受付・再接続管理
     useEffect(() => {
@@ -643,6 +664,7 @@ function HostView({
                     numPlayers: numPlayersRef.current,
                     gameStarted: gameStartedRef.current,
                     createSessionToken: generateGuestSessionToken,
+                    cpuPids: cpuSeatsRef.current,
                 });
                 const pid = assignment.pid;
 
@@ -808,15 +830,20 @@ function HostView({
 
     const startGame = useCallback(() => {
         const connections = connectionsRef.current;
-        if (gameStartedRef.current || connections.size !== numPlayers - 1) return;
+        if (gameStartedRef.current) return;
+        // 人がいない席は CPU にする（「空席を CPU で埋める」がオフなら全員そろうまで始めない）
+        const cpuSeats: string[] = [];
         for (let i = 1; i < numPlayers; i++) {
-            if (!connections.get(String(i))?.open) return;
+            if (!connections.get(String(i))?.open) cpuSeats.push(String(i));
         }
+        if (cpuSeats.length > 0 && !fillCpu) return;
         for (const [token, info] of sessionRegistryRef.current) {
             if (!connections.has(info.pid)) sessionRegistryRef.current.delete(token);
         }
         soundManager.playSFX('click');
         const playerNames = buildPlayerNames(numPlayers, playerName, connectedPlayers);
+        for (const pid of cpuSeats) playerNames[pid] = cpuSeatName(pid);
+        cpuSeatsRef.current = cpuSeats;
         // トウキョウは別のゲーム定義（src/modes/tokyo）。配りの種はホストだけが持ち、席には渡さない
         const gameWithVersion: any = version === 'tokyo'
             ? createTokyoGame(crypto.getRandomValues(new Uint32Array(1))[0], playerNames, { isOnline: true })
@@ -861,11 +888,23 @@ function HostView({
             }
         }
 
+        // CPU 席を動かし始める（労働者を置く手は人が目で追える間をあける）
+        const profile = getSpeedProfile(soundManager.getSettings().animSpeed);
+        const pace = { mainMs: Math.max(450, getCpuPaceMs(profile, 'normal')), subMs: getCpuPaceMs(profile, 'submove') };
+        cpuStopsRef.current.forEach(stop => stop());
+        cpuStopsRef.current = cpuSeats.map(pid => startCpuSeat(clients[Number(pid)], pid, difficulty, pace));
+
         soundManager.playBGM();
         setDisconnectedPlayers({});
         setGameStarted(true);
         setShowStartNotification(true);
-    }, [connectedPlayers, numPlayers, playerName, version]);
+    }, [connectedPlayers, numPlayers, playerName, version, fillCpu, difficulty]);
+
+    // ルームを離れたら CPU 席を止める
+    useEffect(() => () => {
+        cpuStopsRef.current.forEach(stop => stop());
+        cpuStopsRef.current = [];
+    }, []);
 
     const hostMoves = useMemo(() => {
         if (!gameStarted || !clientsRef.current[0]) return {};
@@ -965,8 +1004,8 @@ function HostView({
     const minimumSize = Math.max(2, ...guestSeats.map(pid => pid + 1));
     const connectedGuestCount = guestSeats.filter(pid => pid >= 1 && pid < numPlayers).length;
     const humanSlots = connectedGuestCount + 1;
-    const canStart = Boolean(peerID) && !peerError && humanSlots >= numPlayers;
     const missingCount = Math.max(0, numPlayers - humanSlots);
+    const canStart = Boolean(peerID) && !peerError && (humanSlots >= numPlayers || fillCpu);
     const hostDisplayName = normalizePlayerName(playerName, defaultPlayerName(0));
 
     const handleSetNumPlayers = (nextNum: number) => {
@@ -995,14 +1034,16 @@ function HostView({
         }
         const pid = String(idx);
         const guest = connectedPlayers[pid];
+        const isCpu = !guest && fillCpu;
         return {
             pid: idx,
-            name: guest ? guest.name : defaultPlayerName(idx),
-            occupied: Boolean(guest),
-            connected: Boolean(guest),
+            name: guest ? guest.name : isCpu ? cpuSeatName(pid) : defaultPlayerName(idx),
+            occupied: Boolean(guest) || isCpu,
+            connected: Boolean(guest) || isCpu,
             isHost: false,
             isSelf: false,
             autoPlay: Boolean(guest?.autoPlay),
+            isCpu,
         };
     });
 
@@ -1027,7 +1068,7 @@ function HostView({
                         </div>
                         <span className="onl-status-pill" aria-live="polite">
                             <span className={`onl-dot ${statusDotClass}`} aria-hidden="true" />
-                            {canStart && status === '参加待ち' ? '全員そろいました' : status}
+                            {canStart && status === '参加待ち' ? (missingCount > 0 ? 'CPUを入れて始められます' : '全員そろいました') : status}
                         </span>
                     </div>
 
@@ -1090,6 +1131,21 @@ function HostView({
                     </div>
 
                     <div className="desk-row">
+                        <span className="onl-row-label">
+                            空席をCPUで埋める
+                            <small>人がそろわなくても始められます</small>
+                        </span>
+                        <button
+                            type="button"
+                            className="onl-switch" aria-label="空席をCPUで埋める"
+                            aria-pressed={fillCpu}
+                            onClick={() => { soundManager.playSFX('click'); setFillCpu(prev => !prev); }}
+                        >
+                            {fillCpu ? 'オン' : 'オフ'}
+                        </button>
+                    </div>
+
+                    <div className="desk-row">
                         <span className="onl-row-label">ルール</span>
                         <div className="onl-seg onl-seg-wide" role="group" aria-label="ゲームバージョン">
                             {ONLINE_EDITIONS.map(v => (
@@ -1128,7 +1184,7 @@ function HostView({
                     >
                         <span className="onl-row-label">名前・CPU詳細</span>
                         <span className="onl-row-value">
-                            {hostDisplayName}{autoPlay ? ` · ${DIFFICULTY_LABELS[difficulty]}` : ''} ›
+                            {hostDisplayName}{autoPlay || fillCpu ? ` · CPU ${DIFFICULTY_LABELS[difficulty]}` : ''} ›
                         </span>
                     </button>
                 </div>
@@ -1143,7 +1199,7 @@ function HostView({
                         {!peerID && !peerError
                             ? 'ルームを準備中…'
                             : canStart
-                            ? 'ゲーム開始'
+                            ? (missingCount > 0 ? `ゲーム開始（CPU ${missingCount}人）` : 'ゲーム開始')
                             : `あと${missingCount}人の参加を待機中…`}
                     </button>
                 </div>
@@ -1181,7 +1237,7 @@ function HostView({
                             </button>
                         </div>
 
-                        {autoPlay && (
+                        {(autoPlay || fillCpu) && (
                             <>
                                 <span className="desk-section onl-sheet-subhead">CPUの強さ</span>
                                 <div className="onl-seg" role="group" aria-label="CPUの強さ">
@@ -1534,7 +1590,7 @@ function GuestView({
         const pid = String(idx);
         const info = lobby?.players[pid];
         const isSelf = playerID === pid;
-        if (info) {
+        if (info && !(isSelf && info.cpu)) {
             return {
                 pid: idx,
                 name: info.name,
@@ -1543,6 +1599,7 @@ function GuestView({
                 isHost: false,
                 isSelf,
                 autoPlay: isSelf ? autoPlay : Boolean(info.autoPlay),
+                isCpu: Boolean(info.cpu),
             };
         }
         if (isSelf) {

@@ -130,7 +130,7 @@ export default function App() {
         return ()=>window.removeEventListener('popstate',pop,true);
     },[]);
 
-    const [config, setConfig] = useState<{ numPlayers: number; version: PlayableEdition; cpuConfig: CPUConfig; previousReplay?: string; tokyoSeed?: number } | null>(null);
+    const [config, setConfig] = useState<{ numPlayers: number; version: PlayableEdition; cpuConfig: CPUConfig; previousReplay?: string; tokyoSeed?: number; tutorial?: boolean } | null>(null);
 
     // テーマ切り替え（localStorage永続化・5テーマ対応）
     const [theme, setTheme] = useState<ThemeName>(() => {
@@ -167,6 +167,16 @@ export default function App() {
         setConfig({ numPlayers, version, cpuConfig, tokyoSeed });
         setScreen('playing');
     };
+    // チュートリアル：基本版の4人戦（あなた＋CPU3人）。案内は Board の上に重ねる
+    const handleStartTutorial = () => {
+        setConfig({
+            numPlayers: 4,
+            version: 'base',
+            cpuConfig: { enabled: true, cpuPlayers: ['1', '2', '3'], difficulty: 'heuristic', moveDelay: 0 },
+            tutorial: true,
+        });
+        setScreen('playing');
+    };
 
     useEffect(() => {
         const shouldWarnBeforeUnload = screen === 'playing' || onlineBusy;
@@ -182,7 +192,7 @@ export default function App() {
     // 画面ルーティング
     switch (screen) {
         case 'menu':
-            return <MainMenuScreen onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onGallery={() => setScreen('card_gallery')} theme={theme} onThemeChange={setTheme} />;
+            return <MainMenuScreen onTutorial={handleStartTutorial} onLocal={() => setScreen('local_setup')} onOnline={() => setScreen('online_menu')} onRules={() => setScreen('rules')} onGallery={() => setScreen('card_gallery')} theme={theme} onThemeChange={setTheme} />;
         case 'rules':
             return <GuideWithManual onBack={() => setScreen('menu')} />;
         case 'card_gallery':
@@ -221,7 +231,8 @@ export default function App() {
                     return;
                 }
                 if (!learned) {
-                    setConfig({ ...config });
+                    // チュートリアルの「もう一度」は、案内なしの普通の対戦にする
+                    setConfig({ ...config, tutorial: false });
                     return;
                 }
                 const randomSeed = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -236,7 +247,7 @@ export default function App() {
             };
             const BoardWithCPU = (props: any) => <Board {...props} cpuConfig={config.cpuConfig}
                 onRematch={rematch} onRetry={config.cpuConfig.learned ? retry : undefined}
-                onExit={() => setScreen('menu')} previousReplay={config.previousReplay} />;
+                onExit={() => setScreen('menu')} previousReplay={config.previousReplay} tutorial={!!config.tutorial} />;
 
             // ゲーム初期化時にversionを渡すためのラッパー
             const learnedConfig = config.cpuConfig.learned;

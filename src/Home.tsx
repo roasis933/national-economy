@@ -12,7 +12,8 @@ const THEME_LABELS: Record<ThemeName, string> = {
 };
 const THEME_ORDER: ThemeName[] = ['paper', 'default', 'steampunk', 'japanese', 'watercolor'];
 
-export function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, onThemeChange }: {
+export function MainMenuScreen({ onTutorial, onLocal, onOnline, onRules, onGallery, theme, onThemeChange }: {
+    onTutorial: () => void;
     onLocal: () => void;
     onOnline: () => void;
     onRules: () => void;
@@ -82,6 +83,14 @@ export function MainMenuScreen({ onLocal, onOnline, onRules, onGallery, theme, o
               </button>
               <button data-go="遊び方" onClick={()=>open(onRules)}>
                 <span className="home-book"><img alt="" src={base+'rules/manual_03.jpg'}/></span>遊び方
+              </button>
+              <button className="home-guide home-tutorial" data-go="チュートリアル" onClick={()=>open(onTutorial)}>
+                <span className="home-guide-copy">
+                  <span className="home-guide-badge">入門</span>
+                  <span className="home-guide-title">チュートリアル</span>
+                  <span className="home-guide-sub">実践で学ぶ</span>
+                </span>
+                <i/>
               </button>
               <a className="home-guide" data-go="AI攻略ガイド" href={base+'guide.html'} onClick={()=>soundManager.playSFX('click')}>
                 <span className="home-guide-copy">

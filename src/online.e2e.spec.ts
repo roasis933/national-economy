@@ -129,3 +129,54 @@ test('トウキョウ：ホストと参加者で対局し、新宿駅の選択�
         await host.close();
     }
 });
+
+test('空席をCPUで埋めて、ホスト＋参加者＋CPU2人の4人で対局が進み、途中から来た人はCPUの席に入れない', async ({browser,baseURL})=>{
+    test.setTimeout(150000);
+    const options = {viewport:{width:402,height:874}, hasTouch:true};
+    const host = await browser.newPage(options);
+    const guest = await browser.newPage(options);
+    const late = await browser.newPage(options);
+    try {
+        for (const page of [host, guest]) await page.addInitScript(() => localStorage.setItem('ne_anim_speed', 'fastest'));
+        await host.goto(baseURL!);
+        await host.getByRole('button',{name:'オンライン対戦'}).click();
+        await host.locator('.onl-name-input').fill('はる');
+        await host.getByRole('button',{name:/ルームを作成/}).click();
+        const code = host.locator('.onl-room-code');
+        await expect(code).toHaveText(/^\d{4}$/,{timeout:20000});
+        await host.getByRole('button',{name:'4人', exact:true}).click();
+        await expect(host.locator('.onl-footer button')).toBeDisabled();
+        await host.getByRole('button',{name:'空席をCPUで埋める'}).click();
+        await expect(host.locator('.onl-footer button')).toHaveText('ゲーム開始（CPU 3人）');
+        const invite = new URL(baseURL!);
+        invite.searchParams.set('room', (await code.innerText()).trim());
+        await guest.goto(invite.href);
+        await guest.locator('.onl-name-input').fill('そら');
+        await guest.getByRole('button',{name:'参加する'}).click();
+        await expect(host.locator('.onl-arena')).toContainText('そら',{timeout:20000});
+        await expect(host.locator('.onl-footer button')).toHaveText('ゲーム開始（CPU 2人）');
+        // 参加者のロビーにも CPU の席が見える
+        await expect(guest.locator('.onl-arena')).toContainText('CPU 3');
+        // 人の席は両方とも CPU に代行させて、対局が進むことだけを見る
+        await host.getByRole('button',{name:'自分の手番をCPUに任せる'}).first().click();
+        await guest.getByRole('button',{name:'自分の手番をCPUに任せる'}).first().click();
+        await host.getByRole('button',{name:/^ゲーム開始/}).click();
+        for (const page of [host, guest]) {
+            await expect(page.locator('.game-layout')).toBeVisible({timeout:15000});
+            await expect(page.locator('.ph-opp-name', {hasText:'CPU 4'})).toHaveCount(1);
+        }
+        await expect(host.locator('.ph-topbar-left')).toContainText('第3', {timeout:100000});
+        await expect(guest.locator('.ph-topbar-left')).toContainText('第3', {timeout:20000});
+
+        // 対局中に招待リンクから来た人は、CPU の席に入れない
+        await late.goto(invite.href);
+        await late.locator('.onl-name-input').fill('りく');
+        await late.getByRole('button',{name:'参加する'}).click();
+        await expect(late.getByText('対局はすでに始まっています')).toBeVisible({timeout:20000});
+        await expect(late.locator('.game-layout')).toHaveCount(0);
+    } finally {
+        await late.close();
+        await guest.close();
+        await host.close();
+    }
+});
